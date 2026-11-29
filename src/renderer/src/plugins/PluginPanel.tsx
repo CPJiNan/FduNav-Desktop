@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'react'
+import {type FormEvent, useEffect, useMemo, useState} from 'react'
 import type {Result} from '../../../shared/accounts'
 import {type InstalledPlugin, pluginPermissions, type PluginState, type PluginView} from '../../../shared/plugins'
 import {ConfirmDialog} from '../ConfirmDialog'
@@ -52,6 +52,25 @@ export function PluginPanel({startupError}: { startupError?: string }) {
     const [query, setQuery] = useState('')
     const [filter, setFilter] = useState<Filter>('all')
     const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
+    const [installer, setInstaller] = useState<'menu' | 'url' | null>(null)
+    const [url, setUrl] = useState('')
+
+    useEffect(() => {
+        if (!installer) return
+        const close = (event: KeyboardEvent) => {
+            if (event.key === 'Escape' && !busy) setInstaller(null)
+        }
+        const outside = (event: MouseEvent) => {
+            if (installer !== 'menu') return
+            if (!(event.target instanceof Element) || !event.target.closest('.plugins-install')) setInstaller(null)
+        }
+        document.addEventListener('keydown', close)
+        document.addEventListener('mousedown', outside)
+        return () => {
+            document.removeEventListener('keydown', close)
+            document.removeEventListener('mousedown', outside)
+        }
+    }, [busy, installer])
 
     useEffect(() => {
         let active = true
@@ -103,6 +122,24 @@ export function PluginPanel({startupError}: { startupError?: string }) {
 
     const update = (action: () => Promise<Result<PluginState>>) => void run(action, reloadManager)
     const blocked = !api || loading || busy
+
+    function install(action: () => Promise<Result<PluginState | null>>) {
+        setInstaller(null)
+        void run(action, value => {
+            if (value) setState(value)
+        })
+    }
+
+    function submitUrl(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        const source = url.trim()
+        if (!api || !source || busy) return
+        void run(() => api.installFromUrl(source), value => {
+            if (value) setState(value)
+            setUrl('')
+            setInstaller(null)
+        })
+    }
     const search = query.trim().toLocaleLowerCase()
     const counts = {
         all: state.installed.length,
@@ -126,12 +163,30 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                 <button type="button" className="secondary-button" disabled={blocked}
                         onClick={() => void refresh()}><Icon name="refresh"/>{busy && !loading ? '刷新中…' : '刷新'}
                 </button>
-                <button type="button" className="primary-button" disabled={blocked} onClick={() => void run(
-                    () => api!.install(), value => {
-                        if (value) setState(value)
-                    }
-                )}><Icon name="plus"/>安装插件
-                </button>
+                <div className="plugins-install">
+                    <button type="button" className="primary-button" disabled={blocked}
+                            aria-haspopup="menu" aria-expanded={installer === 'menu'}
+                            onClick={() => {
+                                setError('')
+                                setInstaller(value => value === 'menu' ? null : 'menu')
+                            }}>
+                        <Icon name="plus"/>安装插件
+                    </button>
+                    {installer === 'menu' && <div className="plugins-install-menu" role="menu">
+                        <button type="button" role="menuitem" onClick={() => install(() => api!.installFromArchive())}>
+                            从压缩包安装
+                        </button>
+                        <button type="button" role="menuitem"
+                                onClick={() => install(() => api!.installFromDirectory())}>从文件夹安装
+                        </button>
+                        <button type="button" role="menuitem"
+                                onClick={() => {
+                                    setError('')
+                                    setInstaller('url')
+                                }}>从 URL 安装
+                        </button>
+                    </div>}
+                </div>
             </div>
         </header>
         {startupError && <p className="account-error" role="alert">{startupError}</p>}
@@ -221,6 +276,29 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                 </>}
             </div>
         </div>
+        {installer === 'url' && <div className="plugins-install-backdrop" onMouseDown={event => {
+            if (event.target === event.currentTarget && !busy) setInstaller(null)
+        }}>
+            <div className="plugins-install-dialog" role="dialog" aria-modal="true"
+                 aria-labelledby="plugins-install-title">
+                <form onSubmit={submitUrl}>
+                    <h2 id="plugins-install-title">从 URL 安装插件</h2>
+                    <p>输入插件压缩包（.zip）的下载地址，下载完成后会自动安装。</p>
+                    <input type="url" required autoFocus disabled={busy} placeholder="https://example.com/plugin.zip"
+                           aria-label="插件压缩包地址" value={url}
+                           onChange={event => setUrl(event.target.value)}/>
+                    {error && <p className="account-error" role="alert">{error}</p>}
+                    <div className="plugins-install-actions">
+                        <button type="button" className="secondary-button" disabled={busy}
+                                onClick={() => setInstaller(null)}>取消
+                        </button>
+                        <button type="submit" className="primary-button" disabled={busy || !url.trim()}>
+                            {busy ? '安装中…' : '安装'}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>}
         {confirmation && <ConfirmDialog
             title={confirmation.action === 'enable' ? '启用插件' : '卸载插件'}
             message={confirmation.action === 'enable' ? '是否启用插件？'

@@ -376,3 +376,91 @@
         min-width: 0;
     }
 }
+
+.plugins-install {
+    position: relative;
+}
+
+.plugins-install-menu {
+    position: absolute;
+    z-index: var(--z-dropdown);
+    top: calc(100% + var(--space-2));
+    right: 0;
+    display: grid;
+    gap: 2px;
+    min-width: 11rem;
+    padding: var(--space-2);
+    border: var(--panel-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-elevated);
+    box-shadow: var(--shadow-lg);
+}
+
+.plugins-install-menu button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--size-control-sm);
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    text-align: left;
+}
+
+.plugins-install-menu button:hover {
+    background: var(--color-bg-hover);
+}
+
+.plugins-install-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-toast);
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    background: var(--color-overlay);
+}
+
+.plugins-install-dialog {
+    width: min(30rem, 100%);
+    border: var(--panel-border);
+    border-radius: var(--radius-lg);
+    padding: var(--space-5);
+    background: var(--color-bg-elevated);
+    color: var(--color-text-primary);
+}
+
+.plugins-install-dialog form {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.plugins-install-dialog h2 {
+    font-size: var(--font-size-lg);
+}
+
+.plugins-install-dialog p {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-normal);
+}
+
+.plugins-install-dialog input {
+    min-height: var(--size-control-md);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--input-border);
+    border-radius: var(--input-radius);
+    background: var(--panel-bg);
+    color: var(--color-text-primary);
+    font: inherit;
+}
+
+.plugins-install-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
+}

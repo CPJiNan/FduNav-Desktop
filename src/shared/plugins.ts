@@ -127,7 +127,11 @@ export interface PluginState {
 export interface PluginManagerAPI {
     get(): Promise<Result<PluginState>>
 
-    install(): Promise<Result<PluginState | null>>
+    installFromDirectory(): Promise<Result<PluginState | null>>
+
+    installFromArchive(): Promise<Result<PluginState | null>>
+
+    installFromUrl(url: string): Promise<Result<PluginState | null>>
 
     setEnabled(id: string, enabled: boolean): Promise<Result<PluginState>>
 

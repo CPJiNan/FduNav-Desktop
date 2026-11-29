@@ -1,8 +1,10 @@
 import {randomUUID} from 'node:crypto'
 import {constants} from 'node:fs'
-import {copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile} from 'node:fs/promises'
+import {copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
 import {isAbsolute, join, relative, sep} from 'node:path'
 import type {InstalledPlugin, PluginState} from '../shared/plugins'
+import {extractArchive, packageRoot} from './plugin-archive'
 import {isPluginAssetPath, parsePluginManifest, pluginEntries} from './plugin-manifest'
 
 interface Package extends InstalledPlugin {
@@ -17,6 +19,7 @@ interface Catalog {
 const packageByteLimit = 256 * 1024 * 1024
 const manifestByteLimit = 64 * 1024
 const missing = (error: unknown) => (error as NodeJS.ErrnoException)?.code === 'ENOENT'
+const text = (value: string) => value.replace(/^\uFEFF/, '')
 
 function inside(root: string, path: string) {
     const child = relative(root, path)
@@ -66,7 +69,7 @@ export class PluginStore {
 
     async load() {
         try {
-            const stored: Catalog = JSON.parse(await readFile(this.catalogPath, 'utf8'))
+            const stored: Catalog = JSON.parse(text(await readFile(this.catalogPath, 'utf8')))
             const installed = stored.installed.map(item => {
                 if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(item.directory) || typeof item.enabled !== 'boolean') {
                     throw new Error('插件目录无效。')
@@ -105,11 +108,11 @@ export class PluginStore {
                 await copyPackage(source, target)
                 const path = join(target, 'plugin.json')
                 const stat = await lstat(path).catch((error: unknown) => {
-                    if (missing(error)) throw new Error('所选目录缺少 plugin.json。')
+                    if (missing(error)) throw new Error('插件包缺少 plugin.json。')
                     throw error
                 })
                 if (!stat.isFile() || stat.size > manifestByteLimit) throw new Error('插件配置文件无效。')
-                const manifest = parsePluginManifest(JSON.parse(await readFile(path, 'utf8')))
+                const manifest = parsePluginManifest(JSON.parse(text(await readFile(path, 'utf8'))))
                 if (this.catalog.installed.some(item => item.manifest.id === manifest.id)) throw new Error('此插件 ID 已安装。')
                 for (const entry of new Set(pluginEntries(manifest))) {
                     if (!(await lstat(join(target, entry)).catch(() => null))?.isFile()) throw new Error(`插件入口 ${entry} 不存在。`)
@@ -123,6 +126,20 @@ export class PluginStore {
                 throw error
             }
         })
+    }
+
+    async installDirectory(source: string) {
+        await this.install(await packageRoot(source))
+    }
+
+    async installArchive(archive: string) {
+        const temporary = await mkdtemp(join(tmpdir(), 'fdunav-plugin-'))
+        try {
+            await extractArchive(archive, temporary)
+            await this.install(await packageRoot(temporary))
+        } finally {
+            await rm(temporary, {recursive: true, force: true}).catch(() => undefined)
+        }
     }
 
     setEnabled(id: string, enabled: boolean) {

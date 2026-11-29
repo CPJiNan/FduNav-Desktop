@@ -1,10 +1,62 @@
 import {app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, net, protocol, session} from 'electron'
-import {extname, join} from 'node:path'
+import {mkdtemp, open, rm} from 'node:fs/promises'
+import {dirname, extname, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import type {Result} from '../shared/accounts'
 import {pluginScheme} from '../shared/plugins'
 import {isPluginId} from './plugin-manifest'
 import {PluginStore} from './plugin-store'
+
+const archiveByteLimit = 256 * 1024 * 1024
+
+function pluginUrl(input: string) {
+    if (input.length > 2048) throw new Error('插件地址过长。')
+    let url: URL
+    try {
+        url = new URL(input.trim())
+    } catch {
+        throw new Error('插件地址无效。')
+    }
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) throw new Error('插件地址必须使用 HTTPS。')
+    if (url.username || url.password) throw new Error('插件地址不能包含账号密码。')
+    return url
+}
+
+async function fetchArchive(url: URL) {
+    const response = await net.fetch(url.href, {redirect: 'follow'})
+    if (!response.ok) throw new Error(`下载插件失败（HTTP ${response.status}）。`)
+    const final = response.url ? new URL(response.url) : url
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(final.hostname)
+    if (final.protocol !== 'https:' && !(final.protocol === 'http:' && local)) {
+        throw new Error('插件地址必须使用 HTTPS。')
+    }
+    const length = Number(response.headers.get('content-length') ?? 0)
+    if (Number.isFinite(length) && length > archiveByteLimit) throw new Error('插件压缩包不能超过 256 MiB。')
+    if (!response.body) throw new Error('下载插件失败。')
+    const directory = await mkdtemp(join(app.getPath('temp'), 'fdunav-plugin-'))
+    const file = join(directory, 'plugin.zip')
+    try {
+        const handle = await open(file, 'w')
+        try {
+            const reader = response.body.getReader()
+            let total = 0
+            for (; ;) {
+                const {done, value} = await reader.read()
+                if (done) break
+                total += value.byteLength
+                if (total > archiveByteLimit) throw new Error('插件压缩包不能超过 256 MiB。')
+                await handle.write(value)
+            }
+        } finally {
+            await handle.close()
+        }
+        return file
+    } catch (error) {
+        await rm(directory, {recursive: true, force: true}).catch(() => undefined)
+        throw error
+    }
+}
 
 const contentTypes: Record<string, string> = {
     '.html': 'text/html; charset=utf-8',
@@ -88,12 +140,34 @@ export async function registerPluginHandlers(trusted: (event: IpcMainInvokeEvent
     }
 
     handle('get', snapshot)
-    handle('install', async (_input, event) => {
+    handle('install-directory', async (_input, event) => {
         const window = BrowserWindow.fromWebContents(event.sender)
         if (!window) throw new Error('无法打开插件目录选择器。')
         const result = await dialog.showOpenDialog(window, {title: '选择插件包目录', properties: ['openDirectory']})
         if (result.canceled || !result.filePaths[0]) return null
-        await store.install(result.filePaths[0])
+        await store.installDirectory(result.filePaths[0])
+        return snapshot()
+    })
+    handle('install-archive', async (_input, event) => {
+        const window = BrowserWindow.fromWebContents(event.sender)
+        if (!window) throw new Error('无法打开插件压缩包选择器。')
+        const result = await dialog.showOpenDialog(window, {
+            title: '选择插件压缩包',
+            properties: ['openFile'],
+            filters: [{name: '插件压缩包', extensions: ['zip']}]
+        })
+        if (result.canceled || !result.filePaths[0]) return null
+        await store.installArchive(result.filePaths[0])
+        return snapshot()
+    })
+    handle('install-url', async input => {
+        if (typeof input !== 'string') throw new Error('插件地址无效。')
+        const file = await fetchArchive(pluginUrl(input))
+        try {
+            await store.installArchive(file)
+        } finally {
+            await rm(dirname(file), {recursive: true, force: true}).catch(() => undefined)
+        }
         return snapshot()
     })
     handle('set-enabled', async input => {
