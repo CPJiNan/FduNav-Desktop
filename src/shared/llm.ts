@@ -16,9 +16,19 @@ summary 字段使用 Markdown 格式。`
 
 export const summaryPromptMaxLength = 8000
 
+export const defaultLlmResponseLimitMiB = 32
+export const minLlmResponseLimitMiB = 1
+export const maxLlmResponseLimitMiB = 128
+
+export function isLlmResponseLimitMiB(value: unknown): value is number {
+    return Number.isSafeInteger(value) && (value as number) >= minLlmResponseLimitMiB &&
+        (value as number) <= maxLlmResponseLimitMiB
+}
+
 export interface LlmSettings extends AdditionalLlmPrompts {
     baseUrl: string;
     model: string;
+    responseLimitMiB: number;
     hasApiKey: boolean;
     enabled: boolean
     summaryPrompt: string
@@ -27,6 +37,7 @@ export interface LlmSettings extends AdditionalLlmPrompts {
 export interface LlmSettingsInput extends AdditionalLlmPrompts {
     baseUrl: string;
     model: string;
+    responseLimitMiB?: number
     apiKey: string;
     clearApiKey: boolean
     summaryPrompt: string
@@ -52,6 +63,7 @@ export const emptyLlmSettings = (): LlmSettings => ({
     ...defaultAdditionalLlmPrompts(),
     baseUrl: '',
     model: '',
+    responseLimitMiB: defaultLlmResponseLimitMiB,
     hasApiKey: false,
     enabled: false,
     summaryPrompt: defaultSummaryPrompt
@@ -101,6 +113,16 @@ export function validateLlmSettings(input: unknown, requireModel = true): Result
     if (typeof value.model !== 'string' || (requireModel && !value.model.trim()) || value.model.length > 200 || /[\x00-\x1f\x7f]/.test(value.model)) {
         return {ok: false, error: '请输入有效的模型名称（最多 200 个字符）。'}
     }
+    let responseLimitMiB: number | undefined
+    if (value.responseLimitMiB !== undefined) {
+        if (!isLlmResponseLimitMiB(value.responseLimitMiB)) {
+            return {
+                ok: false,
+                error: `接口响应上限须为 ${minLlmResponseLimitMiB}–${maxLlmResponseLimitMiB} 的整数（MiB）。`
+            }
+        }
+        responseLimitMiB = value.responseLimitMiB
+    }
     if (typeof value.apiKey !== 'string' || value.apiKey.length > 4096 || /[\x00-\x1f\x7f]/.test(value.apiKey) ||
         typeof value.clearApiKey !== 'boolean' || (value.clearApiKey && value.apiKey.trim())) {
         return {ok: false, error: 'API Key 设置无效。'}
@@ -108,6 +130,7 @@ export function validateLlmSettings(input: unknown, requireModel = true): Result
     return {
         ok: true, data: {
             baseUrl: url.href.replace(/\/+$/, ''), model: value.model.trim(),
+            ...(responseLimitMiB === undefined ? {} : {responseLimitMiB}),
             apiKey: value.apiKey.trim(), clearApiKey: value.clearApiKey,
             summaryPrompt: value.summaryPrompt.trim(), chatPrompt: (value.chatPrompt as string).trim(),
             connectionTestPrompt: (value.connectionTestPrompt as string).trim(), toolDescriptions,

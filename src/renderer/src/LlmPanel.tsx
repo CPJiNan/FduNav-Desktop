@@ -1,5 +1,12 @@
 import {type FormEvent, type ReactNode, useEffect, useRef, useState} from 'react'
-import {emptyLlmSettings, type LlmSettings, summaryPromptMaxLength, validateLlmSettings} from '../../shared/llm'
+import {
+    emptyLlmSettings,
+    type LlmSettings,
+    maxLlmResponseLimitMiB,
+    minLlmResponseLimitMiB,
+    summaryPromptMaxLength,
+    validateLlmSettings
+} from '../../shared/llm'
 import {type ChatToolName, defaultToolDescriptions} from '../../shared/llm-prompts'
 import {Icon} from './Icon'
 import {MemoryPanel} from './MemoryPanel'
@@ -256,6 +263,19 @@ export function LlmPanel({active}: { active: boolean }) {
                         </select>
                         <button type="button" className="secondary-button"
                                 onClick={() => void loadModels()}>{fetchingModels ? '获取中…' : '获取模型'}</button>
+                    </div>
+                </div>
+                <div className="llm-field">
+                    <label htmlFor="llm-response-limit">响应上限</label>
+                    <div className="llm-limit-control">
+                        <input id="llm-response-limit" type="number" min={minLlmResponseLimitMiB}
+                               max={maxLlmResponseLimitMiB} step={1} required
+                               value={settings.responseLimitMiB}
+                               onChange={event => {
+                                   setSettings({...settings, responseLimitMiB: Number(event.target.value)});
+                                   edited()
+                               }}/>
+                        <span aria-hidden="true">MiB</span>
                     </div>
                 </div>
                 <section className="llm-prompts" aria-labelledby="llm-prompts-heading">

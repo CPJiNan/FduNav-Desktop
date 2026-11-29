@@ -1,5 +1,5 @@
 import type {AppDatabase} from './database'
-import {emptyLlmSettings, type LlmSettings, validateLlmSettings} from '../shared/llm.ts'
+import {defaultLlmResponseLimitMiB, emptyLlmSettings, type LlmSettings, validateLlmSettings} from '../shared/llm.ts'
 
 export interface SecretStorage {
     available(): Promise<boolean>
@@ -26,6 +26,7 @@ export class LlmSettingsService {
             ...(saved ? {
                 baseUrl: saved.baseUrl,
                 model: saved.model,
+                responseLimitMiB: saved.responseLimitMiB,
                 summaryPrompt: saved.summaryPrompt,
                 chatPrompt: saved.chatPrompt,
                 connectionTestPrompt: saved.connectionTestPrompt,
@@ -60,7 +61,12 @@ export class LlmSettingsService {
     }
 
 
-    async getConnection(): Promise<{ baseUrl: string; model: string; apiKey: string }> {
+    async getConnection(): Promise<{
+        baseUrl: string;
+        model: string;
+        apiKey: string;
+        responseLimitMiB: number
+    }> {
         const signal = this.getRequestSignal()
         const saved = this.db.getLlmSettings()
         if (!saved) throw new Error('请先配置 LLM。')
@@ -74,26 +80,28 @@ export class LlmSettingsService {
             }
         }
         if (signal.aborted) throw new Error('LLM 已停用，请重新发起请求。')
-        return {baseUrl: saved.baseUrl, model: saved.model, apiKey}
+        return {baseUrl: saved.baseUrl, model: saved.model, apiKey, responseLimitMiB: saved.responseLimitMiB}
     }
 
     async getDraftConnection(input: unknown, requireModel = true): Promise<{
         baseUrl: string;
         model: string;
-        apiKey: string
+        apiKey: string;
+        responseLimitMiB: number
     }> {
         this.assertEnabled()
         const result = validateLlmSettings(input, requireModel)
         if (!result.ok) throw new Error(result.error)
         const {baseUrl, model, apiKey, clearApiKey} = result.data
         const saved = this.db.getLlmSettings()
+        const responseLimitMiB = result.data.responseLimitMiB ?? saved?.responseLimitMiB ?? defaultLlmResponseLimitMiB
         if (apiKey || clearApiKey || !saved?.encryptedApiKey?.length) {
-            return {baseUrl, model, apiKey: clearApiKey ? '' : apiKey}
+            return {baseUrl, model, apiKey: clearApiKey ? '' : apiKey, responseLimitMiB}
         }
         if (new URL(saved.baseUrl).origin !== new URL(baseUrl).origin) {
             throw new Error('更换接口站点时，请重新输入 API Key 或勾选清除已保存的密钥。')
         }
-        return {baseUrl, model, apiKey: (await this.getConnection()).apiKey}
+        return {baseUrl, model, apiKey: (await this.getConnection()).apiKey, responseLimitMiB}
     }
 
     private assertEnabled() {
@@ -131,6 +139,7 @@ export class LlmSettingsService {
             model: value.model,
             encryptedApiKey,
             summaryPrompt: value.summaryPrompt,
+            responseLimitMiB: value.responseLimitMiB ?? saved?.responseLimitMiB ?? defaultLlmResponseLimitMiB,
             chatPrompt: value.chatPrompt,
             connectionTestPrompt: value.connectionTestPrompt,
             toolDescriptions: value.toolDescriptions,

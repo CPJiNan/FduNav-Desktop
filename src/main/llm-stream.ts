@@ -1,6 +1,8 @@
 import type {ChatTool, Connection, ToolCall, ToolChatMessage} from './llm-connection'
 import {abortError} from './abortable'
 
+const maxStoredRawChars = 1024 * 1024
+
 export interface LlmUsage {
     promptTokens: number | null;
     completionTokens: number | null;
@@ -18,7 +20,7 @@ export interface StreamOptions {
     onRetry?: (attempt: number, delayMs: number, reason: string) => void
     onUsage?: (usage: LlmUsage, elapsedMs: number) => void
     onRequest?: (body: Record<string, unknown>) => void
-    onRawResponse?: (response: { contentType: string; body: string }) => void
+    onRawResponse?: (response: { contentType: string; body: string; truncated?: boolean }) => void
 }
 
 class HttpError extends Error {
@@ -156,9 +158,21 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
         }
         signal.addEventListener('abort', stopReading, {once: true})
         const decoder = new TextDecoder()
+        const maxBytes = connection.responseLimitMiB * 1024 * 1024
         let buffer = '', size = 0, content = '', reasoning = '', hasReasoning = false, doneEvent = false,
             finishReason: string | null = null
         const rawChunks: string[] = []
+        let storedRaw = 0
+        let rawTruncated = false
+        const keepRaw = (text: string) => {
+            if (!text || rawTruncated) return
+            if (storedRaw + text.length > maxStoredRawChars) {
+                rawTruncated = true
+                return
+            }
+            rawChunks.push(text)
+            storedRaw += text.length
+        }
         const calls = new Map<number, ToolCall>()
         const json = response.headers.get('content-type')?.includes('application/json')
         const consume = (data: string) => {
@@ -230,16 +244,17 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
                 if (done) break
                 resetIdle()
                 size += value.byteLength
-                if (size > 1024 * 1024) throw new Error('接口响应超过 1 MiB 限制。')
+                if (size > maxBytes) throw new Error(
+                    `接口响应超过 ${connection.responseLimitMiB} MiB 限制，请在 LLM 设置中调高响应上限，或缩短问题后重试。`)
                 const decoded = decoder.decode(value, {stream: true})
-                rawChunks.push(decoded);
+                keepRaw(decoded)
                 buffer += decoded
                 if (!json) drain()
                 if (doneEvent) break
             }
             signal.throwIfAborted()
             const tail = decoder.decode()
-            rawChunks.push(tail);
+            keepRaw(tail);
             buffer += tail
             if (json) {
                 const payload = JSON.parse(buffer)
@@ -270,7 +285,11 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
             if (signal.aborted) throw abortError(signal.reason)
             throw error
         } finally {
-            options.onRawResponse?.({contentType: response.headers.get('content-type') ?? '', body: rawChunks.join('')})
+            options.onRawResponse?.({
+                contentType: response.headers.get('content-type') ?? '',
+                body: rawChunks.join(''),
+                ...(rawTruncated ? {truncated: true} : {})
+            })
             signal.removeEventListener('abort', stopReading)
             await reader.cancel().catch(() => {
             })
