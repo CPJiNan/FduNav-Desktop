@@ -16,7 +16,7 @@ summary 字段使用 Markdown 格式。`
 
 export const summaryPromptMaxLength = 8000
 
-export const defaultLlmResponseLimitMiB = 32
+export const defaultLlmResponseLimitMiB = 64
 export const minLlmResponseLimitMiB = 1
 export const maxLlmResponseLimitMiB = 128
 
