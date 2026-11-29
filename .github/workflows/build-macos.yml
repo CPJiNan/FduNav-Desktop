@@ -1,6 +1,9 @@
 name: build-macos
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 concurrency:

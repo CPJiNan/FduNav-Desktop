@@ -284,7 +284,6 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                  aria-labelledby="plugins-install-title">
                 <form onSubmit={submitUrl}>
                     <h2 id="plugins-install-title">从 URL 安装插件</h2>
-                    <p>输入插件压缩包（.zip）的下载地址，下载完成后会自动安装。</p>
                     <input type="url" required autoFocus disabled={busy} placeholder="https://example.com/plugin.zip"
                            aria-label="插件压缩包地址" value={url}
                            onChange={event => setUrl(event.target.value)}/>
