@@ -140,6 +140,7 @@ export function PluginPanel({startupError}: { startupError?: string }) {
             setInstaller(null)
         })
     }
+
     const search = query.trim().toLocaleLowerCase()
     const counts = {
         all: state.installed.length,
