@@ -1,4 +1,4 @@
-import {ipcMain, type IpcMainInvokeEvent} from 'electron'
+import type {RegisterBusinessHandler} from './business-handlers'
 import type {Result} from '../shared/accounts'
 import type {LibraryCrowding} from '../shared/library'
 
@@ -25,11 +25,10 @@ export function parseLibraryCrowding(value: unknown): LibraryCrowding['items'] {
     })
 }
 
-export function registerLibraryHandlers(trusted: (event: IpcMainInvokeEvent) => boolean) {
+export function registerLibraryHandlers(register: RegisterBusinessHandler) {
     let cached: LibraryCrowding | null = null
     let pending: Promise<Result<LibraryCrowding>> | null = null
-    ipcMain.handle('library:crowding', async (event, refresh: unknown): Promise<Result<LibraryCrowding>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('library:crowding', async (event, refresh: unknown): Promise<Result<LibraryCrowding>> => {
         if (refresh !== undefined && typeof refresh !== 'boolean') return {ok: false, error: '图书馆查询参数无效。'}
         if (pending) return pending
         if (!refresh && cached && Date.now() - Date.parse(cached.updatedAt) < 60_000) return {ok: true, data: cached}

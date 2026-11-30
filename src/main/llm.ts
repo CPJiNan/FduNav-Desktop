@@ -1,4 +1,4 @@
-import {ipcMain, type IpcMainInvokeEvent} from 'electron'
+import type {RegisterBusinessHandler} from './business-handlers'
 import type {AppDatabase} from './database'
 import type {Result} from '../shared/accounts'
 import {type LlmConnectionTest, type LlmSettings, validateLlmSettings} from '../shared/llm'
@@ -6,18 +6,16 @@ import {LlmSettingsService} from './llm-settings'
 import {fetchLlmModels, testLlmConnection} from './llm-connection'
 import {secureStorage} from './secure-storage'
 
-export function registerLlmHandlers(db: AppDatabase, trusted: (event: IpcMainInvokeEvent) => boolean) {
+export function registerLlmHandlers(db: AppDatabase, register: RegisterBusinessHandler) {
     const service = new LlmSettingsService(db, secureStorage)
-    ipcMain.handle('llm:get', (event): Result<LlmSettings> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('llm:get', (_event): Result<LlmSettings> => {
         try {
             return {ok: true, data: service.get()}
         } catch {
             return {ok: false, error: '无法读取 LLM 设置。'}
         }
     })
-    ipcMain.handle('llm:save', async (event, input: unknown): Promise<Result<LlmSettings>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('llm:save', async (event, input: unknown): Promise<Result<LlmSettings>> => {
         try {
             return {ok: true, data: await service.save(input)}
         } catch (error) {
@@ -26,8 +24,7 @@ export function registerLlmHandlers(db: AppDatabase, trusted: (event: IpcMainInv
             if (input && typeof input === 'object' && 'apiKey' in input) input.apiKey = ''
         }
     })
-    ipcMain.handle('llm:set-enabled', (event, enabled: unknown): Result<LlmSettings> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('llm:set-enabled', (event, enabled: unknown): Result<LlmSettings> => {
         try {
             return {ok: true, data: service.setEnabled(enabled)}
         } catch {
@@ -35,8 +32,7 @@ export function registerLlmHandlers(db: AppDatabase, trusted: (event: IpcMainInv
         }
     })
     let testing = false
-    ipcMain.handle('llm:test', async (event, input: unknown): Promise<Result<LlmConnectionTest>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('llm:test', async (event, input: unknown): Promise<Result<LlmConnectionTest>> => {
         if (testing) return {ok: false, error: '连接测试正在进行，请等待完成。'}
         testing = true
         let connection: Awaited<ReturnType<LlmSettingsService['getDraftConnection']>> | undefined
@@ -58,8 +54,7 @@ export function registerLlmHandlers(db: AppDatabase, trusted: (event: IpcMainInv
         }
     })
     let fetchingModels = false
-    ipcMain.handle('llm:models', async (event, input: unknown): Promise<Result<string[]>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('llm:models', async (event, input: unknown): Promise<Result<string[]>> => {
         if (fetchingModels) return {ok: false, error: '正在获取模型，请等待完成。'}
         fetchingModels = true
         let connection: Awaited<ReturnType<LlmSettingsService['getDraftConnection']>> | undefined

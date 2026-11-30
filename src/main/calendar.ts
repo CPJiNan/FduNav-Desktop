@@ -1,5 +1,5 @@
+import type {RegisterBusinessHandler} from './business-handlers'
 import {randomUUID} from 'node:crypto'
-import {ipcMain, type IpcMainInvokeEvent} from 'electron'
 import type {AppDatabase} from './database'
 import type {AccountService} from './accounts'
 import {AuthError} from './fudan-auth'
@@ -9,12 +9,11 @@ import {CalendarReminderService} from './calendar-reminders'
 import {parseExamPage, reconcileExams} from './exam-import'
 
 export function registerCalendarHandlers(db: AppDatabase, accounts: AccountService,
-                                         trusted: (event: IpcMainInvokeEvent) => boolean, onReminderClick: () => void) {
+                                         register: RegisterBusinessHandler, onReminderClick: () => void) {
     const reminders = new CalendarReminderService(db, onReminderClick)
 
     function handle<T>(channel: string, action: (username: string, input: unknown) => T) {
-        ipcMain.handle(channel, (event, input): Result<T> => {
-            if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+        register(channel, (event, input): Result<T> => {
             try {
                 const account = accounts.getState()
                 if (account.status !== 'signed-in' || !account.username) throw new AuthError('请先登录账号。')
@@ -48,13 +47,12 @@ export function registerCalendarHandlers(db: AppDatabase, accounts: AccountServi
     handle('calendar:save', save)
     handle('calendar:remove', remove)
 
-    ipcMain.handle('calendar:sync-exams', async (event): Promise<Result<{
+    register('calendar:sync-exams', async (_event): Promise<Result<{
         added: number;
         updated: number;
         removed: number;
         total: number
     }>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
         try {
             const account = accounts.getState()
             if (account.status !== 'signed-in' || !account.username) throw new AuthError('请先登录账号。')

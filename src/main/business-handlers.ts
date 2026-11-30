@@ -1,0 +1,41 @@
+import {BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents} from 'electron'
+import type {Result} from '../shared/accounts'
+
+export interface BusinessContext {
+    source: 'renderer' | 'cli'
+    sender?: WebContents
+    window: BrowserWindow | null
+}
+
+export type RegisterBusinessHandler = <T>(channel: string,
+    handler: (context: BusinessContext, input: unknown) => Result<T> | Promise<Result<T>>) => void
+
+export function createBusinessHandlers(trusted: (event: IpcMainInvokeEvent) => boolean,
+                                       getWindow: () => BrowserWindow | null) {
+    const handlers = new Map<string, (context: BusinessContext, input: unknown) => Result<unknown> | Promise<Result<unknown>>>()
+
+    const register: RegisterBusinessHandler = (channel, handler) => {
+        ipcMain.handle(channel, (event, input) => {
+            if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+            return handler({source: 'renderer', sender: event.sender, window: BrowserWindow.fromWebContents(event.sender)}, input)
+        })
+        handlers.set(channel, handler)
+    }
+
+    return {
+        register,
+        registerCli: (channel: string, handler: () => Result<unknown>) => handlers.set(channel, handler),
+        async call(command: string, input: unknown): Promise<Result<unknown>> {
+            if (command === 'commands') {
+                return {ok: true, data: [...handlers.keys()].sort().map(channel => channel.replace(':', ' '))}
+            }
+            const handler = handlers.get(command)
+            if (!handler) return {ok: false, error: '未知命令。请运行 fdunav commands。'}
+            try {
+                return await handler({source: 'cli', window: getWindow()}, input)
+            } catch {
+                return {ok: false, error: '执行 FduNav 命令失败。'}
+            }
+        }
+    }
+}

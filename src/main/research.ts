@@ -1,4 +1,4 @@
-import {ipcMain, type IpcMainInvokeEvent} from 'electron'
+import type {RegisterBusinessHandler} from './business-handlers'
 import type {AppDatabase} from './database'
 import type {AccountService} from './accounts'
 import type {Result} from '../shared/accounts'
@@ -19,7 +19,7 @@ export interface ResearchServices {
 }
 
 export function registerResearchHandlers(db: AppDatabase, accounts: AccountService,
-                                         trusted: (event: IpcMainInvokeEvent) => boolean): ResearchServices {
+                                         register: RegisterBusinessHandler): ResearchServices {
     const settings = new ResearchSettingsService(db, secureStorage)
     const campus = new CampusAuthService(db, secureStorage)
 
@@ -33,8 +33,7 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
         return campus.state(username())
     }
 
-    ipcMain.handle('research:get', async (event): Promise<Result<ResearchSettings>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('research:get', async (_event): Promise<Result<ResearchSettings>> => {
         try {
             return {ok: true, data: settings.get(await state())}
         } catch (error) {
@@ -42,8 +41,7 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
         }
     })
 
-    ipcMain.handle('research:save', async (event, input: unknown): Promise<Result<ResearchSettings>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('research:save', async (event, input: unknown): Promise<Result<ResearchSettings>> => {
         try {
             return {ok: true, data: await settings.save(input as ResearchSettingsInput, await state())}
         } catch (error) {
@@ -55,8 +53,7 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
         }
     })
 
-    ipcMain.handle('research:campus-login', async (event, input: unknown): Promise<Result<CampusState>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('research:campus-login', async (event, input: unknown): Promise<Result<CampusState>> => {
         try {
             const user = username()
             const checked = validateCampusLogin(input as CampusLoginInput)
@@ -71,8 +68,7 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
         }
     })
 
-    ipcMain.handle('research:campus-logout', async (event): Promise<Result<CampusState>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('research:campus-logout', async (_event): Promise<Result<CampusState>> => {
         try {
             return {ok: true, data: await campus.logout(username())}
         } catch (error) {

@@ -1,4 +1,5 @@
-import {BrowserWindow, ipcMain, type IpcMainInvokeEvent, shell} from 'electron'
+import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
+import {type BrowserWindow, shell} from 'electron'
 import {CookieJar} from 'tough-cookie'
 import type {AppDatabase} from './database'
 import {
@@ -274,13 +275,12 @@ export class AccountService {
     }
 }
 
-export async function registerAccountHandlers(db: AppDatabase, trusted: (event: IpcMainInvokeEvent) => boolean) {
+export async function registerAccountHandlers(db: AppDatabase, register: RegisterBusinessHandler) {
     const service = new AccountService(db)
     await service.initialize()
 
-    function handle<T>(channel: string, action: (input: any, event: IpcMainInvokeEvent) => T | Promise<T>) {
-        ipcMain.handle(channel, async (event, input): Promise<Result<T>> => {
-            if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    function handle<T>(channel: string, action: (input: any, event: BusinessContext) => T | Promise<T>) {
+        register(channel, async (event, input): Promise<Result<T>> => {
             try {
                 return {ok: true, data: await action(input, event)}
             } catch (error) {
@@ -291,7 +291,7 @@ export async function registerAccountHandlers(db: AppDatabase, trusted: (event: 
 
     handle('account:state', () => service.getState())
     handle('account:login', async (input: LoginInput, event) => {
-        const parent = BrowserWindow.fromWebContents(event.sender) ?? undefined
+        const parent = event.window ?? undefined
         const state = await service.login(input, parent)
         try {
             await syncMyFudanPreferences(service, db, parent)

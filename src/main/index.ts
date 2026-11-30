@@ -9,7 +9,7 @@ import {
     nativeImage,
     Tray
 } from 'electron'
-import {join} from 'node:path'
+import {isAbsolute, join} from 'node:path'
 import {existsSync, mkdirSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {AppDatabase} from './database'
@@ -29,6 +29,8 @@ import {registerGeneralSettingsHandlers} from './general-settings'
 import {registerAppInfoHandlers} from './app-info'
 import {registerResearchHandlers} from './research'
 import {registerPluginHandlers, registerPluginScheme} from './plugins'
+import {createBusinessHandlers} from './business-handlers'
+import {answerCli, cliEndpoint} from './cli-bridge'
 
 let database: AppDatabase | undefined
 let mainWindow: BrowserWindow | null = null
@@ -36,12 +38,16 @@ let tray: Tray | null = null
 let quitting = false
 let plugins: Awaited<ReturnType<typeof registerPluginHandlers>> | undefined
 registerPluginScheme()
-const userDataPath = app.getPath('userData')
+const requestedProfile = process.env.FDUNAV_USER_DATA_DIR
+const userDataPath = requestedProfile && isAbsolute(requestedProfile) ? requestedProfile : app.getPath('userData')
 app.setName('FduNav')
 app.setPath('userData', userDataPath)
 app.setPath('sessionData', userDataPath)
 app.setPath('cache', join(userDataPath, 'Cache'))
-const primaryInstance = app.requestSingleInstanceLock()
+const cli = cliEndpoint({port: Number(process.env.FDUNAV_CLI_PORT), token: process.env.FDUNAV_CLI_TOKEN})
+delete process.env.FDUNAV_CLI_PORT
+delete process.env.FDUNAV_CLI_TOKEN
+const primaryInstance = app.requestSingleInstanceLock(cli ? {cli} : undefined)
 if (!primaryInstance) app.quit()
 if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('top.cpjinan.fdunav')
 
@@ -89,7 +95,6 @@ function ensureTray() {
     }
 }
 
-app.on('second-instance', showMainWindow)
 app.on('before-quit', () => {
     quitting = true
 })
@@ -175,37 +180,60 @@ function createWindow(): void {
     }
 }
 
-app.whenReady().then(async () => {
-    if (!primaryInstance) return
+const business = createBusinessHandlers(event => !!senderWindow(event) && isAppUrl(event.senderFrame?.url ?? ''),
+    () => mainWindow && !mainWindow.isDestroyed() ? mainWindow : null)
+business.registerCli('app:quit', () => ({ok: true, data: null}))
+
+const ready = app.whenReady().then(async () => {
+    if (!primaryInstance) return false
     try {
         mkdirSync(app.getPath('userData'), {recursive: true})
         database = new AppDatabase(join(app.getPath('userData'), 'fdunav.sqlite'))
-        const trusted = (event: IpcMainInvokeEvent) => !!senderWindow(event) && isAppUrl(event.senderFrame?.url ?? '')
-        plugins = await registerPluginHandlers(trusted)
-        registerAppInfoHandlers(trusted)
-        registerGeneralSettingsHandlers(database, trusted)
-        const accounts = await registerAccountHandlers(database, trusted)
-        registerTimetableHandlers(database, accounts, trusted)
-        registerCampusCardHandlers(accounts, trusted)
-        registerLibraryHandlers(trusted)
-        registerWeatherHandlers(trusted)
-        const calendar = registerCalendarHandlers(database, accounts, trusted, showMainWindow)
-        const todos = registerTodoHandlers(database, accounts, trusted, showMainWindow)
-        const llm = registerLlmHandlers(database, trusted)
-        const research = registerResearchHandlers(database, accounts, trusted)
-        const notices = registerNoticeHandlers(database, accounts, llm, trusted, showMainWindow)
-        const mail = registerMailHandlers(database, accounts, trusted)
-        registerChatHandlers(database, accounts, llm, notices, calendar, todos, mail, research, trusted)
-        registerMessagePreferenceHandlers(database, trusted)
+        const {register} = business
+        plugins = await registerPluginHandlers(register)
+        registerAppInfoHandlers(register)
+        registerGeneralSettingsHandlers(database, register)
+        const accounts = await registerAccountHandlers(database, register)
+        registerTimetableHandlers(database, accounts, register)
+        registerCampusCardHandlers(accounts, register)
+        registerLibraryHandlers(register)
+        registerWeatherHandlers(register)
+        const calendar = registerCalendarHandlers(database, accounts, register, showMainWindow)
+        const todos = registerTodoHandlers(database, accounts, register, showMainWindow)
+        const llm = registerLlmHandlers(database, register)
+        const research = registerResearchHandlers(database, accounts, register)
+        const notices = registerNoticeHandlers(database, accounts, llm, register, showMainWindow)
+        const mail = registerMailHandlers(database, accounts, register)
+        registerChatHandlers(database, accounts, llm, notices, calendar, todos, mail, research, register)
+        registerMessagePreferenceHandlers(database, register)
     } catch (error) {
         console.error('FduNav 启动失败', error)
-        dialog.showErrorBox('FduNav 启动失败', error instanceof Error ? error.message : '初始化失败，请查看终端输出。')
-        app.quit()
-        return
+        if (!cli) {
+            dialog.showErrorBox('FduNav 启动失败', error instanceof Error ? error.message : '初始化失败，请查看终端输出。')
+            app.quit()
+        }
+        return false
     }
-    createWindow()
-
+    if (!cli) createWindow()
     app.on('activate', showMainWindow)
+    return true
+})
+
+const executeCli = async (command: string, input: unknown) => await ready
+    ? business.call(command, input) : {ok: false as const, error: 'FduNav 服务初始化失败。'}
+
+const replyToCli = (endpoint: NonNullable<typeof cli>) => answerCli(endpoint, executeCli, command => {
+    if (command === 'app:quit') app.quit()
+})
+
+app.on('second-instance', (_event, _args, _cwd, data) => {
+    const endpoint = cliEndpoint((data as {cli?: unknown})?.cli)
+    if (endpoint) void replyToCli(endpoint)
+    else void ready.then(initialized => { if (initialized) showMainWindow() })
+})
+
+if (primaryInstance && cli) void replyToCli(cli).then(async () => {
+    if (!await ready) app.quit()
 })
 
 app.on('will-quit', () => {
@@ -214,5 +242,5 @@ app.on('will-quit', () => {
 })
 
 app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit()
+    if (process.platform !== 'darwin' && !cli) app.quit()
 })
