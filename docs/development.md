@@ -21,13 +21,6 @@ npm run dev
 npm run build:win
 ```
 
-### 1.4 使用安装版 CLI
-
-安装包包含 CLI 和运行环境，可以用 `fdunav commands` 查看可调用的业务命令。
-
-- Windows 安装程序会将 CLI 目录加入 PATH。安装后重新打开终端或 Codex，也可直接调用安装目录里的 `bin\fdunav.cmd`。
-- macOS 将 `FduNav.app` 拖到「应用程序」后，可直接调用 `/Applications/FduNav.app/Contents/Resources/bin/fdunav`。如需使用简短命令，将启动器链接到 PATH 中的目录。假设 PATH 已包含 `~/.local/bin`，可运行 `ln -s /Applications/FduNav.app/Contents/Resources/bin/fdunav "$HOME/.local/bin/fdunav"`。
-
 ## 2. 开发约定
 
 ### 2.1 命名规范

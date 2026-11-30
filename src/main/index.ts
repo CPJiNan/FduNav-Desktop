@@ -227,9 +227,11 @@ const replyToCli = (endpoint: NonNullable<typeof cli>) => answerCli(endpoint, ex
 })
 
 app.on('second-instance', (_event, _args, _cwd, data) => {
-    const endpoint = cliEndpoint((data as {cli?: unknown})?.cli)
+    const endpoint = cliEndpoint((data as { cli?: unknown })?.cli)
     if (endpoint) void replyToCli(endpoint)
-    else void ready.then(initialized => { if (initialized) showMainWindow() })
+    else void ready.then(initialized => {
+        if (initialized) showMainWindow()
+    })
 })
 
 if (primaryInstance && cli) void replyToCli(cli).then(async () => {

@@ -8,7 +8,7 @@ export interface BusinessContext {
 }
 
 export type RegisterBusinessHandler = <T>(channel: string,
-    handler: (context: BusinessContext, input: unknown) => Result<T> | Promise<Result<T>>) => void
+                                          handler: (context: BusinessContext, input: unknown) => Result<T> | Promise<Result<T>>) => void
 
 export function createBusinessHandlers(trusted: (event: IpcMainInvokeEvent) => boolean,
                                        getWindow: () => BrowserWindow | null) {
@@ -17,7 +17,11 @@ export function createBusinessHandlers(trusted: (event: IpcMainInvokeEvent) => b
     const register: RegisterBusinessHandler = (channel, handler) => {
         ipcMain.handle(channel, (event, input) => {
             if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
-            return handler({source: 'renderer', sender: event.sender, window: BrowserWindow.fromWebContents(event.sender)}, input)
+            return handler({
+                source: 'renderer',
+                sender: event.sender,
+                window: BrowserWindow.fromWebContents(event.sender)
+            }, input)
         })
         handlers.set(channel, handler)
     }

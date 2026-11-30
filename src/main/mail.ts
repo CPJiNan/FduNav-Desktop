@@ -54,7 +54,7 @@ export function registerMailHandlers(db: AppDatabase, campus: AccountService, re
                 return {ok: false, error: error instanceof MailError ? error.message : '邮箱操作失败，请重试。'}
             } finally {
                 if (input && typeof input === 'object') {
-                    const credentials = input as {password?: unknown; smtp?: {password?: unknown}}
+                    const credentials = input as { password?: unknown; smtp?: { password?: unknown } }
                     if (typeof credentials.password === 'string') credentials.password = ''
                     if (typeof credentials.smtp?.password === 'string') credentials.smtp.password = ''
                 }

@@ -1,4 +1,4 @@
-import {request, type IncomingMessage} from 'node:http'
+import {type IncomingMessage, request} from 'node:http'
 import type {Result} from '../shared/accounts'
 
 interface CliEndpoint {
@@ -24,7 +24,10 @@ function post(endpoint: CliEndpoint, path: '/request' | '/result', timeout: numb
             signal: AbortSignal.timeout(timeout),
             headers: {
                 Authorization: `Bearer ${endpoint.token}`,
-                ...(body !== undefined && {'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body)})
+                ...(body !== undefined && {
+                    'Content-Type': 'application/json',
+                    'Content-Length': Buffer.byteLength(body)
+                })
             }
         }, resolve)
         outgoing.once('error', reject)
@@ -42,7 +45,7 @@ async function readCommand(response: IncomingMessage) {
         if (bytes > limit) throw new Error('CLI 请求超出大小上限。')
         chunks.push(chunk)
     }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as {command?: unknown; input?: unknown}
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as { command?: unknown; input?: unknown }
 }
 
 export async function answerCli(endpoint: CliEndpoint,
