@@ -1,3 +1,4 @@
+import {request, type IncomingMessage} from 'node:http'
 import type {Result} from '../shared/accounts'
 
 interface CliEndpoint {
@@ -12,29 +13,58 @@ export function cliEndpoint(value: unknown): CliEndpoint | undefined {
     return {port: endpoint.port, token: endpoint.token}
 }
 
+function post(endpoint: CliEndpoint, path: '/request' | '/result', timeout: number, body?: string) {
+    return new Promise<IncomingMessage>((resolve, reject) => {
+        const outgoing = request({
+            hostname: '127.0.0.1',
+            port: endpoint.port,
+            path,
+            method: 'POST',
+            agent: false,
+            signal: AbortSignal.timeout(timeout),
+            headers: {
+                Authorization: `Bearer ${endpoint.token}`,
+                ...(body !== undefined && {'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body)})
+            }
+        }, resolve)
+        outgoing.once('error', reject)
+        outgoing.end(body)
+    })
+}
+
+async function readCommand(response: IncomingMessage) {
+    // Allow the CLI's 64 MiB input plus the JSON command envelope.
+    const limit = 64 * 1024 * 1024 + 256
+    const chunks: Buffer[] = []
+    let bytes = 0
+    for await (const chunk of response) {
+        bytes += chunk.length
+        if (bytes > limit) throw new Error('CLI 请求超出大小上限。')
+        chunks.push(chunk)
+    }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as {command?: unknown; input?: unknown}
+}
+
 export async function answerCli(endpoint: CliEndpoint,
                                 execute: (command: string, input: unknown) => Promise<Result<unknown>>,
                                 delivered: (command: string) => void) {
-    const url = `http://127.0.0.1:${endpoint.port}`
-    const headers = {Authorization: `Bearer ${endpoint.token}`}
     try {
-        const request = await fetch(`${url}/request`, {
-            method: 'POST', headers, redirect: 'error', signal: AbortSignal.timeout(5_000)
-        })
-        if (!request.ok) return
-        const {command, input} = await request.json() as {command?: unknown; input?: unknown}
+        const incoming = await post(endpoint, '/request', 5_000)
+        if (incoming.statusCode !== 200) {
+            incoming.destroy()
+            return
+        }
+        const {command, input} = await readCommand(incoming)
         let result: Result<unknown>
         try {
             result = typeof command === 'string' ? await execute(command, input) : {ok: false, error: '命令无效。'}
         } catch {
             result = {ok: false, error: 'FduNav 服务初始化失败。'}
         }
-        const response = await fetch(`${url}/result`, {
-            method: 'POST', headers, redirect: 'error', signal: AbortSignal.timeout(30_000),
-            body: JSON.stringify(result.ok ? {...result, data: result.data ?? null} : result)
-        })
-        await response.body?.cancel()
-        if (response.ok && result.ok && typeof command === 'string') delivered(command)
+        const body = JSON.stringify(result.ok ? {...result, data: result.data ?? null} : result)
+        const response = await post(endpoint, '/result', 30_000, body)
+        response.destroy()
+        if (response.statusCode === 204 && result.ok && typeof command === 'string') delivered(command)
     } catch {
         // The CLI may have exited while a business operation was still running.
     }

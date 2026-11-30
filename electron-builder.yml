@@ -12,7 +12,6 @@ asar: true
 asarUnpack:
   - node_modules/@napi-rs/**/*
 npmRebuild: false
-afterPack: resources/after-pack.cjs
 win:
   icon: resources/icon.png
   target:
