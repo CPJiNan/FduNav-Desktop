@@ -1,4 +1,4 @@
-import {BrowserWindow, ipcMain, type IpcMainInvokeEvent} from 'electron'
+import type {RegisterBusinessHandler} from './business-handlers'
 import type {AppDatabase} from './database'
 import type {AccountService} from './accounts'
 import type {Result} from '../shared/accounts'
@@ -8,13 +8,12 @@ import {assignmentTodo, fetchAssignments, isUnfinishedAssignment} from './elearn
 import {AuthError} from './fudan-auth'
 
 export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
-                                     trusted: (event: IpcMainInvokeEvent) => boolean, onReminderClick: () => void) {
+                                     register: RegisterBusinessHandler, onReminderClick: () => void) {
     const service = new TodoService(db)
     const reminders = new TodoReminderService(db, onReminderClick)
 
     function handle<T>(channel: string, action: (username: string, input: unknown) => T) {
-        ipcMain.handle(channel, (event, input): Result<T> => {
-            if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+        register(channel, (event, input): Result<T> => {
             try {
                 const account = accounts.getState()
                 if (account.status !== 'signed-in' || !account.username) return {ok: false, error: '请先登录账号。'}
@@ -29,8 +28,7 @@ export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
 
     let syncing: Promise<{ todos: import('../shared/todos').Todo[]; total: number; syncedAt: string }> | null = null
     let syncingOwner = ''
-    ipcMain.handle('todos:sync-elearning', async (event, interactive: unknown) => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('todos:sync-elearning', async (event, interactive: unknown) => {
         try {
             const account = accounts.getState()
             if (account.status !== 'signed-in' || !account.username) throw new AuthError('请先登录账号。')
@@ -41,7 +39,7 @@ export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
                 syncingOwner = owner
                 syncing = (async () => {
                     const rows = await accounts.withServiceSession(fetchAssignments,
-                        BrowserWindow.fromWebContents(event.sender) ?? undefined, interactive === true)
+                        event.window ?? undefined, interactive === true)
                     const current = accounts.getState()
                     if (current.status !== 'signed-in' || `${current.username}:${current.lastLogin}` !== owner) {
                         throw new AuthError('账号已变化，请重新同步。')
@@ -82,14 +80,13 @@ export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
         }
     })
 
-    ipcMain.handle('todos:open-elearning', async (event, id: unknown) => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('todos:open-elearning', async (event, id: unknown) => {
         try {
             const account = accounts.getState()
             if (account.status !== 'signed-in' || !account.username) throw new AuthError('请先登录账号。')
             const todo = typeof id === 'string' ? db.getTodo(account.username, id) : null
             if (!todo?.elearning) throw new AuthError('作业不存在，请重新同步。')
-            await accounts.openPageWithBrowser(todo.elearning.url, BrowserWindow.fromWebContents(event.sender) ?? undefined)
+            await accounts.openPageWithBrowser(todo.elearning.url, event.window ?? undefined)
             return {ok: true, data: null}
         } catch {
             return {ok: false, error: '无法打开作业，请登录后重试。'}

@@ -1,4 +1,4 @@
-import {ipcMain, type IpcMainInvokeEvent} from 'electron'
+import type {RegisterBusinessHandler} from './business-handlers'
 import type {AppDatabase} from './database'
 import type {Result} from '../shared/accounts'
 import {
@@ -7,17 +7,15 @@ import {
     validateRequiredMessagePreferences,
 } from '../shared/message-preferences'
 
-export function registerMessagePreferenceHandlers(db: AppDatabase, trusted: (event: IpcMainInvokeEvent) => boolean) {
-    ipcMain.handle('preferences:get-messages', (event): Result<MessagePreferences> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+export function registerMessagePreferenceHandlers(db: AppDatabase, register: RegisterBusinessHandler) {
+    register('preferences:get-messages', (_event): Result<MessagePreferences> => {
         try {
             return {ok: true, data: db.getMessagePreferences()}
         } catch {
             return {ok: false, error: '无法读取消息偏好，请重试。'}
         }
     })
-    ipcMain.handle('preferences:set-messages', (event, input: unknown): Result<MessagePreferences> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('preferences:set-messages', (event, input: unknown): Result<MessagePreferences> => {
         const result = db.getAccount() ? validateRequiredMessagePreferences(input) : validateMessagePreferences(input)
         if (!result.ok) return result
         try {

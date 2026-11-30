@@ -1,6 +1,7 @@
-import {app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, net, protocol, session} from 'electron'
+import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
+import {app, type BrowserWindow, dialog, net, protocol, session} from 'electron'
 import {mkdtemp, open, rm} from 'node:fs/promises'
-import {dirname, extname, join} from 'node:path'
+import {dirname, extname, isAbsolute, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import type {Result} from '../shared/accounts'
 import {pluginScheme} from '../shared/plugins'
@@ -79,7 +80,7 @@ export function registerPluginScheme() {
     }])
 }
 
-export async function registerPluginHandlers(trusted: (event: IpcMainInvokeEvent) => boolean) {
+export async function registerPluginHandlers(register: RegisterBusinessHandler) {
     const store = new PluginStore(join(app.getPath('userData'), 'plugins'))
     await store.load()
     let safeMode = app.commandLine.hasSwitch('safe-mode')
@@ -123,14 +124,16 @@ export async function registerPluginHandlers(trusted: (event: IpcMainInvokeEvent
 
     const snapshot = () => store.snapshot(safeMode)
     const enterSafeMode = (window: BrowserWindow | null) => {
-        if (!window || window.isDestroyed()) return
         safeMode = true
-        window.webContents.reload()
+        if (window && !window.isDestroyed()) window.webContents.reload()
+    }
+    const requirePath = (input: unknown) => {
+        if (typeof input !== 'string' || !isAbsolute(input)) throw new Error('请提供插件包的绝对路径。')
+        return input
     }
 
-    function handle<T>(channel: string, action: (input: unknown, event: IpcMainInvokeEvent) => T | Promise<T>) {
-        ipcMain.handle(`plugins:${channel}`, async (event, input): Promise<Result<T>> => {
-            if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    function handle<T>(channel: string, action: (input: unknown, event: BusinessContext) => T | Promise<T>) {
+        register(`plugins:${channel}`, async (event, input): Promise<Result<T>> => {
             try {
                 return {ok: true, data: await action(input, event)}
             } catch (error) {
@@ -140,16 +143,24 @@ export async function registerPluginHandlers(trusted: (event: IpcMainInvokeEvent
     }
 
     handle('get', snapshot)
-    handle('install-directory', async (_input, event) => {
-        const window = BrowserWindow.fromWebContents(event.sender)
+    handle('install-directory', async (input, event) => {
+        if (event.source === 'cli') {
+            await store.installDirectory(requirePath(input))
+            return snapshot()
+        }
+        const window = event.window
         if (!window) throw new Error('无法打开插件目录选择器。')
         const result = await dialog.showOpenDialog(window, {title: '选择插件包目录', properties: ['openDirectory']})
         if (result.canceled || !result.filePaths[0]) return null
         await store.installDirectory(result.filePaths[0])
         return snapshot()
     })
-    handle('install-archive', async (_input, event) => {
-        const window = BrowserWindow.fromWebContents(event.sender)
+    handle('install-archive', async (input, event) => {
+        if (event.source === 'cli') {
+            await store.installArchive(requirePath(input))
+            return snapshot()
+        }
+        const window = event.window
         if (!window) throw new Error('无法打开插件压缩包选择器。')
         const result = await dialog.showOpenDialog(window, {
             title: '选择插件压缩包',
@@ -170,25 +181,30 @@ export async function registerPluginHandlers(trusted: (event: IpcMainInvokeEvent
         }
         return snapshot()
     })
-    handle('set-enabled', async input => {
+    const changed = (event: BusinessContext) => {
+        if (event.source === 'cli' && event.window && !event.window.isDestroyed()) event.window.webContents.reload()
+        return snapshot()
+    }
+    handle('set-enabled', async (input, event) => {
         const value = input as { id?: unknown; enabled?: unknown } | null
         if (!isPluginId(value?.id) || typeof value.enabled !== 'boolean') throw new Error('插件状态无效。')
         await store.setEnabled(value.id, value.enabled)
-        return snapshot()
+        return changed(event)
     })
-    handle('select-application', async id => {
+    handle('select-application', async (id, event) => {
         if (id !== null && !isPluginId(id)) throw new Error('插件 ID 无效。')
         await store.selectApplication(id)
-        return snapshot()
+        return changed(event)
     })
-    handle('remove', async id => {
+    handle('remove', async (id, event) => {
         if (!isPluginId(id)) throw new Error('插件 ID 无效。')
         await store.remove(id)
-        return snapshot()
+        return changed(event)
     })
-    handle('enter-safe-mode', (_input, event) => enterSafeMode(BrowserWindow.fromWebContents(event.sender)))
-    handle('exit-safe-mode', () => {
+    handle('enter-safe-mode', (_input, event) => enterSafeMode(event.window))
+    handle('exit-safe-mode', (_input, event) => {
         safeMode = false
+        if (event.source === 'cli') return changed(event)
     })
 
     return {

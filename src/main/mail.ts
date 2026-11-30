@@ -1,5 +1,7 @@
-import {BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, shell} from 'electron'
+import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
+import {dialog, shell} from 'electron'
 import {writeFile} from 'node:fs/promises'
+import {isAbsolute} from 'node:path'
 import type {Result} from '../shared/accounts'
 import type {AppDatabase} from './database'
 import type {AccountService} from './accounts'
@@ -13,7 +15,7 @@ import {MailDrafts} from './mail-drafts'
 import {verifyMailSmtp} from './mail-smtp'
 import {MailError, safeMailError} from './mail-errors'
 
-export function registerMailHandlers(db: AppDatabase, campus: AccountService, trusted: (event: IpcMainInvokeEvent) => boolean) {
+export function registerMailHandlers(db: AppDatabase, campus: AccountService, register: RegisterBusinessHandler) {
     const owner = () => {
         const account = campus.getState();
         return account.status === 'signed-in' ? account.username : null
@@ -43,9 +45,8 @@ export function registerMailHandlers(db: AppDatabase, campus: AccountService, tr
         }
     }
 
-    function handle<T>(channel: string, action: (input: unknown, event: IpcMainInvokeEvent) => Promise<T> | T) {
-        ipcMain.handle(channel, async (event, input): Promise<Result<T>> => {
-            if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    function handle<T>(channel: string, action: (input: unknown, event: BusinessContext) => Promise<T> | T) {
+        register(channel, async (event, input): Promise<Result<T>> => {
             try {
                 accounts.owner();
                 return {ok: true, data: await action(input, event)}
@@ -53,8 +54,9 @@ export function registerMailHandlers(db: AppDatabase, campus: AccountService, tr
                 return {ok: false, error: error instanceof MailError ? error.message : '邮箱操作失败，请重试。'}
             } finally {
                 if (input && typeof input === 'object') {
-                    if (typeof input.password === 'string') input.password = ''
-                    if (input.smtp && typeof input.smtp === 'object' && typeof input.smtp.password === 'string') input.smtp.password = ''
+                    const credentials = input as {password?: unknown; smtp?: {password?: unknown}}
+                    if (typeof credentials.password === 'string') credentials.password = ''
+                    if (typeof credentials.smtp?.password === 'string') credentials.smtp.password = ''
                 }
             }
         })
@@ -111,14 +113,23 @@ export function registerMailHandlers(db: AppDatabase, campus: AccountService, tr
         return null
     })
     handle('mail:download-attachment', async (input, event) => {
-        const value = object(input), username = accounts.owner(),
-            attachment = await client.attachment(value.id as string, value.part as string)
-        const parent = BrowserWindow.fromWebContents(event.sender)
+        const value = object(input), username = accounts.owner()
+        const output = value.path
+        if (event.source === 'cli' && (typeof output !== 'string' || !isAbsolute(output))) {
+            throw new MailError('invalid_args', '请提供附件保存位置的绝对路径。')
+        }
+        const attachment = await client.attachment(value.id as string, value.part as string)
+        const parent = event.window
         const options = {
             defaultPath: attachment.name,
             properties: ['showOverwriteConfirmation'] as ('showOverwriteConfirmation')[]
         }
         try {
+            if (event.source === 'cli' && typeof output === 'string') {
+                accounts.owner(username)
+                await writeFile(output, attachment.data, {mode: 0o600, flag: 'wx'})
+                return {saved: true, path: output}
+            }
             const result = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options)
             if (result.canceled || !result.filePath) return {saved: false}
             accounts.owner(username)

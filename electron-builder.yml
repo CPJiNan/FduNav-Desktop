@@ -5,12 +5,14 @@ directories:
   output: release
 files:
   - out/**/*
+  - bin/fdunav.cjs
   - resources/icon.png
   - package.json
 asar: true
 asarUnpack:
   - node_modules/@napi-rs/**/*
 npmRebuild: false
+afterPack: resources/after-pack.cjs
 win:
   icon: resources/icon.png
   target:
@@ -18,6 +20,9 @@ win:
       arch:
         - x64
   artifactName: ${productName}-${version}-Setup-${arch}.${ext}
+  extraFiles:
+    - from: resources/cli/fdunav.cmd
+      to: bin/fdunav.cmd
 mac:
   icon: resources/icon.icns
   category: public.app-category.productivity
@@ -31,7 +36,11 @@ mac:
       arch:
         - arm64
   artifactName: ${productName}-${version}-${arch}.${ext}
+  extraResources:
+    - from: resources/cli/fdunav
+      to: bin/fdunav
 nsis:
+  include: resources/installer.nsh
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true

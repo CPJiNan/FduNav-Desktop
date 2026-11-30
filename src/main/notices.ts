@@ -1,4 +1,5 @@
-import {app, ipcMain, type IpcMainInvokeEvent, Notification, shell, type WebContents} from 'electron'
+import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
+import {app, Notification, shell, type WebContents} from 'electron'
 import {AppDatabase} from './database'
 import {AccountService} from './accounts'
 import {AuthError} from './fudan-auth'
@@ -16,7 +17,7 @@ import {isCalendarReminderMinutes} from '../shared/calendar-reminders'
 import {validateRequiredMessagePreferences} from '../shared/message-preferences'
 
 export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService, llm: LlmSettingsService,
-                                       trusted: (event: IpcMainInvokeEvent) => boolean, onReminderClick: () => void) {
+                                       register: RegisterBusinessHandler, onReminderClick: () => void) {
     const refresh = new SourceRefreshService(db)
     const listSubscribers = new Set<WebContents>()
     const unreadSubscribers = new Set<WebContents>()
@@ -152,9 +153,8 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         if (!validateRequiredMessagePreferences(db.getMessagePreferences()).ok) throw new AuthError('请先完善消息偏好。')
     }
 
-    function handle<T>(name: string, action: (input: any, event: IpcMainInvokeEvent) => Promise<T>, ready = true) {
-        ipcMain.handle(name, async (event, input): Promise<Result<T>> => {
-            if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    function handle<T>(name: string, action: (input: any, event: BusinessContext) => Promise<T>, ready = true) {
+        register(name, async (event, input): Promise<Result<T>> => {
             try {
                 if (ready) requireReady()
                 return {ok: true, data: await action(input, event)}
@@ -197,7 +197,7 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
 
     handle('settings:get-notifications', async () => notificationSettings(), false)
     handle('notices:unread-state', async (_input, event) => {
-        unreadSubscribers.add(event.sender)
+        if (event.sender) unreadSubscribers.add(event.sender)
         return unreadState()
     }, false)
     handle('settings:set-todo-default-reminder', async (input: unknown) => {
@@ -269,9 +269,8 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         }
         queueMicrotask(drainAutoSummaries)
     })
-    ipcMain.handle('notices:summary-queue', event => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
-        subscribers.add(event.sender)
+    register('notices:summary-queue', event => {
+        if (event.sender) subscribers.add(event.sender)
         return {ok: true, data: queueSnapshot()}
     })
     handle('notices:enqueue-summaries', async (input: unknown) => {
@@ -343,7 +342,7 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
     })
 
     handle('notices:list', async (force: unknown, event) => {
-        listSubscribers.add(event.sender)
+        if (event.sender) listSubscribers.add(event.sender)
         if (force === true) await refreshNotices()
         return listNotices()
     })
