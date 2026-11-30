@@ -102,13 +102,11 @@ export function validateLlmSettings(input: unknown, requireModel = true): Result
     } catch {
         return {ok: false, error: '请输入有效的接口地址。'}
     }
-    const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-    if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) ||
-        url.username || url.password || url.search || url.hash) {
-        return {ok: false, error: '接口地址须使用 HTTPS；本机服务可使用 HTTP。网址不能包含账号、密码或查询参数。'}
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        return {ok: false, error: '接口地址须使用 HTTP 或 HTTPS。'}
     }
     if (/\/(chat\/completions|responses)\/?$/i.test(url.pathname)) {
-        return {ok: false, error: '请输入基础接口地址，不要包含 /chat/completions 或 /responses。'}
+        return {ok: false, error: '填写的地址不应该带有 /chat/completions 或 /responses。'}
     }
     if (typeof value.model !== 'string' || (requireModel && !value.model.trim()) || value.model.length > 200 || /[\x00-\x1f\x7f]/.test(value.model)) {
         return {ok: false, error: '请输入有效的模型名称（最多 200 个字符）。'}

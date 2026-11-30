@@ -93,6 +93,12 @@ function responseLimitBytes(connection: Connection): number {
     return connection.responseLimitMiB * 1024 * 1024
 }
 
+export function llmUrl(baseUrl: string, path: string): string {
+    const url = new URL(baseUrl)
+    url.pathname = url.pathname.replace(/\/+$/, '') + path
+    return url.href
+}
+
 async function requestLlmJson(connection: Connection, path: string, init: RequestInit,
                               request: typeof fetch, timeoutMs: number, enabledSignal?: AbortSignal): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
@@ -123,7 +129,7 @@ async function requestLlmJsonOnce(connection: Connection, path: string, init: Re
     const signal = enabledSignal ? AbortSignal.any([timeout, enabledSignal]) : timeout
     let response: Response
     try {
-        response = await request(`${connection.baseUrl}${path}`, {
+        response = await request(llmUrl(connection.baseUrl, path), {
             ...init, redirect: 'error', signal,
             headers: {
                 'Content-Type': 'application/json', Accept: 'application/json',

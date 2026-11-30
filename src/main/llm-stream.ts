@@ -1,4 +1,4 @@
-import type {ChatTool, Connection, ToolCall, ToolChatMessage} from './llm-connection'
+import {type ChatTool, type Connection, llmUrl, type ToolCall, type ToolChatMessage} from './llm-connection'
 import {abortError} from './abortable'
 
 const maxStoredRawChars = 1024 * 1024
@@ -109,7 +109,7 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
                     ...(tools.length ? {tools, tool_choice: 'auto'} : {})
                 }
                 options.onRequest?.(body)
-                response = await request(`${connection.baseUrl}/chat/completions`, {
+                response = await request(llmUrl(connection.baseUrl, '/chat/completions'), {
                     method: 'POST', redirect: 'error', signal,
                     headers: {
                         'Content-Type': 'application/json', Accept: 'text/event-stream, application/json',
