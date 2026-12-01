@@ -11,16 +11,20 @@ async function start() {
     const runtime = new PluginRuntime(result?.ok ? result.data : emptyPluginState)
     runtime.installServices()
     await initializeTheme()
-    const openPlugins = (result && !result.ok) || runtime.state.safeMode || window.location.hash === '#plugins'
-    if (window.location.hash === '#plugins') window.history.replaceState(null, '', window.location.href.split('#')[0])
+    const openPlugins = (result && !result.ok) || runtime.state.safeMode || window.location.hash.startsWith('#plugins')
+    const pluginTab = window.location.hash === '#plugins/market' ? 'market' : 'local'
+    if (window.location.hash.startsWith('#plugins')) {
+        window.history.replaceState(null, '', window.location.href.split('#')[0])
+    }
 
     createRoot(document.getElementById('root')!).render(<StrictMode>
         {[...runtime.providers].map(([id, provider]) => <PluginFrame key={id} runtime={runtime}
                                                                      spec={provider.frame}/>)}
         {runtime.application ? <PluginFrame runtime={runtime} spec={runtime.application}
                                             fallback={error => <App runtime={runtime} openPlugins
+                                                                    pluginTab={pluginTab}
                                                                     pluginStartupError={error}/>}/> :
-            <App runtime={runtime} openPlugins={openPlugins}/>}
+            <App runtime={runtime} openPlugins={openPlugins} pluginTab={pluginTab}/>}
     </StrictMode>)
 }
 
