@@ -997,7 +997,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
         }
         llm.getRequestSignal()
         const notice = notices.list().items.find(item => item.sourceId === request.notice.sourceId && item.url === request.notice.url)
-        if (!notice) throw new Error('通知不存在或来源已停用，请重新查询后请求摘要。')
+        if (!notice) throw new Error('通知不存在或来源已禁用，请重新查询后请求摘要。')
         const key = summaryJobKey(user, turnId, requestId)
         if (summaryJobs.has(key)) return snapshot(user)
         summaryJobs.add(key)

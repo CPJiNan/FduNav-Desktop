@@ -1,5 +1,5 @@
 import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
-import {app, type BrowserWindow, dialog, net, protocol, session, shell} from 'electron'
+import {app, type BrowserWindow, dialog, net, protocol, session} from 'electron'
 import {mkdtemp, open, rm} from 'node:fs/promises'
 import {dirname, extname, isAbsolute, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -218,20 +218,6 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
     handle('cancel-install', () => {
         activeDownload?.abort()
         registry.cancel()
-        return null
-    })
-    handle('open-repo', async input => {
-        if (typeof input !== 'string') throw new Error('仓库地址无效。')
-        let url: URL
-        try {
-            url = new URL(input)
-        } catch {
-            throw new Error('仓库地址无效。')
-        }
-        if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.username || url.password) {
-            throw new Error('仓库地址无效。')
-        }
-        await shell.openExternal(url.href)
         return null
     })
     handle('set-enabled', async (input, event) => {

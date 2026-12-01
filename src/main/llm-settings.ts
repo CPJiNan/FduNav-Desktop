@@ -79,7 +79,7 @@ export class LlmSettingsService {
                 throw new Error('无法解密 API Key，请在 LLM 设置中重新保存。')
             }
         }
-        if (signal.aborted) throw new Error('LLM 已停用，请重新发起请求。')
+        if (signal.aborted) throw new Error('LLM 已禁用，请重新发起请求。')
         return {baseUrl: saved.baseUrl, model: saved.model, apiKey, responseLimitMiB: saved.responseLimitMiB}
     }
 
@@ -105,7 +105,7 @@ export class LlmSettingsService {
     }
 
     private assertEnabled() {
-        if (!this.db.getLlmEnabled()) throw new Error('LLM 已停用，请先启用。')
+        if (!this.db.getLlmEnabled()) throw new Error('LLM 已禁用，请先启用。')
     }
 
     private async storageAvailable(): Promise<boolean> {

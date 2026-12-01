@@ -18,7 +18,7 @@ type Filter = 'all' | 'enabled' | 'disabled'
 const filters: { id: Filter; label: string }[] = [
     {id: 'all', label: '全部'},
     {id: 'enabled', label: '已启用'},
-    {id: 'disabled', label: '已停用'}
+    {id: 'disabled', label: '已禁用'}
 ]
 
 const viewLabels: Record<PluginView, string> = {
@@ -305,7 +305,7 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                                     </div>
                                     <span className={`plugin-state ${enabled ? 'is-enabled' : ''}`}>
                                         <span className="plugin-state-dot" aria-hidden="true"/>
-                                        {enabled ? '已启用' : '已停用'}
+                                        {enabled ? '已启用' : '已禁用'}
                                     </span>
                                 </div>
                                 <p className="plugin-card-description">{manifest.description ?? '该插件未提供说明。'}</p>
@@ -326,7 +326,7 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                                             onClick={() => {
                                                 if (enabled) update(() => api!.setEnabled(manifest.id, false))
                                                 else setConfirmation({action: 'enable', plugin})
-                                            }}>{enabled ? '停用' : '启用'}</button>
+                                            }}>{enabled ? '禁用' : '启用'}</button>
                                     <button type="button" className="secondary-button plugin-remove" disabled={blocked}
                                             onClick={() => setConfirmation({action: 'remove', plugin})}>卸载
                                     </button>
@@ -369,24 +369,31 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                                     <span>仓库</span>
                                     <a className="plugin-repo-link" href={item.repo}
                                        onClick={event => {
-                                           if (!api) return
                                            event.preventDefault()
-                                           void api.openRepo(item.repo)
+                                           void window.chat?.openSource(item.repo)
                                        }}>{item.repo}</a>
                                 </p>
                                 <div className="plugin-card-actions">
                                     <button type="button" className="secondary-button"
                                             disabled={!api || busy || !installedReady}
                                             onClick={() => installMarket(item.id)}>
-                                        {installed ? '更新' : '安装'}
+                                        {installed ? '重新安装' : '安装'}
                                     </button>
+                                    {installed && <button type="button"
+                                                          className="secondary-button plugin-remove"
+                                                          disabled={!api || busy || !installedReady}
+                                                          onClick={() => setConfirmation({
+                                                              action: 'remove',
+                                                              plugin: installed
+                                                          })}>卸载
+                                    </button>}
                                 </div>
                             </li>
                         })}
                     </ul>}
                     {market && market.entries.length === 0 && <div className="plugins-empty">
                         <Icon name="puzzle"/>
-                        <h2>市场里还没有插件</h2>
+                        <h2>暂无插件</h2>
                     </div>}
                     {market && market.entries.length > 0 && visibleMarket.length === 0 && <div className="plugins-empty">
                         <Icon name="search"/>

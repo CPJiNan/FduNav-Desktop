@@ -99,7 +99,7 @@ export class PluginStore {
                 } catch {
                 }
                 if (!present) {
-                    issues.push(`「${manifest.name}」的插件目录缺失，已停用；请重新安装或卸载。`)
+                    issues.push(`「${manifest.name}」的插件目录缺失，已禁用；请重新安装或卸载。`)
                     installed.push({...item, manifest, enabled: false})
                     continue
                 }
@@ -217,7 +217,7 @@ export class PluginStore {
                     views.some(view => Object.hasOwn(item.manifest.views ?? {}, view)) ||
                     overrides.some(method => item.manifest.operations?.overrides?.includes(method))
                 ))
-                if (conflict) throw new Error(`界面或操作已由 ${conflict.manifest.name} 替换，请先停用该插件。`)
+                if (conflict) throw new Error(`界面或操作已由 ${conflict.manifest.name} 替换，请先禁用该插件。`)
             }
             await this.save({
                 installed: this.catalog.installed.map(item => item === plugin ? {...item, enabled} : item),

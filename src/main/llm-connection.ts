@@ -124,7 +124,7 @@ async function requestLlmJson(connection: Connection, path: string, init: Reques
 
 async function requestLlmJsonOnce(connection: Connection, path: string, init: RequestInit,
                                   request: typeof fetch, timeoutMs: number, enabledSignal?: AbortSignal): Promise<unknown> {
-    if (enabledSignal?.aborted) throw new Error('LLM 已停用。')
+    if (enabledSignal?.aborted) throw new Error('LLM 已禁用。')
     const timeout = AbortSignal.timeout(timeoutMs)
     const signal = enabledSignal ? AbortSignal.any([timeout, enabledSignal]) : timeout
     let response: Response
@@ -137,7 +137,7 @@ async function requestLlmJsonOnce(connection: Connection, path: string, init: Re
             },
         })
     } catch {
-        if (enabledSignal?.aborted) throw new Error('LLM 已停用。')
+        if (enabledSignal?.aborted) throw new Error('LLM 已禁用。')
         if (signal.aborted) throw new Error('连接超时，请稍后重试。')
         throw new TransientLlmError('无法连接模型服务，请检查接口地址、网络或证书；接口不能重定向。')
     }
@@ -163,7 +163,7 @@ async function requestLlmJsonOnce(connection: Connection, path: string, init: Re
             chunks.push(value)
         }
     } catch (error) {
-        if (enabledSignal?.aborted) throw new Error('LLM 已停用。')
+        if (enabledSignal?.aborted) throw new Error('LLM 已禁用。')
         if (error instanceof ResponseLimitError) throw error
         if (!signal.aborted && error instanceof TypeError) throw new TransientLlmError('接口响应读取失败，请稍后重试。')
         throw new Error(signal.aborted ? '连接超时，请稍后重试。' : '接口响应读取失败或内容过大。')
@@ -173,7 +173,7 @@ async function requestLlmJsonOnce(connection: Connection, path: string, init: Re
         reader.releaseLock()
     }
     let data: unknown
-    if (enabledSignal?.aborted) throw new Error('LLM 已停用。')
+    if (enabledSignal?.aborted) throw new Error('LLM 已禁用。')
     try {
         data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     } catch {
