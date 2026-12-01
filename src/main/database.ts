@@ -6,8 +6,9 @@ import {DatabaseSync} from 'node:sqlite'
 import {createHash, randomUUID} from 'node:crypto'
 import type {Compaction} from './chat-context'
 import {type AdditionalLlmPrompts, readAdditionalLlmPrompts} from '../shared/llm-prompts'
+import {defaultLlmResponseLimitMiB, isLlmResponseLimitMiB} from '../shared/llm'
 import type {Theme} from '../shared/accounts'
-import {type CloseAction, isCloseAction} from '../shared/general-settings'
+import {type CloseAction, isCloseAction, normalizeSidebarItems, type SidebarItem} from '../shared/general-settings'
 import {
     isNoticeRefreshInterval,
     isNoticeReminderMode,
@@ -41,6 +42,7 @@ export interface SavedLlmSettings extends AdditionalLlmPrompts {
     model: string;
     encryptedApiKey: Uint8Array | null
     summaryPrompt: string
+    responseLimitMiB: number
 }
 
 export interface SavedResearchSettings {
@@ -230,9 +232,15 @@ export class AppDatabase {
     // Existing chat tables use `username` as their storage partition. Each session now
     // owns a unique partition; the first session retains the legacy account partition.
     getChatSessions(username: string): Array<Omit<ChatSession, 'busy'> & { storageKey: string }> {
-        return this.db.prepare(`SELECT id, title, created_at AS createdAt, updated_at AS updatedAt,
-            source_mode AS sourceMode, storage_key AS storageKey FROM chat_sessions
-            WHERE username = ? ORDER BY updated_at DESC, rowid DESC`).all(username) as
+        return this.db.prepare(`SELECT id,
+                                       title,
+                                       created_at  AS createdAt,
+                                       updated_at  AS updatedAt,
+                                       source_mode AS sourceMode,
+                                       storage_key AS storageKey
+                                FROM chat_sessions
+                                WHERE username = ?
+                                ORDER BY updated_at DESC, rowid DESC`).all(username) as
             Array<Omit<ChatSession, 'busy'> & { storageKey: string }>
     }
 
@@ -273,7 +281,8 @@ export class AppDatabase {
                 return empty
             }
             this.db.prepare(`INSERT INTO chat_sessions (id, username, storage_key, title, created_at, updated_at)
-                VALUES (?, ?, ?, '新对话', ?, ?)`).run(id, username, legacyStorageKey ?? `chat-session:${id}`, now, now)
+                             VALUES (?, ?, ?, '新对话', ?,
+                                     ?)`).run(id, username, legacyStorageKey ?? `chat-session:${id}`, now, now)
             this.selectChatSession(username, id)
             return this.getChatSession(username, id)
         })
@@ -281,8 +290,9 @@ export class AppDatabase {
 
     selectChatSession(username: string, id: string) {
         this.getChatSession(username, id)
-        this.db.prepare(`INSERT INTO chat_selection VALUES (?, ?)
-            ON CONFLICT(username) DO UPDATE SET session_id = excluded.session_id`).run(username, id)
+        this.db.prepare(`INSERT INTO chat_selection
+                         VALUES (?, ?) ON CONFLICT(username) DO
+        UPDATE SET session_id = excluded.session_id`).run(username, id)
     }
 
     renameChatSession(username: string, id: string, title: string) {
@@ -295,8 +305,12 @@ export class AppDatabase {
         const session = this.getChatSession(username, id)
         const conversation = this.getChatConversation(session.storageKey)
         const first = !conversation || conversation === '[]'
-        this.db.prepare(`UPDATE chat_sessions SET updated_at = ?, source_mode = ?,
-            title = CASE WHEN renamed = 0 AND ? THEN ? ELSE title END WHERE username = ? AND id = ?`)
+        this.db.prepare(`UPDATE chat_sessions
+                         SET updated_at  = ?,
+                             source_mode = ?,
+                             title       = CASE WHEN renamed = 0 AND ? THEN ? ELSE title END
+                         WHERE username = ?
+                           AND id = ?`)
             .run(new Date().toISOString(), sourceMode, Number(first), text.replace(/\s+/g, ' ').slice(0, 80), username, id)
     }
 
@@ -305,7 +319,9 @@ export class AppDatabase {
         this.transaction(() => {
             for (const table of ['chat_conversations', 'chat_compactions', 'chat_traces',
                 'chat_payloads', 'chat_running_turns', 'chat_context_updates', 'research_sources', 'llm_usage']) {
-                this.db.prepare(`DELETE FROM ${table} WHERE username = ?`).run(session.storageKey)
+                this.db.prepare(`DELETE
+                                 FROM ${table}
+                                 WHERE username = ?`).run(session.storageKey)
             }
             this.db.prepare('DELETE FROM chat_sessions WHERE username = ? AND id = ?').run(username, id)
             if (!this.getChatSessions(username).length) this.createChatSession(username)
@@ -318,8 +334,10 @@ export class AppDatabase {
         const serialized = JSON.stringify(data)
         const detailJson = details === undefined ? null : JSON.stringify(details)
         this.db.prepare(`INSERT INTO chat_traces (username, turn_id, event_id, position, data, details)
-            VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(username, turn_id, event_id) DO UPDATE SET
-            position = excluded.position, data = excluded.data, details = COALESCE(excluded.details, chat_traces.details)`)
+                         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(username, turn_id, event_id) DO
+        UPDATE
+            SET
+            position = excluded.position, data = excluded.data, details = COALESCE (excluded.details, chat_traces.details)`)
             .run(username, turnId, event.id, position, serialized, detailJson)
     }
 
@@ -532,7 +550,9 @@ export class AppDatabase {
         const last = this.db.prepare('SELECT prompt_tokens FROM llm_usage WHERE username = ? ORDER BY id DESC LIMIT 1').get(username)
         const steps = this.db.prepare("SELECT COUNT(*) AS steps FROM chat_traces WHERE username = ? AND json_extract(data, '$.kind') = 'tool'").get(username)!
         const cache = this.db.prepare(`SELECT SUM(json_extract(details, '$.cacheHitTokens')) AS hits
-            FROM chat_traces WHERE username = ? AND json_extract(data, '$.kind') = 'usage'`).get(username)!
+                                       FROM chat_traces
+                                       WHERE username = ?
+                                         AND json_extract(data, '$.kind') = 'usage'`).get(username)!
         const saved = this.db.prepare('SELECT data FROM chat_conversations WHERE username = ?').get(username)
         const turns = saved ? (JSON.parse(String(saved.data)) as unknown[]).length : 0
         return {
@@ -545,8 +565,11 @@ export class AppDatabase {
 
     getUsage(username: string, now = new Date()): UsageSummary {
         const date = now.toLocaleDateString('sv-SE', {timeZone: 'Asia/Shanghai'})
-        const rows = this.db.prepare(`SELECT prompt_tokens, completion_tokens, elapsed_ms, created_at FROM llm_usage
-            WHERE (username = ? OR username IN (SELECT storage_key FROM chat_sessions WHERE username = ?)) AND created_at >= ?`)
+        const rows = this.db.prepare(`SELECT prompt_tokens, completion_tokens, elapsed_ms, created_at
+                                      FROM llm_usage
+                                      WHERE (username = ? OR
+                                             username IN (SELECT storage_key FROM chat_sessions WHERE username = ?))
+                                        AND created_at >= ?`)
             .all(username, username, new Date(`${date.slice(0, 7)}-01T00:00:00+08:00`).toISOString())
         const sum = (today: boolean): UsageTotals => rows.reduce<UsageTotals>((total, row) => {
             if (today && new Date(String(row.created_at)).toLocaleDateString('sv-SE', {timeZone: 'Asia/Shanghai'}) !== date) return total
@@ -616,7 +639,12 @@ export class AppDatabase {
             prompts = JSON.parse(String(this.db.prepare("SELECT value FROM preferences WHERE key = 'llm_prompts'").get()?.value ?? 'null'))
         } catch {
         }
-        return {...saved, ...readAdditionalLlmPrompts(prompts)}
+        const stored = Number(this.db.prepare("SELECT value FROM preferences WHERE key = 'llm_response_limit_mib'").get()?.value)
+        return {
+            ...saved,
+            ...readAdditionalLlmPrompts(prompts),
+            responseLimitMiB: isLlmResponseLimitMiB(stored) ? stored : defaultLlmResponseLimitMiB
+        }
     }
 
     getLlmEnabled(): boolean {
@@ -639,6 +667,8 @@ export class AppDatabase {
             const {chatPrompt, connectionTestPrompt, toolDescriptions} = value
             this.db.prepare("INSERT INTO preferences (key, value) VALUES ('llm_prompts', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
                 .run(JSON.stringify({chatPrompt, connectionTestPrompt, toolDescriptions}))
+            this.db.prepare("INSERT INTO preferences (key, value) VALUES ('llm_response_limit_mib', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+                .run(String(value.responseLimitMiB))
             this.db.exec('RELEASE save_llm_settings')
         } catch (error) {
             this.db.exec('ROLLBACK TO save_llm_settings')
@@ -652,16 +682,17 @@ export class AppDatabase {
     }
 
     getResearchSettings(): SavedResearchSettings | null {
-        const row = this.db.prepare(`SELECT search_depth AS searchDepth, search_max_results AS searchMaxResults,
+        const row = this.db.prepare(`SELECT search_depth            AS searchDepth,
+                                            search_max_results      AS searchMaxResults,
                                             search_max_snippet_chars AS searchMaxSnippetChars,
-                                            search_timeout_seconds AS searchTimeoutSeconds,
-                                            http_timeout_seconds AS httpTimeoutSeconds,
+                                            search_timeout_seconds  AS searchTimeoutSeconds,
+                                            http_timeout_seconds    AS httpTimeoutSeconds,
                                             campus_max_content_chars AS campusMaxContentChars,
                                             research_max_tool_calls AS researchMaxToolCalls,
-                                            max_campus_pages AS maxCampusPages,
-                                            request_budget_seconds AS requestBudgetSeconds,
-                                            review_enabled AS reviewEnabled,
-                                            search_api_key AS encryptedSearchApiKey
+                                            max_campus_pages        AS maxCampusPages,
+                                            request_budget_seconds  AS requestBudgetSeconds,
+                                            review_enabled          AS reviewEnabled,
+                                            search_api_key          AS encryptedSearchApiKey
                                      FROM research_settings
                                      WHERE id = 1`).get() as unknown as (Omit<SavedResearchSettings, 'reviewEnabled'> & {
             reviewEnabled: number
@@ -672,22 +703,22 @@ export class AppDatabase {
 
     saveResearchSettings(value: SavedResearchSettings) {
         this.db.prepare(`INSERT INTO research_settings (id, search_depth, search_max_results, search_max_snippet_chars,
-                                                       search_timeout_seconds, http_timeout_seconds,
-                                                       campus_max_content_chars, research_max_tool_calls,
-                                                       max_campus_pages, request_budget_seconds, review_enabled,
-                                                       search_api_key)
-                         VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                         ON CONFLICT(id) DO UPDATE SET search_depth = excluded.search_depth,
-                                                       search_max_results = excluded.search_max_results,
-                                                       search_max_snippet_chars = excluded.search_max_snippet_chars,
-                                                       search_timeout_seconds = excluded.search_timeout_seconds,
-                                                       http_timeout_seconds = excluded.http_timeout_seconds,
-                                                       campus_max_content_chars = excluded.campus_max_content_chars,
-                                                       research_max_tool_calls = excluded.research_max_tool_calls,
-                                                       max_campus_pages = excluded.max_campus_pages,
-                                                       request_budget_seconds = excluded.request_budget_seconds,
-                                                       review_enabled = excluded.review_enabled,
-                                                       search_api_key = excluded.search_api_key`)
+                                                        search_timeout_seconds, http_timeout_seconds,
+                                                        campus_max_content_chars, research_max_tool_calls,
+                                                        max_campus_pages, request_budget_seconds, review_enabled,
+                                                        search_api_key)
+                         VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO
+        UPDATE SET search_depth = excluded.search_depth,
+            search_max_results = excluded.search_max_results,
+            search_max_snippet_chars = excluded.search_max_snippet_chars,
+            search_timeout_seconds = excluded.search_timeout_seconds,
+            http_timeout_seconds = excluded.http_timeout_seconds,
+            campus_max_content_chars = excluded.campus_max_content_chars,
+            research_max_tool_calls = excluded.research_max_tool_calls,
+            max_campus_pages = excluded.max_campus_pages,
+            request_budget_seconds = excluded.request_budget_seconds,
+            review_enabled = excluded.review_enabled,
+            search_api_key = excluded.search_api_key`)
             .run(value.searchDepth, value.searchMaxResults, value.searchMaxSnippetChars, value.searchTimeoutSeconds,
                 value.httpTimeoutSeconds, value.campusMaxContentChars, value.researchMaxToolCalls, value.maxCampusPages,
                 value.requestBudgetSeconds, Number(value.reviewEnabled), value.encryptedSearchApiKey)
@@ -720,16 +751,21 @@ export class AppDatabase {
 
     saveResearchSource(username: string, source: ResearchSource) {
         this.db.prepare(`INSERT INTO research_sources (username, source_id, data, updated_at)
-                         VALUES (?, ?, ?, ?)
-                         ON CONFLICT(username, source_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`)
+                         VALUES (?, ?, ?, ?) ON CONFLICT(username, source_id) DO
+        UPDATE SET data = excluded.data, updated_at = excluded.updated_at`)
             .run(username, source.id, JSON.stringify(source), new Date().toISOString())
         const count = this.db.prepare('SELECT COUNT(*) AS count FROM research_sources WHERE username = ?').get(username) as {
             count: number
         }
         if (count.count > 1000) {
-            this.db.prepare(`DELETE FROM research_sources
-                             WHERE username = ? AND rowid NOT IN (SELECT rowid FROM research_sources
-                                                                  WHERE username = ? ORDER BY rowid DESC LIMIT 1000)`)
+            this.db.prepare(`DELETE
+                             FROM research_sources
+                             WHERE username = ?
+                               AND rowid NOT IN (SELECT rowid
+                                                 FROM research_sources
+                                                 WHERE username = ?
+                                                 ORDER BY rowid DESC
+                                 LIMIT 1000)`)
                 .run(username, username)
         }
     }
@@ -744,9 +780,10 @@ export class AppDatabase {
     }
 
     saveCampusTokens(username: string, encrypted: Uint8Array) {
-        this.db.prepare(`INSERT INTO campus_tokens (username, encrypted_tokens, updated_at) VALUES (?, ?, ?)
-                         ON CONFLICT(username) DO UPDATE SET encrypted_tokens = excluded.encrypted_tokens,
-                                                              updated_at = excluded.updated_at`)
+        this.db.prepare(`INSERT INTO campus_tokens (username, encrypted_tokens, updated_at)
+                         VALUES (?, ?, ?) ON CONFLICT(username) DO
+        UPDATE SET encrypted_tokens = excluded.encrypted_tokens,
+            updated_at = excluded.updated_at`)
             .run(username, encrypted, new Date().toISOString())
     }
 
@@ -831,6 +868,15 @@ export class AppDatabase {
         return isCloseAction(value) ? value : 'tray'
     }
 
+    getSidebarItems(): SidebarItem[] {
+        const value = this.db.prepare("SELECT value FROM preferences WHERE key = 'sidebar_items'").get()?.value
+        try {
+            return normalizeSidebarItems(value ? JSON.parse(String(value)) : undefined)
+        } catch {
+            return normalizeSidebarItems(undefined)
+        }
+    }
+
     getNoticeRefreshInterval(): NoticeRefreshInterval {
         const value = Number(this.db.prepare("SELECT value FROM preferences WHERE key = 'notice_refresh_interval'").get()?.value)
         return isNoticeRefreshInterval(value) ? value : 0
@@ -885,6 +931,11 @@ export class AppDatabase {
     setCloseAction(action: CloseAction) {
         this.db.prepare("INSERT INTO preferences (key, value) VALUES ('close_action', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
             .run(action)
+    }
+
+    setSidebarItems(items: SidebarItem[]) {
+        this.db.prepare("INSERT INTO preferences (key, value) VALUES ('sidebar_items', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+            .run(JSON.stringify(items))
     }
 
     getChatConversation(username: string): string | null {
@@ -1055,8 +1106,9 @@ export class AppDatabase {
             if (this.noticeBodyDigest(ref) !== digest) {
                 this.db.prepare('DELETE FROM notice_summary_cache WHERE source_id = ? AND url = ?').run(ref.sourceId, ref.url)
             }
-            this.db.prepare(`INSERT INTO notice_body_fingerprints (source_id, url, digest, checked_at) VALUES (?, ?, ?, ?)
-                ON CONFLICT(source_id, url) DO UPDATE SET digest = excluded.digest, checked_at = excluded.checked_at`)
+            this.db.prepare(`INSERT INTO notice_body_fingerprints (source_id, url, digest, checked_at)
+                             VALUES (?, ?, ?, ?) ON CONFLICT(source_id, url) DO
+            UPDATE SET digest = excluded.digest, checked_at = excluded.checked_at`)
                 .run(ref.sourceId, ref.url, digest, Date.now())
         })
     }
@@ -1068,7 +1120,8 @@ export class AppDatabase {
         relevance: string
     } | null {
         return this.db.prepare(`SELECT model, summary, relevance, COALESCE(checked_at, 0) AS checkedAt
-                                FROM notice_summary_cache LEFT JOIN notice_body_fingerprints USING (source_id, url)
+                                FROM notice_summary_cache
+                                         LEFT JOIN notice_body_fingerprints USING (source_id, url)
                                 WHERE source_id = ?
                                   AND url = ?
                                   AND cache_key = ?`)

@@ -1,16 +1,15 @@
-import {ipcMain, type IpcMainInvokeEvent} from 'electron'
+import type {RegisterBusinessHandler} from './business-handlers'
 import type {Result} from '../shared/accounts'
 import {parseWeather, type WeatherForecast} from '../shared/weather'
 
 const endpoint = 'https://aos.fudan.edu.cn/_web/_customizes/fudan/weather/api/today.rst'
 const cacheDuration = 15 * 60_000
 
-export function registerWeatherHandlers(trusted: (event: IpcMainInvokeEvent) => boolean) {
+export function registerWeatherHandlers(register: RegisterBusinessHandler) {
     let cached: WeatherForecast | null = null
     let pending: Promise<Result<WeatherForecast>> | null = null
 
-    ipcMain.handle('weather:forecast', async (event, refresh: unknown): Promise<Result<WeatherForecast>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('weather:forecast', async (event, refresh: unknown): Promise<Result<WeatherForecast>> => {
         if (refresh !== undefined && typeof refresh !== 'boolean') return {ok: false, error: '天气查询参数无效。'}
         if (pending) return pending
         if (!refresh && cached && Date.now() - Date.parse(cached.updatedAt) < cacheDuration) return {

@@ -1,7 +1,8 @@
-import {ipcMain, type IpcMainInvokeEvent} from 'electron'
+import type {RegisterBusinessHandler} from './business-handlers'
 import type {AppDatabase} from './database'
 import type {AccountService} from './accounts'
 import type {Result} from '../shared/accounts'
+import type {ForumCandidate} from '../shared/treehole'
 import {
     type CampusLoginInput,
     type CampusState,
@@ -21,13 +22,12 @@ export interface ResearchServices {
 }
 
 export function registerResearchHandlers(db: AppDatabase, accounts: AccountService,
-                                         trusted: (event: IpcMainInvokeEvent) => boolean): ResearchServices {
+                                         register: RegisterBusinessHandler): ResearchServices {
     const settings = new ResearchSettingsService(db, secureStorage)
     const campus = new CampusAuthService(db, secureStorage)
     const forum = new CampusResearchService(campus, () => ({timeoutMs: 20_000, maxContentChars: 4000}))
 
-    async function readForum<T>(event: IpcMainInvokeEvent, read: (owner: string) => Promise<T>): Promise<Result<T>> {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    async function readForum<T>(read: (owner: string) => Promise<T>): Promise<Result<T>> {
         try {
             const owner = username()
             const data = await read(owner)
@@ -37,12 +37,27 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
             return {ok: false, error: error instanceof Error ? error.message : '树洞加载失败。'}
         }
     }
-    ipcMain.handle('treehole:posts', (event, before) => readForum(event, owner => forum.listPosts(owner, before)))
-    ipcMain.handle('treehole:search-candidates', (event, query, accurate, offset, endTime) =>
-        readForum(event, owner => forum.searchCandidates(owner, query, accurate, offset, endTime)))
-    ipcMain.handle('treehole:score', (event, posts, interests) => readForum(event, owner => scoreTreeholePosts(owner, posts, interests)))
-    ipcMain.handle('treehole:tags', (event, tags, interests) => readForum(event, owner => relatedTreeholeTags(owner, tags, interests)))
-    ipcMain.handle('treehole:floors', (event, id, offset) => readForum(event, owner => forum.listFloors(owner, id, offset)))
+    function args(input: unknown) {
+        if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('树洞请求无效。')
+        return input as Record<string, unknown>
+    }
+    register('treehole:posts', (_event, before) => readForum(owner => forum.listPosts(owner, before as string | null)))
+    register('treehole:search-candidates', (_event, input) => readForum(owner => {
+        const {query, accurate, offset, endTime} = args(input)
+        return forum.searchCandidates(owner, query as string, accurate as boolean, offset as number, endTime as number | null)
+    }))
+    register('treehole:score', (_event, input) => readForum(owner => {
+        const {posts, interests} = args(input)
+        return scoreTreeholePosts(owner, posts as ForumCandidate[], interests as string[])
+    }))
+    register('treehole:tags', (_event, input) => readForum(owner => {
+        const {tags, interests} = args(input)
+        return relatedTreeholeTags(owner, tags as string[], interests as string[])
+    }))
+    register('treehole:floors', (_event, input) => readForum(owner => {
+        const {id, offset} = args(input)
+        return forum.listFloors(owner, id as number, offset as number)
+    }))
 
     function username() {
         const account = accounts.getState()
@@ -54,8 +69,7 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
         return campus.state(username())
     }
 
-    ipcMain.handle('research:get', async (event): Promise<Result<ResearchSettings>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('research:get', async (_event): Promise<Result<ResearchSettings>> => {
         try {
             return {ok: true, data: settings.get(await state())}
         } catch (error) {
@@ -63,8 +77,7 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
         }
     })
 
-    ipcMain.handle('research:save', async (event, input: unknown): Promise<Result<ResearchSettings>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('research:save', async (event, input: unknown): Promise<Result<ResearchSettings>> => {
         try {
             return {ok: true, data: await settings.save(input as ResearchSettingsInput, await state())}
         } catch (error) {
@@ -76,8 +89,7 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
         }
     })
 
-    ipcMain.handle('research:campus-login', async (event, input: unknown): Promise<Result<CampusState>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('research:campus-login', async (event, input: unknown): Promise<Result<CampusState>> => {
         try {
             const user = username()
             const checked = validateCampusLogin(input as CampusLoginInput)
@@ -92,8 +104,7 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
         }
     })
 
-    ipcMain.handle('research:campus-logout', async (event): Promise<Result<CampusState>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('research:campus-logout', async (_event): Promise<Result<CampusState>> => {
         try {
             return {ok: true, data: await campus.logout(username())}
         } catch (error) {

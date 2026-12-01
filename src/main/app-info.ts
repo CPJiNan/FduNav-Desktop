@@ -1,16 +1,15 @@
-import {app, ipcMain, type IpcMainInvokeEvent, shell} from 'electron'
+import type {RegisterBusinessHandler} from './business-handlers'
+import {app, shell} from 'electron'
 import type {Result} from '../shared/accounts'
 import type {AppInfo} from '../shared/app-info'
 
-const repository = 'https://github.com/CPJiNan/FduNav'
+const repository = 'https://github.com/CPJiNan/FduNav-Desktop'
 
-export function registerAppInfoHandlers(trusted: (event: IpcMainInvokeEvent) => boolean) {
-    ipcMain.handle('app:info', (event): Result<AppInfo> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+export function registerAppInfoHandlers(register: RegisterBusinessHandler) {
+    register('app:info', (_event): Result<AppInfo> => {
         return {ok: true, data: {version: app.getVersion(), repository}}
     })
-    ipcMain.handle('app:open-repository', async (event): Promise<Result<void>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('app:open-repository', async (_event): Promise<Result<void>> => {
         try {
             await shell.openExternal(repository)
             return {ok: true, data: undefined}

@@ -245,7 +245,7 @@ export function createChatToolRunner(db: AppDatabase, username: string,
     function knownNotice(args: Fields) {
         const sourceId = textArg(args, 'sourceId', true), url = textArg(args, 'url', true, 2048)
         const notice = notices.list().items.find(item => item.sourceId === sourceId && item.url === url)
-        if (!notice) throw new ToolError('not_found', '通知不存在或来源已停用。')
+        if (!notice) throw new ToolError('not_found', '通知不存在或来源已禁用。')
         if (!seenNotices.has(noticeKey(notice))) throw new ToolError('forbidden', '请先检索这条通知，再进行读取或摘要。')
         return notice
     }

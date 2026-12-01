@@ -16,9 +16,19 @@ summary 字段使用 Markdown 格式。`
 
 export const summaryPromptMaxLength = 8000
 
+export const defaultLlmResponseLimitMiB = 64
+export const minLlmResponseLimitMiB = 1
+export const maxLlmResponseLimitMiB = 128
+
+export function isLlmResponseLimitMiB(value: unknown): value is number {
+    return Number.isSafeInteger(value) && (value as number) >= minLlmResponseLimitMiB &&
+        (value as number) <= maxLlmResponseLimitMiB
+}
+
 export interface LlmSettings extends AdditionalLlmPrompts {
     baseUrl: string;
     model: string;
+    responseLimitMiB: number;
     hasApiKey: boolean;
     enabled: boolean
     summaryPrompt: string
@@ -27,6 +37,7 @@ export interface LlmSettings extends AdditionalLlmPrompts {
 export interface LlmSettingsInput extends AdditionalLlmPrompts {
     baseUrl: string;
     model: string;
+    responseLimitMiB?: number
     apiKey: string;
     clearApiKey: boolean
     summaryPrompt: string
@@ -52,6 +63,7 @@ export const emptyLlmSettings = (): LlmSettings => ({
     ...defaultAdditionalLlmPrompts(),
     baseUrl: '',
     model: '',
+    responseLimitMiB: defaultLlmResponseLimitMiB,
     hasApiKey: false,
     enabled: false,
     summaryPrompt: defaultSummaryPrompt
@@ -90,16 +102,24 @@ export function validateLlmSettings(input: unknown, requireModel = true): Result
     } catch {
         return {ok: false, error: '请输入有效的接口地址。'}
     }
-    const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-    if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) ||
-        url.username || url.password || url.search || url.hash) {
-        return {ok: false, error: '接口地址须使用 HTTPS；本机服务可使用 HTTP。网址不能包含账号、密码或查询参数。'}
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        return {ok: false, error: '接口地址须使用 HTTP 或 HTTPS。'}
     }
     if (/\/(chat\/completions|responses)\/?$/i.test(url.pathname)) {
-        return {ok: false, error: '请输入基础接口地址，不要包含 /chat/completions 或 /responses。'}
+        return {ok: false, error: '填写的地址不应该带有 /chat/completions 或 /responses。'}
     }
     if (typeof value.model !== 'string' || (requireModel && !value.model.trim()) || value.model.length > 200 || /[\x00-\x1f\x7f]/.test(value.model)) {
         return {ok: false, error: '请输入有效的模型名称（最多 200 个字符）。'}
+    }
+    let responseLimitMiB: number | undefined
+    if (value.responseLimitMiB !== undefined) {
+        if (!isLlmResponseLimitMiB(value.responseLimitMiB)) {
+            return {
+                ok: false,
+                error: `接口响应上限须为 ${minLlmResponseLimitMiB}–${maxLlmResponseLimitMiB} 的整数（MiB）。`
+            }
+        }
+        responseLimitMiB = value.responseLimitMiB
     }
     if (typeof value.apiKey !== 'string' || value.apiKey.length > 4096 || /[\x00-\x1f\x7f]/.test(value.apiKey) ||
         typeof value.clearApiKey !== 'boolean' || (value.clearApiKey && value.apiKey.trim())) {
@@ -108,6 +128,7 @@ export function validateLlmSettings(input: unknown, requireModel = true): Result
     return {
         ok: true, data: {
             baseUrl: url.href.replace(/\/+$/, ''), model: value.model.trim(),
+            ...(responseLimitMiB === undefined ? {} : {responseLimitMiB}),
             apiKey: value.apiKey.trim(), clearApiKey: value.clearApiKey,
             summaryPrompt: value.summaryPrompt.trim(), chatPrompt: (value.chatPrompt as string).trim(),
             connectionTestPrompt: (value.connectionTestPrompt as string).trim(), toolDescriptions,

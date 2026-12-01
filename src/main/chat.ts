@@ -1,6 +1,7 @@
+import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
 import {randomUUID} from 'node:crypto'
 import {AsyncLocalStorage} from 'node:async_hooks'
-import {app, ipcMain, type IpcMainInvokeEvent, shell, type WebContents} from 'electron'
+import {app, shell, type WebContents} from 'electron'
 import type {Result} from '../shared/accounts'
 import type {ChatAction, ChatActionRequest, ChatCard, ChatPushState, ChatSummaryRequest, ChatTurn} from '../shared/chat'
 import {chatActionStatusLabels, chatActionTitles, chatSummaryStatusLabels} from '../shared/chat'
@@ -126,7 +127,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                                      notices: ReturnType<typeof registerNoticeHandlers>, calendar: ReturnType<typeof registerCalendarHandlers>,
                                      todos: ReturnType<typeof registerTodoHandlers>, mail: MailService,
                                      research: ResearchServices,
-                                     trusted: (event: IpcMainInvokeEvent) => boolean) {
+                                     register: RegisterBusinessHandler) {
     const running = new Map<string, RunningChat>()
     const memoryCarry = new Map<string, string[]>()
     const summaryJobs = new Set<string>()
@@ -279,12 +280,11 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
         subscribers.set(sender, user)
     }
 
-    function handle<T>(channel: string, action: (user: string, input: unknown, event: IpcMainInvokeEvent) => T | Promise<T>) {
-        ipcMain.handle(channel, async (event, input): Promise<Result<T>> => {
-            if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    function handle<T>(channel: string, action: (user: string, input: unknown, event: BusinessContext) => T | Promise<T>) {
+        register(channel, async (event, input): Promise<Result<T>> => {
             try {
                 const user = username()
-                subscribe(event.sender, user)
+                if (event.sender) subscribe(event.sender, user)
                 return {
                     ok: true, data: await sessionContext.run({user, ...db.getSelectedChatSession(user)},
                         () => action(user, input, event))
@@ -997,7 +997,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
         }
         llm.getRequestSignal()
         const notice = notices.list().items.find(item => item.sourceId === request.notice.sourceId && item.url === request.notice.url)
-        if (!notice) throw new Error('通知不存在或来源已停用，请重新查询后请求摘要。')
+        if (!notice) throw new Error('通知不存在或来源已禁用，请重新查询后请求摘要。')
         const key = summaryJobKey(user, turnId, requestId)
         if (summaryJobs.has(key)) return snapshot(user)
         summaryJobs.add(key)

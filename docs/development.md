@@ -37,7 +37,7 @@ npm run build:win
 - `src/renderer`：React 渲染进程，负责界面和交互。
 - `src/shared`：跨进程共享模块，负责提供类型、常量、纯函数和校验逻辑。
 
-新增功能标准路径：
+### 2.3 新增功能标准路径
 
 1. 在 `src/shared` 定义类型和校验函数。
 2. 在 `src/main` 实现业务逻辑和 IPC。

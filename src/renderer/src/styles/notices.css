@@ -614,6 +614,56 @@
     border: 1px solid var(--color-border-subtle);
 }
 
+.notice-alerts {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.notice-alert {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-danger-subtle);
+    color: var(--color-danger);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-normal);
+}
+
+.notice-alert:has(> .notice-alert-close) {
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+}
+
+.notice-alert p {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.notice-alert--neutral {
+    background: var(--panel-bg);
+    color: var(--color-text-primary);
+}
+
+.notice-alert--neutral .notice-alert-close {
+    color: var(--color-icon-muted);
+}
+
+.notice-alert--neutral .notice-alert-close:hover:not(:disabled) {
+    background: var(--color-bg-hover);
+}
+
+.notice-alert-close {
+    width: var(--size-control-sm);
+    height: var(--size-control-sm);
+    color: var(--color-danger);
+}
+
+.notice-alert-close:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-danger) 14%, transparent);
+}
+
 .notice-list {
     margin-top: var(--space-3);
     display: grid;

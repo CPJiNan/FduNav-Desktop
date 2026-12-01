@@ -181,6 +181,22 @@
     flex-shrink: 0;
 }
 
+.llm-limit-control {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.llm-limit-control > input {
+    flex: 0 1 8rem;
+}
+
+.llm-limit-control > span {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}
+
 .llm-panel fieldset {
     display: grid;
     gap: var(--space-4);
@@ -206,7 +222,7 @@
     font-weight: var(--font-weight-medium);
 }
 
-.llm-field > input, .llm-key-control > input, .llm-model-control select, .llm-prompt-control textarea {
+.llm-field > input, .llm-key-control > input, .llm-limit-control > input, .llm-model-control select, .llm-prompt-control textarea {
     width: 100%;
     min-width: 0;
     min-height: var(--size-touch-target);

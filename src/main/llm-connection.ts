@@ -5,6 +5,7 @@ export interface Connection {
     baseUrl: string;
     model: string;
     apiKey: string
+    responseLimitMiB: number
 }
 
 export interface ChatMessage {
@@ -85,6 +86,19 @@ export async function fetchLlmModels(connection: Connection, request: typeof fet
 class TransientLlmError extends Error {
 }
 
+class ResponseLimitError extends Error {
+}
+
+function responseLimitBytes(connection: Connection): number {
+    return connection.responseLimitMiB * 1024 * 1024
+}
+
+export function llmUrl(baseUrl: string, path: string): string {
+    const url = new URL(baseUrl)
+    url.pathname = url.pathname.replace(/\/+$/, '') + path
+    return url.href
+}
+
 async function requestLlmJson(connection: Connection, path: string, init: RequestInit,
                               request: typeof fetch, timeoutMs: number, enabledSignal?: AbortSignal): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
@@ -110,12 +124,12 @@ async function requestLlmJson(connection: Connection, path: string, init: Reques
 
 async function requestLlmJsonOnce(connection: Connection, path: string, init: RequestInit,
                                   request: typeof fetch, timeoutMs: number, enabledSignal?: AbortSignal): Promise<unknown> {
-    if (enabledSignal?.aborted) throw new Error('LLM 已停用。')
+    if (enabledSignal?.aborted) throw new Error('LLM 已禁用。')
     const timeout = AbortSignal.timeout(timeoutMs)
     const signal = enabledSignal ? AbortSignal.any([timeout, enabledSignal]) : timeout
     let response: Response
     try {
-        response = await request(`${connection.baseUrl}${path}`, {
+        response = await request(llmUrl(connection.baseUrl, path), {
             ...init, redirect: 'error', signal,
             headers: {
                 'Content-Type': 'application/json', Accept: 'application/json',
@@ -123,7 +137,7 @@ async function requestLlmJsonOnce(connection: Connection, path: string, init: Re
             },
         })
     } catch {
-        if (enabledSignal?.aborted) throw new Error('LLM 已停用。')
+        if (enabledSignal?.aborted) throw new Error('LLM 已禁用。')
         if (signal.aborted) throw new Error('连接超时，请稍后重试。')
         throw new TransientLlmError('无法连接模型服务，请检查接口地址、网络或证书；接口不能重定向。')
     }
@@ -137,17 +151,20 @@ async function requestLlmJsonOnce(connection: Connection, path: string, init: Re
     const reader = response.body?.getReader()
     if (!reader) throw new Error('接口未返回有效内容。')
     const chunks: Uint8Array[] = []
+    const maxBytes = responseLimitBytes(connection)
     let size = 0
     try {
         while (true) {
             const {done, value} = await reader.read()
             if (done) break
             size += value.byteLength
-            if (size > 1024 * 1024) throw new Error('response too large')
+            if (size > maxBytes) throw new ResponseLimitError(
+                `接口响应超过 ${connection.responseLimitMiB} MiB 限制，请在 LLM 设置中调高响应上限或稍后重试。`)
             chunks.push(value)
         }
     } catch (error) {
-        if (enabledSignal?.aborted) throw new Error('LLM 已停用。')
+        if (enabledSignal?.aborted) throw new Error('LLM 已禁用。')
+        if (error instanceof ResponseLimitError) throw error
         if (!signal.aborted && error instanceof TypeError) throw new TransientLlmError('接口响应读取失败，请稍后重试。')
         throw new Error(signal.aborted ? '连接超时，请稍后重试。' : '接口响应读取失败或内容过大。')
     } finally {
@@ -156,7 +173,7 @@ async function requestLlmJsonOnce(connection: Connection, path: string, init: Re
         reader.releaseLock()
     }
     let data: unknown
-    if (enabledSignal?.aborted) throw new Error('LLM 已停用。')
+    if (enabledSignal?.aborted) throw new Error('LLM 已禁用。')
     try {
         data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     } catch {

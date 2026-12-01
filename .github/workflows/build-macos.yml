@@ -1,6 +1,9 @@
 name: build-macos
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 concurrency:
@@ -29,6 +32,9 @@ jobs:
 
       - name: Build
         run: npm run build:mac
+
+      - name: Verify CLI launcher
+        run: release/mac-arm64/FduNav.app/Contents/Resources/bin/fdunav --version
 
       - name: Verify code signature
         run: |

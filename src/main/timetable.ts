@@ -1,4 +1,5 @@
-import {BrowserWindow, ipcMain, type IpcMainInvokeEvent, net, shell} from 'electron'
+import type {RegisterBusinessHandler} from './business-handlers'
+import {net, shell} from 'electron'
 import type {AppDatabase} from './database'
 import type {AccountService} from './accounts'
 import {AuthError} from './fudan-auth.ts'
@@ -9,7 +10,7 @@ import {parsePostgraduateCourses, parseSemesters, parseUndergraduateCourses} fro
 const timetableUrl = 'https://fdjwgl.fudan.edu.cn/student/for-std/course-table'
 const postgraduateUrl = 'https://yjsxk.fudan.edu.cn/yjsxkapp/sys/xsxkappfudan/xsxkCourse/loadKbxx.do'
 
-export function registerTimetableHandlers(db: AppDatabase, accounts: AccountService, trusted: (event: IpcMainInvokeEvent) => boolean) {
+export function registerTimetableHandlers(db: AppDatabase, accounts: AccountService, register: RegisterBusinessHandler) {
     let pending: {
         username: string;
         kind: Timetable['kind'];
@@ -27,8 +28,7 @@ export function registerTimetableHandlers(db: AppDatabase, accounts: AccountServ
         return {username: account.username, kind}
     }
 
-    ipcMain.handle('timetable:cached', (event): Result<Timetable | null> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('timetable:cached', (_event): Result<Timetable | null> => {
         try {
             const account = accounts.getState()
             if (account.status !== 'signed-in') throw new AuthError('请先登录账号。')
@@ -39,14 +39,12 @@ export function registerTimetableHandlers(db: AppDatabase, accounts: AccountServ
             return {ok: false, error: error instanceof AuthError ? error.message : '无法读取课表。'}
         }
     })
-    ipcMain.handle('timetable:course-batch', async event => {
-        if (!trusted(event)) return {ok:false,error:'请求来源无效。'}
-        try { return {ok:true,data:await accounts.courseBatch(BrowserWindow.fromWebContents(event.sender) ?? undefined)} }
+    register('timetable:course-batch', async event => {
+        try { return {ok:true,data:await accounts.courseBatch(event.window ?? undefined)} }
         catch (e) { return {ok:false,error:e instanceof Error ? e.message : '选课批次同步失败。'} }
     })
 
-    ipcMain.handle('timetable:get', async (event, input: unknown): Promise<Result<Timetable>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('timetable:get', async (event, input: unknown): Promise<Result<Timetable>> => {
         try {
             const options = input == null ? {} : input
             if (typeof options !== 'object' || Array.isArray(options)) throw new AuthError('课表请求无效。')
@@ -60,7 +58,7 @@ export function registerTimetableHandlers(db: AppDatabase, accounts: AccountServ
             }
             const cached = db.getTimetable(username, kind)
             if (!refresh && cached && (!semesterId || semesterId === cached.semesterId)) return {ok: true, data: cached}
-            const parent = BrowserWindow.fromWebContents(event.sender) ?? undefined
+            const parent = event.window ?? undefined
             const promise = accounts.withServiceSession<Timetable>(async read => {
                 if (kind === 'postgraduate') {
                     const courses = await read(`${postgraduateUrl}?_=${Date.now()}`, parsePostgraduateCourses)
@@ -100,8 +98,7 @@ export function registerTimetableHandlers(db: AppDatabase, accounts: AccountServ
             return {ok: false, error: error instanceof AuthError ? error.message : '获取课表失败，请稍后重试。'}
         }
     })
-    ipcMain.handle('timetable:open-syllabus', async (event, courseId: unknown): Promise<Result<void>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('timetable:open-syllabus', async (event, courseId: unknown): Promise<Result<void>> => {
         try {
             if (typeof courseId !== 'string' || !courseId || courseId.length > 500) throw new AuthError('课程编号无效。')
             const {username, kind} = context()
@@ -128,22 +125,20 @@ export function registerTimetableHandlers(db: AppDatabase, accounts: AccountServ
             }
         }
     })
-    ipcMain.handle('timetable:open-replay', async (event, courseId: unknown): Promise<Result<void>> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('timetable:open-replay', async (event, courseId: unknown): Promise<Result<void>> => {
         try {
             if (typeof courseId !== 'string' || !courseId || courseId.length > 500) throw new AuthError('课程编号无效。')
             const {username, kind} = context()
             const timetable = db.getTimetable(username, kind)
             const course = timetable?.courses.find(item => item.id === courseId)
             if (!timetable || !course) throw new AuthError('未找到这门课程，请刷新课表后重试。')
-            await accounts.openCourseReplay(course, timetable, BrowserWindow.fromWebContents(event.sender) ?? undefined)
+            await accounts.openCourseReplay(course, timetable, event.window ?? undefined)
             return {ok: true, data: undefined}
         } catch (error) {
             return {ok: false, error: error instanceof AuthError ? error.message : '无法打开课程回放，请检查网络后重试。'}
         }
     })
-    ipcMain.handle('timetable:set-start-date', (event, value: unknown): Result<Timetable> => {
-        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+    register('timetable:set-start-date', (event, value: unknown): Result<Timetable> => {
         try {
             if (pending) throw new AuthError('请等待课表获取完成。')
             if (!validDate(value) || new Date(`${value}T00:00:00Z`).getUTCDay() !== 0) throw new AuthError('请选择第一周的星期日。')

@@ -44,7 +44,7 @@ export function AboutPanel() {
             <dd>
                 <button type="button" className="text-button about-link" disabled={opening}
                         onClick={() => void openRepository()}>
-                    {info?.repository ?? 'https://github.com/CPJiNan/FduNav'}<Icon name="external"/>
+                    {info?.repository ?? 'https://github.com/CPJiNan/FduNav-Desktop'}<Icon name="external"/>
                 </button>
             </dd>
         </dl>

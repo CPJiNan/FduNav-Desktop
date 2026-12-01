@@ -40,6 +40,7 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
     const [fromDate, setFromDate] = useState('')
     const [toDate, setToDate] = useState('')
     const [filterOpen, setFilterOpen] = useState(false)
+    const [dismissedSourceErrors, setDismissedSourceErrors] = useState<string[]>([])
     const [multiSelect, setMultiSelect] = useState(false)
     const [checked, setChecked] = useState<string[]>([])
     const [enqueueing, setEnqueueing] = useState(false)
@@ -189,6 +190,7 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
         const version = ++listVersion.current
         setLoading(true);
         setError('')
+        setDismissedSourceErrors([])
         try {
             const result = await api.list(true)
             if (version !== listVersion.current) return
@@ -380,6 +382,9 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
         item.title.toLocaleLowerCase().includes(query.toLocaleLowerCase().trim())).slice(0, 200)
     const unreadItems = items.filter(item => !item.read && !readNotices.current.has(noticeKey(item)))
     const updatedAt = sourceId ? list.sources.find(source => source.id === sourceId)?.updatedAt : list.updatedAt
+    const sourceErrors = list.sources.filter(source => source.enabled && source.lastError &&
+        (!sourceId || source.id === sourceId) &&
+        !dismissedSourceErrors.includes(`${source.id}:${source.lastError}`))
     return <section className="notices-page" aria-label="通知">
         <div className="notices-filter"><label htmlFor="notice-search" className="notice-search"><Icon
             name="search"/><input id="notice-search" type="search" placeholder="搜索通知标题" aria-label="搜索通知标题"
@@ -440,16 +445,26 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
                     onClick={() => void enqueueSelected()}>{enqueueing ? '加入中…' : '加入摘要队列'}</button>
         </div>}
         {!api && <p className="account-notice">请在桌面应用中查看通知。</p>}
-        {readStatus && <p className="account-notice" role="status">{readStatus}</p>}
         {readCandidates && <NoticeReadDialog count={readCandidates.length} busy={markingRead} error={batchReadError}
                                              onConfirm={() => void markAllRead()}
                                              onClose={() => setReadCandidates(null)}/>}
-        {readError && <p className="account-error" role="alert">{readError}</p>}
-        {error &&
-            <p className="account-error" role="alert">{error}{list.items.length > 0 && ' 当前展示上次缓存的通知。'}</p>}
-        {list.sources.filter(source => source.enabled && source.lastError && (!sourceId || source.id === sourceId))
-            .map(source => <p className="account-error" role="alert"
-                              key={source.id}>{source.name}：{source.lastError}</p>)}
+        {(readStatus || readError || error || sourceErrors.length > 0) && <div className="notice-alerts">
+            {readStatus && <div className="notice-alert notice-alert--neutral" role="status">
+                <p>{readStatus}</p>
+                <button type="button" className="icon-button notice-alert-close" title="关闭"
+                        aria-label="关闭提示" onClick={() => setReadStatus('')}><Icon name="close"/></button>
+            </div>}
+            {readError && <div className="notice-alert" role="alert"><p>{readError}</p></div>}
+            {error && <div className="notice-alert" role="alert">
+                <p>{error}{list.items.length > 0 && ' 当前展示上次缓存的通知。'}</p></div>}
+            {sourceErrors.map(source => <div className="notice-alert" role="alert" key={source.id}>
+                <p>{source.name}：{source.lastError}</p>
+                <button type="button" className="icon-button notice-alert-close" title="关闭"
+                        aria-label={`关闭${source.name}的提示`}
+                        onClick={() => setDismissedSourceErrors(current =>
+                            [...current, `${source.id}:${source.lastError}`])}><Icon name="close"/></button>
+            </div>)}
+        </div>}
         <div className="notice-list" aria-busy={loading}>
             {items.map(item => <div className={`notice-row ${multiSelect ? 'notice-row--selectable' : ''}`}
                                     key={`${item.sourceId}:${item.url}`}>

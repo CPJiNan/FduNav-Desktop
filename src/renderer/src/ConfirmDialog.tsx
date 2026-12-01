@@ -1,12 +1,13 @@
-import {useEffect, useRef} from 'react'
+import {type ReactNode, useEffect, useRef} from 'react'
 import {Icon} from './Icon'
 
 export function ConfirmDialog({
-                                  title, message, confirmLabel = '确认', busy = false, danger = false,
+                                  title, message, details, confirmLabel = '确认', busy = false, danger = false,
                                   onConfirm, onCancel
                               }: {
     title: string
     message: string
+    details?: ReactNode
     confirmLabel?: string
     busy?: boolean
     danger?: boolean
@@ -18,7 +19,8 @@ export function ConfirmDialog({
         dialog.current?.showModal()
     }, [])
 
-    return <dialog className="calendar-dialog confirm-dialog" ref={dialog} aria-label={title}
+    return <dialog className={details ? 'calendar-dialog confirm-dialog has-details' : 'calendar-dialog confirm-dialog'}
+                   ref={dialog} aria-label={title}
                    onCancel={event => {
                        if (busy) event.preventDefault()
                        else onCancel()
@@ -32,6 +34,7 @@ export function ConfirmDialog({
                     onClick={onCancel}><Icon name="close"/></button>
         </div>
         <p className="confirm-dialog-message">{message}</p>
+        {details && <div className="confirm-dialog-details">{details}</div>}
         <div className="calendar-dialog-actions">
             <button type="button" className="secondary-button" disabled={busy} onClick={onCancel}>取消</button>
             <button type="button" className={danger ? 'primary-button calendar-delete' : 'primary-button'}

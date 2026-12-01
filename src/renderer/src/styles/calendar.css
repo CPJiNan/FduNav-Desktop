@@ -745,16 +745,16 @@
 }
 
 .calendar-dialog .calendar-delete {
-    background: var(--color-danger-solid);
+    background: var(--color-danger);
     color: var(--color-on-action);
 }
 
 .calendar-dialog .calendar-delete:enabled:hover {
-    background: var(--color-danger-solid-hover);
+    background: color-mix(in srgb, var(--color-danger) 88%, light-dark(#000, #fff));
 }
 
 .calendar-dialog .calendar-delete:enabled:active {
-    background: var(--color-danger-solid-pressed);
+    background: color-mix(in srgb, var(--color-danger) 78%, #000);
 }
 
 .calendar-event-form {
