@@ -14,9 +14,10 @@
     "node": "^22.13.0 || >=24.0.0"
   },
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "npm run build:plugins && electron-vite dev",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "build": "npm run typecheck && electron-vite build",
+    "build:plugins": "node scripts/build-feature-plugins.mjs",
+    "build": "npm run typecheck && npm run build:plugins && electron-vite build",
     "build:win": "node -e \"require.resolve('@napi-rs/canvas-win32-x64-msvc')\" && npm run build && npx --yes electron-builder@26.18.0 --win --x64 --publish never",
     "build:mac": "node -e \"require.resolve('@napi-rs/canvas-darwin-arm64')\" && npm run build && npx --yes electron-builder@26.18.0 --mac --arm64 --publish never"
   },

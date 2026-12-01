@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useState, useSyncExternalStore} from 'react'
 import type {TreeholeBuffer} from './treehole-buffer'
 import {countPostTags, topTags, type FeedCursor, type ForumPreferences, type TagSample} from './treehole-recommendations'
-import {Icon} from './Icon'
+import {Icon} from '../../../src/renderer/src/Icon'
 
 export function TreeholeMonitor({buffer, recommended, profile, cursor, seen}: {
     buffer: TreeholeBuffer; recommended: boolean; profile: ForumPreferences; cursor: FeedCursor | null; seen: ReadonlySet<number>

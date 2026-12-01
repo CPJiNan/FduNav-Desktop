@@ -1,6 +1,6 @@
-import type {ResearchAPI} from '../../shared/research'
-import type {ForumPost} from '../../shared/treehole'
-import {inTreeholeSection, isCustomSection, normalizeSectionName, type SectionChoice} from '../../shared/treehole-sections'
+import type {ResearchAPI} from '../../../src/shared/research'
+import type {ForumPost} from '../../../src/shared/treehole'
+import {inTreeholeSection, isCustomSection, normalizeSectionName, type SectionChoice} from '../../../src/shared/treehole-sections'
 import {emptyHistory, type ClickHistory, recordClick} from './treehole-topics'
 import {baseScore, deletedPost, excludedPost, loadFeedBatch, type ForumPreferences, type FeedCursor, type FeedMode, type FeedDelivery} from './treehole-recommendations'
 

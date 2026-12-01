@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "local.fdunav.course-planner",
+  "name": "选课助手",
+  "version": "1.2.0",
+  "description": "拖拽课表、教师选择、名额概率、自动连锁换班、课程固定、冲突预演与本地方案。",
+  "permissions": ["accounts", "timetable"],
+  "pages": [{"id": "planner", "title": "选课助手", "entry": "index.html"}]
+}

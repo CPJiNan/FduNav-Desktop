@@ -10,6 +10,7 @@ import {
 } from '../../../shared/plugins'
 import type {PluginFrameSpec, PluginRuntime} from './runtime'
 import '../styles/plugins.css'
+import {pluginStorage} from './storage'
 
 interface Props {
     runtime: PluginRuntime
@@ -89,6 +90,8 @@ export function PluginFrame({runtime, spec, state, onNavigate, fallback, keepFal
         let started = false
         const connection = new PluginConnection(port1, async (request, [name, input]) => {
             switch (request) {
+                case 'storage':
+                    return pluginStorage(manifest, name, input)
                 case 'call':
                     return runtime.call(manifest, name, input)
                 case 'command':

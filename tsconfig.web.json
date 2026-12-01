@@ -19,6 +19,8 @@
     "allowImportingTsExtensions": true
   },
   "include": [
+    "plugins/**/*.ts",
+    "plugins/**/*.tsx",
     "src/shared/**/*.ts",
     "src/plugin-sdk/**/*.ts",
     "src/renderer/src/**/*.ts",

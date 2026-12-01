@@ -7,12 +7,14 @@ import assert from 'node:assert/strict'
 import {createBusinessHandlers} from '../src/main/business-handlers'
 import {registerResearchHandlers} from '../src/main/research'
 import {registerTimetableHandlers} from '../src/main/timetable'
+import {setPluginAssetResolver} from '../src/main/plugin-assets'
 import type {AccountService} from '../src/main/accounts'
 import type {AppDatabase} from '../src/main/database'
 
 app.setAppPath(process.cwd())
 app.setPath('userData', mkdtempSync(join(tmpdir(), 'fdunav-sync-')))
 app.whenReady().then(async () => {
+    setPluginAssetResolver(async (_id,path) => join(process.cwd(),'plugins/treehole/resources',path))
     const win = new BrowserWindow({show: false, webPreferences: {
         preload: join(process.cwd(), 'out/preload/index.js'), contextIsolation: true, sandbox: true
     }})

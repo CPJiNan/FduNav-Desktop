@@ -1,5 +1,5 @@
-import type {ForumPage, ForumPost} from '../../shared/treehole'
-import type {Result} from '../../shared/accounts'
+import type {ForumPage, ForumPost} from '../../../src/shared/treehole'
+import type {Result} from '../../../src/shared/accounts'
 import {clickBonus, postTopics, type ClickHistory} from './treehole-topics.ts'
 
 const topics = [

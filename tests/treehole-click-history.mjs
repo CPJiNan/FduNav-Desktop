@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import {clickBonus, emptyHistory, postTopics, readHistory, recordClick} from '../src/renderer/src/treehole-topics.ts'
-import {countPostTags, rankPosts} from '../src/renderer/src/treehole-recommendations.ts'
+import {clickBonus, emptyHistory, postTopics, readHistory, recordClick} from '../plugins/treehole/src/treehole-topics.ts'
+import {countPostTags, rankPosts} from '../plugins/treehole/src/treehole-recommendations.ts'
 
 const now = Date.now()
 const post = (id, text, tags = ['提问']) => ({id, tags, first: {id, text}, last: null,

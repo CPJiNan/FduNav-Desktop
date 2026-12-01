@@ -10,8 +10,8 @@ files:
   - package.json
 asar: true
 extraResources:
-  - from: resources/treehole-encoder
-    to: treehole-encoder
+  - from: resources/feature-plugins
+    to: feature-plugins
 asarUnpack:
   - node_modules/onnxruntime-node/**/*
   - node_modules/onnxruntime-common/**/*

@@ -1,0 +1,47 @@
+name: release-course-planner-plugin
+
+on:
+  push:
+    tags:
+      - 'course-planner-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: course-planner-plugin-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build plugin
+        run: npm run build:plugins -- course-planner
+
+      - name: Package plugin
+        run: |
+          cd resources/feature-plugins/course-planner
+          zip -r "$GITHUB_WORKSPACE/package.zip" .
+
+      - name: Verify package
+        run: unzip -t package.zip
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 选课助手 ${{ github.ref_name }}
+          generate_release_notes: true
+          files: package.zip

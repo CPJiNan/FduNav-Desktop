@@ -3,10 +3,21 @@ import {app} from 'electron'
 import {join} from 'node:path'
 import {createRequire} from 'node:module'
 import {Worker} from 'node:worker_threads'
+import {requirePluginAsset, onPluginAssetsChanged} from './plugin-assets.ts'
 
 let worker: Worker | undefined
 let sequence = 0
 const requests = new Map<number, {resolve: (value: unknown) => void; reject: (error: Error) => void}>()
+onPluginAssetsChanged(async () => {
+    const instance = worker
+    worker = undefined
+    for (const pending of requests.values()) pending.reject(new Error('树洞插件状态已变化，请刷新。'))
+    requests.clear()
+    if (instance) await new Promise<void>(resolve => {
+        instance.once('exit',()=>resolve())
+        instance.postMessage({shutdown:true})
+    })
+})
 
 export function relatedTreeholeTags(owner: string, tags: string[], interests: string[]): Promise<[string, number][]> {
     if (![tags, interests].every(list => Array.isArray(list) && list.length <= 512 && list.every(t => typeof t === 'string' && t.length > 0 && t.length <= 128))) {
@@ -24,10 +35,10 @@ export function scoreTreeholePosts(owner: string, posts: ForumCandidate[], inter
     return request<ForumSemanticResult>({owner, posts, interests})
 }
 
-function request<T>(payload: object): Promise<T> {
+async function request<T>(payload: object): Promise<T> {
+    const encoder = await requirePluginAsset('local.fdunav.treehole','treehole-encoder/encoder.cjs')
     if (!worker) {
-        const root = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources')
-        const instance = new Worker(join(root, 'treehole-encoder', 'encoder.cjs'), {workerData: {
+        const instance = new Worker(encoder, {workerData: {
             runtime: createRequire(join(app.getAppPath(), 'package.json')).resolve('onnxruntime-node').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1'),
             cache: join(app.getPath('userData'), 'treehole-vectors.sqlite')
         }})

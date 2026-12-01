@@ -5,11 +5,11 @@ import {once} from 'node:events'
 import {mkdtempSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
-import {rankPosts, loadFeedBatch} from '../src/renderer/src/treehole-recommendations.ts'
+import {rankPosts, loadFeedBatch} from '../plugins/treehole/src/treehole-recommendations.ts'
 
 const require = createRequire(import.meta.url)
 const cache = join(mkdtempSync(join(tmpdir(), 'fdunav-body-')), 'test.sqlite')
-const worker = new Worker(resolve('resources/treehole-encoder/encoder.cjs'), {workerData: {cache, runtime: require.resolve('onnxruntime-node')}})
+const worker = new Worker(resolve('plugins/treehole/resources/treehole-encoder/encoder.cjs'), {workerData: {cache, runtime: require.resolve('onnxruntime-node')}})
 let seq = 0
 async function call(payload) {
     const response = once(worker, 'message')

@@ -23,7 +23,6 @@ const filters: { id: Filter; label: string }[] = [
 
 const viewLabels: Record<PluginView, string> = {
     app: '整窗界面', titlebar: '标题栏', 'page.dashboard': '仪表盘', 'page.notices': '通知', 'page.chat': '聊天',
-    'page.treehole': '树洞', 'page.planner': '选课助手',
     'page.mail': '邮箱', 'page.calendar': '日历', 'page.todos': '待办', 'settings.general': '通用设置',
     'settings.notifications': '通知设置', 'settings.account': '账号设置', 'settings.messages': '消息偏好',
     'settings.sources': '消息来源', 'settings.llm': 'LLM 设置', 'settings.research': '旦挞设置',
@@ -325,6 +324,9 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                                         <button type="button" className="secondary-button" disabled={blocked}
                                                 onClick={() => update(() => api!.selectApplication(manifest.id))}>使用整窗界面</button>}
                                     <button type="button" className="secondary-button" disabled={blocked}
+                                            title="选择新版插件压缩包并原子替换当前版本"
+                                            onClick={() => install(() => api!.installFromArchive())}>更新</button>
+                                    <button type="button" className="secondary-button" disabled={blocked}
                                             onClick={() => {
                                                 if (enabled) update(() => api!.setEnabled(manifest.id, false))
                                                 else setConfirmation({action: 'enable', plugin})
@@ -379,7 +381,7 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                                     <button type="button" className="secondary-button"
                                             disabled={!api || busy || !installedReady}
                                             onClick={() => installMarket(item.id)}>
-                                        {installed ? '重新安装' : '安装'}
+                                        {installed ? '更新' : '安装'}
                                     </button>
                                     {installed && <button type="button"
                                                           className="secondary-button plugin-remove"

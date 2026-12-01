@@ -132,7 +132,11 @@ async function scoreCandidates(owner, posts, interests) {
 }
 
 let queue = Promise.resolve()
-parentPort.on('message', ({owner, tags, interests, posts, id}) => {
+parentPort.on('message', ({owner, tags, interests, posts, id, shutdown}) => {
+    if (shutdown) {
+        queue = queue.then(async () => {await model?.release();db.close();parentPort.close()})
+        return
+    }
     queue = queue.then(async () => {
         if (loadedOwner !== owner) {
             library.clear()

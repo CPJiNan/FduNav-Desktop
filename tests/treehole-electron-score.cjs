@@ -9,6 +9,8 @@ app.setAppPath(resolve(__dirname, '..'))
 app.setPath('userData', mkdtempSync(join(tmpdir(), 'fdunav-electron-score-')))
 const timeout = setTimeout(() => { console.error('Scoring timed out'); app.exit(1) }, 30000)
 app.whenReady().then(async () => {
+    const {setPluginAssetResolver} = await import('../src/main/plugin-assets.ts')
+    setPluginAssetResolver(async (_id,path) => resolve('plugins/treehole/resources',path))
     const {scoreTreeholePosts} = await import('../src/main/treehole-encoder.ts')
     const posts = Array.from({length: 58}, (_, id) => ({id, body: '面试练习 ' + id, tags: ['校园']}))
     const cold = await scoreTreeholePosts('fixture', posts, ['求职'])

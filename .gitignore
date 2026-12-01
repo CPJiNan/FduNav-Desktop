@@ -143,6 +143,8 @@ vite.config.ts.timestamp-*
 # Electron
 dist-electron/
 release/
+resources/feature-plugins/
+.test-output/
 
 # IntelliJ IDEA
 .idea

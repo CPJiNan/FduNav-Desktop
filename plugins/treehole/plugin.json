@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "local.fdunav.treehole",
+  "name": "树洞推荐",
+  "version": "1.0.0",
+  "description": "树洞帖子、离线语义推荐、点击偏好、自定义专区与推荐仪表盘。",
+  "permissions": ["accounts", "research"],
+  "pages": [{"id": "feed", "title": "树洞", "entry": "index.html"}]
+}

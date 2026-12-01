@@ -31,6 +31,10 @@ export type PluginOverrides = {
 type EventCallback<T extends PluginEvent> = Extract<PluginArguments<T>[0], (...args: never[]) => void>
 
 export interface PluginClient {
+    storage: {
+        read(): Promise<Record<string, string>>
+        write(key: string, value: string): Promise<void>
+    }
     readonly pluginId: string
     readonly surface: PluginSurface
     readonly state: PluginViewState
@@ -106,6 +110,10 @@ export function connectPlugin(options: {
 
             const windowAction = <T, >(action: string, ...args: unknown[]) => connection.request('window', [action, ...args]) as Promise<T>
             const client: PluginClient = {
+                storage: {
+                    read: () => connection.request('storage', ['read']) as Promise<Record<string, string>>,
+                    write: (key, value) => connection.request('storage', ['write', {key,value}]) as Promise<void>
+                },
                 pluginId: handshake.pluginId,
                 surface: handshake.surface,
                 get state() {

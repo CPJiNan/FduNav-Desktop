@@ -8,6 +8,8 @@ import {pluginScheme} from '../shared/plugins'
 import {isPluginId} from './plugin-manifest'
 import {PluginRegistry} from './plugin-registry'
 import {PluginStore} from './plugin-store'
+import {migrateFeaturePlugins} from './feature-plugin-migration'
+import {pluginAssetsChanged, setPluginAssetResolver} from './plugin-assets'
 
 const archiveByteLimit = 256 * 1024 * 1024
 
@@ -90,12 +92,19 @@ export function registerPluginScheme() {
 export async function registerPluginHandlers(register: RegisterBusinessHandler) {
     const store = new PluginStore(join(app.getPath('userData'), 'plugins'))
     await store.load()
+    const resources = app.isPackaged ? process.resourcesPath : join(app.getAppPath(),'resources')
+    await migrateFeaturePlugins(store,join(resources,'feature-plugins'),app.getPath('userData'))
     const registry = new PluginRegistry(store)
     let safeMode = app.commandLine.hasSwitch('safe-mode')
+    setPluginAssetResolver(async (id,path) => {
+        if (safeMode) return null
+        const file = await store.asset(id,path)
+        return safeMode ? null : file
+    })
     const renderer = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
     const hostOrigin = renderer ? new URL(renderer).origin : 'file:'
     const csp = `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; ` +
-        `img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; ` +
+        `img-src 'self' data: blob: https://forum.fduhole.com https://*.fduhole.com; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; ` +
         `worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors ${hostOrigin}`
 
     protocol.handle(pluginScheme, async request => {
@@ -127,12 +136,19 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
     rendererSession.setPermissionCheckHandler((_contents, _permission, origin, details) =>
         ![origin, details.requestingUrl, details.securityOrigin].some(isPluginUrl))
     rendererSession.webRequest.onBeforeRequest({urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*']}, (details, reply) => {
-        reply({cancel: isPluginUrl(details.initiatorOrigin) || isPluginUrl(details.frame?.url)})
+        let forumImage = false
+        try {
+            const url = new URL(details.url)
+            forumImage = details.resourceType === 'image' && url.protocol === 'https:' &&
+                (url.hostname === 'forum.fduhole.com' || url.hostname.endsWith('.fduhole.com'))
+        } catch { /* Invalid URLs remain blocked. */ }
+        reply({cancel: !forumImage && (isPluginUrl(details.initiatorOrigin) || isPluginUrl(details.frame?.url))})
     })
 
     const snapshot = () => store.snapshot(safeMode)
-    const enterSafeMode = (window: BrowserWindow | null) => {
+    const enterSafeMode = async (window: BrowserWindow | null) => {
         safeMode = true
+        await pluginAssetsChanged()
         if (window && !window.isDestroyed()) window.webContents.reload()
     }
     const requirePath = (input: unknown) => {
@@ -153,6 +169,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
     handle('get', snapshot)
     handle('reload', async () => {
         await store.reload()
+        await pluginAssetsChanged()
         return snapshot()
     })
     handle('market', input => registry.list(input === true))
@@ -160,23 +177,27 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
         const value = input && typeof input === 'object' && !Array.isArray(input)
             ? input as Record<string, unknown> : null
         if (!value || !isPluginId(value.id)) throw new Error('插件 ID 无效。')
+        await pluginAssetsChanged()
         await registry.install(value.id)
         return snapshot()
     })
     handle('install-directory', async (input, event) => {
         if (event.source === 'cli') {
+            await pluginAssetsChanged()
             await store.installDirectory(requirePath(input))
             return snapshot()
         }
         const window = event.window
         if (!window) throw new Error('无法打开插件目录选择器。')
-        const result = await dialog.showOpenDialog(window, {title: '选择插件包目录', properties: ['openDirectory']})
+        const result = await dialog.showOpenDialog(window, {title: '选择插件包目录', defaultPath: app.getAppPath(), properties: ['openDirectory']})
         if (result.canceled || !result.filePaths[0]) return null
+        await pluginAssetsChanged()
         await store.installDirectory(result.filePaths[0])
         return snapshot()
     })
     handle('install-archive', async (input, event) => {
         if (event.source === 'cli') {
+            await pluginAssetsChanged()
             await store.installArchive(requirePath(input))
             return snapshot()
         }
@@ -184,10 +205,12 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
         if (!window) throw new Error('无法打开插件压缩包选择器。')
         const result = await dialog.showOpenDialog(window, {
             title: '选择插件压缩包',
+            defaultPath: app.getAppPath(),
             properties: ['openFile'],
             filters: [{name: '插件压缩包', extensions: ['zip']}]
         })
         if (result.canceled || !result.filePaths[0]) return null
+        await pluginAssetsChanged()
         await store.installArchive(result.filePaths[0])
         return snapshot()
     })
@@ -205,13 +228,15 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
             if (activeDownload === controller) activeDownload = null
         }
         try {
+            await pluginAssetsChanged()
             await store.installArchive(file)
         } finally {
             await rm(dirname(file), {recursive: true, force: true}).catch(() => undefined)
         }
         return snapshot()
     })
-    const changed = (event: BusinessContext) => {
+    const changed = async (event: BusinessContext) => {
+        await pluginAssetsChanged()
         if (event.source === 'cli' && event.window && !event.window.isDestroyed()) event.window.webContents.reload()
         return snapshot()
     }
@@ -233,12 +258,14 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
     })
     handle('remove', async (id, event) => {
         if (!isPluginId(id)) throw new Error('插件 ID 无效。')
+        await pluginAssetsChanged()
         await store.remove(id)
         return changed(event)
     })
     handle('enter-safe-mode', (_input, event) => enterSafeMode(event.window))
-    handle('exit-safe-mode', (_input, event) => {
+    handle('exit-safe-mode', async (_input, event) => {
         safeMode = false
+        await pluginAssetsChanged()
         if (event.source === 'cli') return changed(event)
     })
 

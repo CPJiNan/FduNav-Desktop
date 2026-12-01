@@ -1,4 +1,4 @@
-import type {ForumPost} from '../../shared/treehole'
+import type {ForumPost} from '../../../src/shared/treehole'
 
 const aliases: [string, RegExp][] = [
     ['求职面试', /面试|群面|无领导小组/], ['简历投递', /简历|网申/], ['实习招聘', /实习|校招|招聘|秋招|春招/],

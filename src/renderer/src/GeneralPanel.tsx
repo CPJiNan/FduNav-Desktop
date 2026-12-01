@@ -19,8 +19,6 @@ const sidebarLabels: Record<SidebarItemId, { label: string; icon: IconName }> = 
     dashboard: {label: '仪表盘', icon: 'dashboard'},
     notices: {label: '通知', icon: 'notices'},
     chat: {label: '聊天', icon: 'chat'},
-    treehole: {label: '树洞', icon: 'cup'},
-    planner: {label: '选课助手', icon: 'book'},
     mail: {label: '邮箱', icon: 'mail'},
     calendar: {label: '日历', icon: 'calendar'},
     todos: {label: '待办', icon: 'todo'},

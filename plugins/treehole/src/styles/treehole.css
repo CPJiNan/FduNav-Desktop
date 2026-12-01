@@ -16,28 +16,34 @@
 }
 .hole-head h1 { margin: 0; font-size: 21px; line-height: 1.4; }
 .hole-feed-head { padding-inline: max(20px, calc((100% - 1120px) / 2)); }
+.hole-tag-results-head { padding-inline: max(20px, calc((100% - 1120px) / 2)); }
+.hole-tag-results-title { min-width: 0; }
+.hole-tag-results-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hole-tag-results-title span { display: block; margin-top: 2px; color: var(--color-text-secondary); font-size: 12px; }
+.hole-tag-actions { display: flex; flex: none; gap: 8px; margin-left: auto; }
+.hole-preference-button { padding: 6px 14px; border: 1px solid var(--color-border-default); border-radius: 6px; background: var(--color-bg-surface); color: var(--color-text-secondary); cursor: pointer; }
+.hole-preference-button[aria-pressed="true"] { border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 12%, transparent); color: var(--color-accent); }
+.hole-preference-button.is-negative[aria-pressed="true"] { border-color: var(--color-danger); background: var(--color-danger-subtle); color: var(--color-danger); }
+.hole-monitor-panel { max-width: 1160px; margin: auto; padding: 14px 20px 0; }
 .hole-section-bar, .hole-section-form { display: flex; flex: none; align-items: center; gap: 10px; padding-inline: max(20px, calc((100% - 1120px) / 2)); border-bottom: 1px solid var(--color-border-subtle); }
-.hole-sections { display: flex; min-width: 0; gap: 16px; overflow-x: auto; }
+.hole-sections { display: flex; min-width: 0; gap: 12px; overflow-x: auto; }
 .hole-section-bar > button { flex: none; }
 .hole-section-form { padding-block: 6px; }
 .hole-section-form input { min-width: 0; width: 15em; padding: 5px 8px; background: var(--color-bg-surface); color: inherit; border: 1px solid var(--color-border-default); border-radius: 4px; }
-.hole-sections button[title] { max-width: 18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hole-section-tab { display: inline-flex; align-items: center; flex: none; min-width: 0; }
+.hole-section-tab .hole-section-select { max-width: 18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hole-sections button { flex: none; font: inherit; font-size: 13px; background: transparent; color: var(--color-text-secondary); border: 0; border-bottom: 2px solid transparent; padding: 9px 2px; cursor: pointer; }
 .hole-sections button[aria-pressed="true"] { border-bottom-color: var(--color-accent); color: var(--color-text-primary); font-weight: 650; }
+.hole-section-tab .hole-section-remove { display: grid; place-items: center; width: 18px; height: 18px; margin-left: 1px; padding: 0; border: 0; color: var(--color-text-muted); }
+.hole-section-tab .hole-section-remove:hover, .hole-section-tab .hole-section-remove:focus-visible { color: var(--color-danger); }
+.hole-section-tab .hole-section-remove svg { width: 12px; height: 12px; }
 .hole-modes { display: flex; margin-left: auto; background: var(--color-bg-pressed); padding: 3px; border-radius: 8px; }
-.hole-modes button, .hole-options button, .hole-interests form button {
+.hole-modes button {
     border: 0; background: transparent; color: var(--color-text-secondary); cursor: pointer;
 }
 .hole-modes button { padding: 4px 12px; border-radius: 5px; font-size: 13px; }
 .hole-modes button[aria-pressed="true"] { background: var(--color-bg-surface); color: var(--color-text-primary); box-shadow: var(--shadow-sm); }
-.hole-feed-layout { max-width: 1160px; margin: auto; padding: 18px 20px 30px; display: grid; grid-template-columns: minmax(150px, 185px) minmax(0, 1fr); gap: 24px; align-items: start; }
-.hole-interests { position: sticky; top: 16px; max-height: 75vh; overflow-y: auto; }
-.hole-interests h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 15px; }
-.hole-interests h2 svg { width: 15px; height: 15px; }
-.hole-tools { display: flex; border-bottom: 1px solid var(--color-border-default); margin-bottom: 16px; }
-.hole-tools button { display: flex; align-items: center; justify-content: center; gap: 5px; flex: 1; background: transparent; color: var(--color-text-secondary); border: 0; border-bottom: 2px solid transparent; padding: 7px 3px; cursor: pointer; }
-.hole-tools button[aria-pressed="true"] { color: var(--color-text-primary); border-bottom-color: var(--color-accent); }
-.hole-tools svg { width: 14px; height: 14px; }
+.hole-feed-layout { max-width: 1160px; margin: auto; padding: 18px 20px 30px; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .hole-monitor { font-size: 12px; font-variant-numeric: tabular-nums; max-width: 340px; }
 .hole-monitor h3 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; margin: 15px 0 8px; font-size: 12px; }
 .hole-monitor h3 span, .hole-chart-axis, .hole-monitor p, .hole-monitor dt { color: var(--color-text-secondary); font-weight: 400; }
@@ -59,28 +65,10 @@
 .hole-coverage > div { display: flex; align-items: flex-end; background: var(--color-bg-pressed); }
 .hole-coverage i { width: 100%; background: var(--color-info); }
 .hole-chart-axis { display: flex; justify-content: space-between; margin-top: 4px; }
-.hole-interests form { display: flex; align-items: center; border: 1px solid var(--color-border-default); border-radius: 6px; background: var(--color-bg-surface); }
-.hole-interests input { min-width: 0; width: 100%; padding: 7px 8px; background: transparent; color: inherit; border: 0; font-size: 13px; }
-.hole-interests form button { display: grid; place-items: center; padding: 5px; }
-.hole-interests form button:disabled { opacity: .4; cursor: default; }
-.hole-options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.hole-options button { background: light-dark(#eff0f1, #35373b); max-width: 100%; overflow-wrap: anywhere; border: 1px solid var(--color-border-default); border-radius: 6px; padding: 3px 8px; font-size: 13px; }
-.hole-options button[aria-pressed="true"] {
-    background: color-mix(in srgb, var(--color-accent) 12%, transparent); color: var(--color-accent); border-color: var(--color-accent);
-}
 .hole-feed-items { min-width: 0; display: grid; gap: 12px; }
-.hole-excluded { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--color-border-subtle); }
-.hole-excluded h2, .hole-excluded .hole-options button { color: var(--color-danger); }
-.hole-excluded .hole-options button[aria-pressed="true"] {
-    border-color: var(--color-danger); background: var(--color-danger-subtle); color: var(--color-danger);
-}
-.hole-options button:hover { border-color: var(--color-border-control); }
 @container (max-width: 750px) {
     .hole-feed-layout { grid-template-columns: minmax(0, 1fr); gap: 15px; padding: 12px; }
-    .hole-interests { position: static; max-height: none; overflow: visible; }
-    .hole-interests form { max-width: 220px; }
-    .hole-options { flex-wrap: nowrap; overflow-x: auto; padding: 2px; }
-    .hole-options button { flex: 0 0 auto; }
+    .hole-monitor-panel { padding-inline: 12px; }
 }
 .hole-back svg { transform: rotate(180deg); }
 .hole-scroll { overflow-y: auto; flex: 1; min-height: 0; scrollbar-gutter: stable both-edges; }
@@ -100,7 +88,8 @@
 .hole-preview, .hole-stream > article { content-visibility: auto; contain-intrinsic-block-size: auto 160px; }
 .hole-preview:hover { border-color: var(--color-border-control); }
 .hole-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.hole-tags > span {
+.hole-tags > span, .hole-tags > button {
+    font: inherit;
     padding: 2px 8px;
     border: 1px solid light-dark(#cfd3d7, #55585e);
     border-radius: 6px;
@@ -108,11 +97,16 @@
     color: var(--color-info);
     background: light-dark(#e5e7e9, #3d4045);
 }
+.hole-tags > button { cursor: pointer; }
+.hole-tags > button:hover, .hole-tags > button:focus-visible { border-color: var(--color-border-control); }
+.hole-tags > button.is-interest { border-color: var(--color-accent); color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 12%, transparent); }
 .hole-tags [data-tone="1"] { color: var(--color-success); }
 .hole-tags [data-tone="2"] { color: var(--color-warning); }
 .hole-tags [data-tone="3"] { color: light-dark(#845592, #d9a6e2); }
 .hole-text, .hole-card blockquote span, .hole-reply > span { white-space: pre-wrap; overflow-wrap: anywhere; }
 .hole-text { margin: 0; font-size: 16px; line-height: 1.65; }
+.hole-rich-text { white-space: inherit; overflow-wrap: inherit; }
+.hole-inline-image { display: inline-block; max-width: min(100%, 460px); max-height: 420px; margin: 5px 0; border-radius: 6px; object-fit: contain; vertical-align: middle; background: var(--color-bg-subtle); }
 .hole-preview .hole-text, .hole-reply > span:last-child, .hole-card blockquote span {
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -135,6 +129,9 @@
 .hole-status { padding: 16px; text-align: center; color: var(--color-text-secondary); }
 .hole-status button + button { margin-left: 8px; }
 @container (max-width: 520px) {
+    .hole-tag-results-head { flex-wrap: wrap; }
+    .hole-tag-actions { width: 100%; margin-left: 0; padding-left: 32px; }
+    .hole-preference-button { flex: 1; }
     .hole-stream { padding: 12px 8px 24px; }
     .hole-card { padding: 13px; }
 }

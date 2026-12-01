@@ -1,12 +1,18 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-01T05:13:00Z",
+  "updatedAt": "2026-12-01T12:00:00Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
       "name": "莱茵生命 UI",
       "description": "莱茵生命主题的 FduNav 整窗界面。",
       "repo": "https://github.com/CPJiNan/FduNav-Plugin-RhineLabUI"
+    },
+    {
+      "id": "local.fdunav.course-planner",
+      "name": "选课助手",
+      "description": "拖拽预演课表、识别时间冲突并自动连锁换班的复旦选课助手。",
+      "repo": "https://github.com/CPJiNan/FduNav-Desktop"
     }
   ]
 }

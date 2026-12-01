@@ -35,7 +35,21 @@ async function readActiveBatch(username: string) {
         turnId:turn,studentId:Number(sid),semesterId:semester,pageNo:null,pageSize:null,canSelect:null,ids:null
     }),read(`selected-lessons/${turn}/${sid}`)])
     if (!Array.isArray(catalog?.lessons) || !Array.isArray(selected)) throw Error('无法识别本批次的课程清单。')
-    return {id:String(semester)+'-'+turn,label:String(opts.turn.nameZh || opts.turn.name || '选课批次 '+turn),rows:catalog.lessons,selected}
+    const lessonIds = [...new Set([...catalog.lessons,...selected].map((item: unknown) => {
+        const raw = item && typeof item === 'object' ? item as Record<string, unknown> : {}
+        const lesson = raw.lesson && typeof raw.lesson === 'object' ? raw.lesson as Record<string, unknown> : raw
+        return typeof lesson.id === 'number' || typeof lesson.id === 'string' ? String(lesson.id) : ''
+    }).filter(Boolean))]
+    let stdCounts: Record<string, unknown> = {}
+    for (let offset = 0; offset < lessonIds.length; offset += 20) {
+        try {
+            const counts = await read(`std-count?lessonIds=${encodeURIComponent(lessonIds.slice(offset, offset + 20).join(','))}`)
+            if (counts && typeof counts === 'object' && !Array.isArray(counts)) Object.assign(stdCounts, counts)
+        } catch {
+            // The count endpoint is optional for older or preview batches.
+        }
+    }
+    return {id:String(semester)+'-'+turn,label:String(opts.turn.nameZh || opts.turn.name || '选课批次 '+turn),rows:catalog.lessons,selected,stdCounts}
 }
 
 type BatchData = Awaited<ReturnType<typeof readActiveBatch>>
@@ -55,7 +69,7 @@ async function waitForBatch(tabs: () => BatchTab[]): Promise<CourseBatch> {
             if (!url.startsWith('https://xk.fudan.edu.cn/course-selection/')) continue
             try {
                 const batch = await tab.read()
-                if (batch) return {id:batch.id,label:batch.label,lessons:parseLessons(batch.rows,false),selected:parseLessons(batch.selected,true)}
+                if (batch) return {id:batch.id,label:batch.label,lessons:parseLessons(batch.rows,false,batch.stdCounts),selected:parseLessons(batch.selected,true,batch.stdCounts)}
             } catch (error) {
                 // The official start button immediately reloads its named popup.
                 if (tab.closed() || tab.url() !== url || (error instanceof Error && /execution context was destroyed|frame was detached/i.test(error.message))) continue
