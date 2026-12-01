@@ -7,6 +7,7 @@ void startPlugin((client,username) => {
         relatedTags: (tags,interests) => client.call('research.relatedTags',tags,interests),
         posts: before => client.call('research.posts',before),
         searchCandidates: (query,accurate,offset,endTime) => client.call('research.searchCandidates',query,accurate,offset,endTime),
+        image: url => client.call('research.image',url),
         floors: (id,offset) => client.call('research.floors',id,offset),
         get: () => client.call('research.get'),
         save: input => client.call('research.save',input),

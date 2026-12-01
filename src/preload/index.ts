@@ -148,6 +148,7 @@ const research: ResearchAPI = {
     relatedTags: (tags, interests) => ipcRenderer.invoke('treehole:tags', {tags, interests}),
     posts: before => ipcRenderer.invoke('treehole:posts', before),
     searchCandidates: (query, accurate, offset, endTime) => ipcRenderer.invoke('treehole:search-candidates', {query, accurate, offset, endTime}),
+    image: url => ipcRenderer.invoke('treehole:image', url),
     floors: (id, offset) => ipcRenderer.invoke('treehole:floors', {id, offset}),
     get: () => ipcRenderer.invoke('research:get'),
     save: input => ipcRenderer.invoke('research:save', input),

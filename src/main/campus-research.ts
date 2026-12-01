@@ -1,6 +1,7 @@
 import type {CampusAuthService} from './campus-auth'
 import {ResearchError} from './research-error'
 import type {ForumFloor, ForumPage, ForumPost} from '../shared/treehole'
+import {imageDataUrl} from './notice-image'
 
 export interface CampusPost {
     holeId: number
@@ -326,6 +327,15 @@ export class CampusResearchService {
             for (const post of details) if (post) items.push(post)
         }
         return {items, next: rows.length >= size && offset + size <= 10000 ? offset + size : null}
+    }
+
+    async image(username: string, url: string) {
+        const response = await this.auth.getAsset(username, url, 20_000)
+        if (!response.ok) throw new Error('树洞图片加载失败。')
+        const length = Number(response.headers.get('content-length') ?? 0)
+        if (Number.isFinite(length) && length > 12 * 1024 * 1024) throw new Error('树洞图片过大。')
+        const data = new Uint8Array(await response.arrayBuffer())
+        return imageDataUrl(data)
     }
 
     async listFloors(username: string, id: number, offset: number): Promise<ForumPage<ForumFloor, number>> {

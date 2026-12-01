@@ -105,6 +105,37 @@ export class CampusAuthService {
         return response
     }
 
+    async getAsset(username: string, rawUrl: string, timeoutMs: number): Promise<Response> {
+        let url: URL
+        try { url = new URL(rawUrl) } catch { throw new ResearchError('campus_invalid_asset', '树洞图片地址无效。', 400) }
+        if (url.protocol !== 'https:' || !(url.hostname === 'fduhole.com' || url.hostname.endsWith('.fduhole.com')) ||
+            url.username || url.password || url.search.length > 4096) {
+            throw new ResearchError('campus_invalid_asset', '树洞图片地址无效。', 400)
+        }
+        const generation = this.generation(username)
+        let tokens = await this.load(username)
+        this.assertCurrent(username, generation)
+        if (!tokens) throw this.missingError(username)
+        let response = await this.requestWithRetry(url.href, {
+            method: 'GET', headers: {Authorization: `Bearer ${tokens.access}`}
+        }, timeoutMs)
+        this.assertCurrent(username, generation)
+        if (response.status !== 401) return response
+        await this.refresh(username, tokens.access, generation)
+        this.assertCurrent(username, generation)
+        tokens = this.tokens.get(username) ?? tokens
+        response = await this.requestWithRetry(url.href, {
+            method: 'GET', headers: {Authorization: `Bearer ${tokens.access}`}
+        }, timeoutMs)
+        this.assertCurrent(username, generation)
+        if (response.status === 401) {
+            this.invalidAccess.set(username, tokens.access)
+            this.statuses.set(username, 'expired')
+            throw new ResearchError('campus_auth_failed', '旦挞认证已失效，请重新登录。', 401)
+        }
+        return response
+    }
+
     private generation(username: string) {
         return this.generations.get(username) ?? 0
     }

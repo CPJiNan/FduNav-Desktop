@@ -107,6 +107,8 @@
 .hole-text { margin: 0; font-size: 16px; line-height: 1.65; }
 .hole-rich-text { white-space: inherit; overflow-wrap: inherit; }
 .hole-inline-image { display: inline-block; max-width: min(100%, 460px); max-height: 420px; margin: 5px 0; border-radius: 6px; object-fit: contain; vertical-align: middle; background: var(--color-bg-subtle); }
+.hole-image-placeholder { display: inline-block; width: 120px; height: 72px; margin: 5px 0; border-radius: 6px; background: var(--color-bg-subtle); vertical-align: middle; }
+.hole-image-error { display: inline-block; margin: 5px 0; color: var(--color-text-muted); font-size: 12px; }
 .hole-preview .hole-text, .hole-reply > span:last-child, .hole-card blockquote span {
     display: -webkit-box;
     -webkit-box-orient: vertical;

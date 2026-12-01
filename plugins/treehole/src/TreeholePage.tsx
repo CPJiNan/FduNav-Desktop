@@ -71,6 +71,7 @@ function When({time}: {time: string}) {
 }
 
 type RichPart = {kind: 'text'; value: string} | {kind: 'image'; src: string; alt: string}
+const imageCache = new Map<string, Promise<string>>()
 
 function safeImageUrl(value: string) {
     const input = value.trim().replace(/&amp;/g, '&')
@@ -126,10 +127,40 @@ function richParts(text: string) {
     return parts
 }
 
+function loadTreeholeImage(source: string) {
+    const cached = imageCache.get(source)
+    if (cached) return cached
+    const loading = api().image(source).then(result => {
+        if (!result.ok) throw new Error(result.error)
+        return result.data
+    })
+    imageCache.set(source, loading)
+    return loading
+}
+
+function TreeholeImage({source, alt}: {source: string; alt: string}) {
+    const [dataUrl, setDataUrl] = useState(source.startsWith('data:image/') ? source : '')
+    const [failed, setFailed] = useState(false)
+    useEffect(() => {
+        if (dataUrl) return
+        let active = true
+        void loadTreeholeImage(source).then(value => {
+            if (active) setDataUrl(value)
+        }).catch(() => {
+            if (active) setFailed(true)
+        })
+        return () => { active = false }
+    }, [dataUrl, source])
+    if (failed) return <span className="hole-image-error" role="status">{alt}加载失败</span>
+    if (!dataUrl) return <span className="hole-image-placeholder" role="status" aria-label="正在加载图片"/>
+    return <img className="hole-inline-image" src={dataUrl} alt={alt} loading="lazy" decoding="async"
+        onError={() => setFailed(true)}/>
+}
+
 function RichText({text}: {text: string}) {
     const parts = useMemo(() => richParts(text), [text])
     return <span className="hole-rich-text">{parts.map((part, index) => part.kind === 'image'
-        ? <img className="hole-inline-image" key={index} src={part.src} alt={part.alt} loading="lazy" referrerPolicy="no-referrer"/>
+        ? <TreeholeImage key={index + ':' + part.src} source={part.src} alt={part.alt}/>
         : <span key={index}>{part.value}</span>)}</span>
 }
 

@@ -46,6 +46,10 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
         const {query, accurate, offset, endTime} = args(input)
         return forum.searchCandidates(owner, query as string, accurate as boolean, offset as number, endTime as number | null)
     }))
+    register('treehole:image', (_event, input) => readForum(owner => {
+        if (typeof input !== 'string') throw new Error('树洞图片地址无效。')
+        return forum.image(owner, input)
+    }))
     register('treehole:score', (_event, input) => readForum(owner => {
         const {posts, interests} = args(input)
         return scoreTreeholePosts(owner, posts as ForumCandidate[], interests as string[])

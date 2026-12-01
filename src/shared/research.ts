@@ -74,6 +74,7 @@ export interface ResearchAPI {
     relatedTags(tags: string[], interests: string[]): Promise<Result<[string, number][]>>
     posts(before: string | null): Promise<Result<ForumPage<ForumPost, string>>>
     searchCandidates(query: string, accurate: boolean, offset: number, endTime: number | null): Promise<Result<ForumPage<ForumPost, number>>>
+    image(url: string): Promise<Result<string>>
     floors(id: number, offset: number): Promise<Result<ForumPage<ForumFloor, number>>>
     get(): Promise<Result<ResearchSettings>>
 
