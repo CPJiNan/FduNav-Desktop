@@ -171,6 +171,8 @@ export interface PluginManagerAPI {
 
     cancelInstall(): Promise<void>
 
+    openRepo(url: string): Promise<Result<null>>
+
     reload(): Promise<Result<PluginState>>
 
     installFromDirectory(): Promise<Result<PluginState | null>>

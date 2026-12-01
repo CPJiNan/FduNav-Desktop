@@ -261,7 +261,7 @@
 }
 
 .plugin-state.is-enabled {
-    color: var(--color-text-primary);
+    color: var(--color-success);
 }
 
 .plugin-state.is-enabled .plugin-state-dot {
@@ -286,6 +286,17 @@
 .plugin-card-detail > span {
     margin-right: var(--space-1);
     color: var(--color-text-primary);
+}
+
+.plugin-repo-link {
+    color: var(--color-link);
+    text-decoration: underline;
+    text-underline-offset: .18em;
+    overflow-wrap: anywhere;
+}
+
+.plugin-repo-link:hover {
+    color: var(--color-action);
 }
 
 .plugin-card-actions {
@@ -526,20 +537,4 @@
 .confirm-dialog.has-details .calendar-dialog-actions {
     flex: 0 0 auto;
     margin-top: var(--space-4);
-}
-
-.confirm-permission-list {
-    display: grid;
-    gap: 2px;
-    margin: 0;
-    padding-left: 1.25em;
-}
-
-.confirm-permission-list strong {
-    color: var(--color-text-primary);
-    font-weight: 600;
-}
-
-.confirm-permission-note {
-    margin: var(--space-2) 0 0;
 }

@@ -4,7 +4,6 @@
     --palette-white: #fff;
     --color-bg-canvas: light-dark(#ebedf0, #242529);
     --color-bg-surface: light-dark(#fefefe, #2c2d32);
-    --color-bg-sidebar: var(--color-bg-surface);
     --color-bg-elevated: light-dark(var(--palette-white), #383a42);
     --color-bg-subtle: light-dark(#f4f5f7, #333439);
     --color-bg-hover: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
@@ -34,14 +33,12 @@
     --color-focus: var(--color-accent);
     --color-selection: light-dark(#dcdde0, #505155);
     --color-on-selection: var(--color-text-primary);
-    --color-success: light-dark(#29714e, #8dd2aa);
-    --color-warning: light-dark(#885d17, #edc97e);
-    --color-warning-subtle: light-dark(#faf3e5, #393229);
-    --color-danger: light-dark(#a93642, #f0a4ac);
-    --color-danger-subtle: light-dark(#fcf0f1, #3d2c2f);
-    --color-danger-solid: light-dark(#c62828, #f0a4ac);
-    --color-danger-solid-hover: light-dark(#b71c1c, #f6b5bd);
-    --color-danger-solid-pressed: light-dark(#991b1b, #e0838d);
+    --color-success: light-dark(#226b48, #86d6ac);
+    --color-success-subtle: light-dark(#eaf5ee, #203c30);
+    --color-warning: light-dark(#805510, #f0cb7e);
+    --color-warning-subtle: light-dark(#fff5df, #40351f);
+    --color-danger: light-dark(#dc2626, #f87171);
+    --color-danger-subtle: light-dark(#ffeded, #452b30);
     --color-overlay: light-dark(rgb(25 26 29 / 28%), rgb(0 0 0 / 62%));
 
     --font-family-sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;

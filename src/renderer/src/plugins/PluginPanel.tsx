@@ -3,7 +3,6 @@ import type {Result} from '../../../shared/accounts'
 import {
     type InstalledPlugin,
     type MarketState,
-    pluginPermissionDetails,
     pluginPermissions,
     type PluginState,
     type PluginView
@@ -171,10 +170,6 @@ export function PluginPanel({startupError}: { startupError?: string }) {
         })
     }
 
-    function viewLabel(view: string) {
-        return viewLabels[view as PluginView] ?? view
-    }
-
     function cancelUrlInstall() {
         if (busy) void api?.cancelInstall()
         setInstaller(null)
@@ -223,7 +218,8 @@ export function PluginPanel({startupError}: { startupError?: string }) {
             <div className="plugins-header-actions">
                 <div className="plugins-tabs" role="group" aria-label="插件视图">
                     <button type="button" className="plugins-tab" aria-pressed={tab === 'local'}
-                            onClick={() => setTab('local')}>本地插件</button>
+                            onClick={() => setTab('local')}>插件管理
+                    </button>
                     <button type="button" className="plugins-tab" aria-pressed={tab === 'market'}
                             onClick={() => setTab('market')}>插件市场</button>
                 </div>
@@ -305,7 +301,7 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                                     <span className="plugin-card-icon"><Icon name="puzzle"/></span>
                                     <div className="plugin-card-heading">
                                         <h2>{manifest.name}</h2>
-                                        <span className="plugin-card-meta">v{manifest.version} {manifest.id}</span>
+                                        <span className="plugin-card-meta">{manifest.id}</span>
                                     </div>
                                     <span className={`plugin-state ${enabled ? 'is-enabled' : ''}`}>
                                         <span className="plugin-state-dot" aria-hidden="true"/>
@@ -313,6 +309,9 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                                     </span>
                                 </div>
                                 <p className="plugin-card-description">{manifest.description ?? '该插件未提供说明。'}</p>
+                                <p className="plugin-card-detail">
+                                    <span>版本</span>v{manifest.version}
+                                </p>
                                 {capabilities && <p className="plugin-card-detail">
                                     <span>能力</span>{capabilities}
                                 </p>}
@@ -358,13 +357,22 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                                     </div>
                                     {installed && <span className="plugin-state is-enabled">
                                         <span className="plugin-state-dot" aria-hidden="true"/>
-                                        已安装 v{installed.manifest.version}
+                                        已安装
                                     </span>}
                                 </div>
                                 <p className="plugin-card-description">{item.description}</p>
+                                {installed && <p className="plugin-card-detail">
+                                    <span>版本</span>v{installed.manifest.version}
+                                </p>}
                                 <p className="plugin-card-detail"><span>作者</span>{item.author}</p>
                                 <p className="plugin-card-detail">
-                                    <span>仓库</span>{item.repo.replace('https://github.com/', '')}
+                                    <span>仓库</span>
+                                    <a className="plugin-repo-link" href={item.repo}
+                                       onClick={event => {
+                                           if (!api) return
+                                           event.preventDefault()
+                                           void api.openRepo(item.repo)
+                                       }}>{item.repo}</a>
                                 </p>
                                 <div className="plugin-card-actions">
                                     <button type="button" className="secondary-button"
@@ -411,26 +419,8 @@ export function PluginPanel({startupError}: { startupError?: string }) {
         </div>}
         {confirmation && <ConfirmDialog
             title={confirmation.action === 'enable' ? '启用插件' : '卸载插件'}
-            message={confirmation.action === 'enable' ? `启用后，${confirmation.plugin.manifest.name} 可以获得下面的能力和数据：`
-                : `卸载后，${confirmation.plugin.manifest.name} 提供的界面和操作将停用。`}
-            details={confirmation.action === 'enable' ? <>
-                <ul className="confirm-permission-list">
-                    {confirmation.plugin.manifest.permissions.length
-                        ? confirmation.plugin.manifest.permissions.map(permission => <li key={permission}>
-                            <strong>{pluginPermissions[permission]}</strong>：{pluginPermissionDetails[permission]}
-                        </li>)
-                        : <li>该插件未申请任何数据权限。</li>}
-                    {Object.keys(confirmation.plugin.manifest.views ?? {}).length > 0 && <li>
-                        <strong>替换界面</strong>：{Object.keys(confirmation.plugin.manifest.views ?? {}).map(viewLabel).join('、')}
-                    </li>}
-                    {(confirmation.plugin.manifest.operations?.overrides ?? []).map(method => <li key={method}>
-                        <strong>替换接口</strong>：接管 {method} 的调用与返回
-                    </li>)}
-                </ul>
-                <p className="confirm-permission-note">
-                    插件读不到你的学号密码、登录 cookie 或 API Key。启用后可以随时在这里停用。
-                </p>
-            </> : undefined}
+            message={confirmation.action === 'enable' ? `是否启用${confirmation.plugin.manifest.name}？`
+                : `是否卸载${confirmation.plugin.manifest.name}？`}
             confirmLabel={confirmation.action === 'enable' ? '启用' : '卸载'} danger={confirmation.action === 'remove'}
             busy={busy} onCancel={() => setConfirmation(null)}
             onConfirm={() => update(() => confirmation.action === 'enable'
