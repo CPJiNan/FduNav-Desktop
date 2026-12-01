@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-01T12:00:00Z",
+  "updatedAt": "2026-12-02T00:20:00Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
@@ -12,7 +12,13 @@
       "id": "local.fdunav.course-planner",
       "name": "选课助手",
       "description": "拖拽预演课表、识别时间冲突并自动连锁换班的复旦选课助手。",
-      "repo": "https://github.com/Avenirlogos/FduNav-Desktop"
+      "repo": "https://github.com/Avenirlogos/FduNav-Plugin-CoursePlanner"
+    },
+    {
+      "id": "local.fdunav.treehole",
+      "name": "树洞推荐",
+      "description": "树洞帖子、离线语义推荐、自定义专区与推荐仪表盘。",
+      "repo": "https://github.com/Avenirlogos/FduNav-Plugin-Treehole"
     }
   ]
 }
