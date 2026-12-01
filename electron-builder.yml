@@ -8,7 +8,12 @@ files:
   - resources/icon.png
   - package.json
 asar: true
+extraResources:
+  - from: resources/treehole-encoder
+    to: treehole-encoder
 asarUnpack:
+  - node_modules/onnxruntime-node/**/*
+  - node_modules/onnxruntime-common/**/*
   - node_modules/@napi-rs/**/*
 npmRebuild: false
 win:

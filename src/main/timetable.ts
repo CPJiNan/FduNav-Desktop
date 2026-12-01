@@ -39,6 +39,11 @@ export function registerTimetableHandlers(db: AppDatabase, accounts: AccountServ
             return {ok: false, error: error instanceof AuthError ? error.message : '无法读取课表。'}
         }
     })
+    ipcMain.handle('timetable:course-batch', async event => {
+        if (!trusted(event)) return {ok:false,error:'请求来源无效。'}
+        try { return {ok:true,data:await accounts.courseBatch(BrowserWindow.fromWebContents(event.sender) ?? undefined)} }
+        catch (e) { return {ok:false,error:e instanceof Error ? e.message : '选课批次同步失败。'} }
+    })
 
     ipcMain.handle('timetable:get', async (event, input: unknown): Promise<Result<Timetable>> => {
         if (!trusted(event)) return {ok: false, error: '请求来源无效。'}

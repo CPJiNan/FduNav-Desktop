@@ -7,7 +7,7 @@ import {type CampusAuthStatus, type CampusState, readCampusTokens} from '../shar
 const AUTH_BASE = 'https://auth.fduhole.com/api'
 const FORUM_BASE = 'https://forum.fduhole.com/api'
 const DANKE_BASE = 'https://danke.fduhole.com/api'
-const forumPath = /^\/(?:floors\/search|holes\/[1-9][0-9]{0,18}(?:\/floors)?)$/
+const forumPath = /^\/(?:floors\/search|holes(?:\/[1-9][0-9]{0,18}(?:\/floors)?)?)$/
 const dankePath = /^\/(?:v3\/course_groups\/search|v3\/course_groups\/[1-9][0-9]{0,18}|courses\/[A-Za-z0-9_-]{1,64}\/reviews)$/
 
 interface Tokens {

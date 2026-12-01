@@ -10,6 +10,8 @@ import {
     validateCampusLogin
 } from '../shared/research'
 import {CampusAuthService} from './campus-auth'
+import {relatedTreeholeTags, scoreTreeholePosts} from './treehole-encoder'
+import {CampusResearchService} from './campus-research'
 import {ResearchSettingsService} from './research-settings'
 import {secureStorage} from './secure-storage'
 
@@ -22,6 +24,25 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
                                          trusted: (event: IpcMainInvokeEvent) => boolean): ResearchServices {
     const settings = new ResearchSettingsService(db, secureStorage)
     const campus = new CampusAuthService(db, secureStorage)
+    const forum = new CampusResearchService(campus, () => ({timeoutMs: 20_000, maxContentChars: 4000}))
+
+    async function readForum<T>(event: IpcMainInvokeEvent, read: (owner: string) => Promise<T>): Promise<Result<T>> {
+        if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+        try {
+            const owner = username()
+            const data = await read(owner)
+            if (owner !== username()) throw new Error('账号已变化，请刷新。')
+            return {ok: true, data}
+        } catch (error) {
+            return {ok: false, error: error instanceof Error ? error.message : '树洞加载失败。'}
+        }
+    }
+    ipcMain.handle('treehole:posts', (event, before) => readForum(event, owner => forum.listPosts(owner, before)))
+    ipcMain.handle('treehole:search-candidates', (event, query, accurate, offset, endTime) =>
+        readForum(event, owner => forum.searchCandidates(owner, query, accurate, offset, endTime)))
+    ipcMain.handle('treehole:score', (event, posts, interests) => readForum(event, owner => scoreTreeholePosts(owner, posts, interests)))
+    ipcMain.handle('treehole:tags', (event, tags, interests) => readForum(event, owner => relatedTreeholeTags(owner, tags, interests)))
+    ipcMain.handle('treehole:floors', (event, id, offset) => readForum(event, owner => forum.listFloors(owner, id, offset)))
 
     function username() {
         const account = accounts.getState()

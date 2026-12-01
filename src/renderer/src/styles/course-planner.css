@@ -1,0 +1,29 @@
+.course-planner { height:100%; min-height:0; display:flex; flex-direction:column; color:var(--color-text-primary); background:var(--color-bg-surface); }
+.course-planner header,.planner-toolbar,.planner-plan-row { display:flex; align-items:center; gap:10px; }
+.course-planner header { padding:14px 20px; border-bottom:1px solid var(--color-border-subtle); justify-content:space-between; }
+.course-planner header button,.planner-catalog>.secondary-button { display:inline-flex; align-items:center; gap:6px; }
+.course-planner svg { width:16px;height:16px; }
+.course-planner h1,.course-planner h2 {margin:0;font-size:20px;}
+.course-planner h2 {font-size:16px;}
+.course-planner small,.planner-results p {color:var(--color-text-secondary);font-size:12px;}
+.course-planner [role=alert],.planner-warn {color:var(--color-danger);margin:6px 16px;}
+.planner-layout { min-height:0; flex:1; display:grid; grid-template-columns:minmax(225px,30%) minmax(0,1fr); }
+.planner-catalog,.planner-schedule { min-height:0; overflow:auto; padding:16px; }
+.planner-catalog { border-right:1px solid var(--color-border-subtle); }
+.planner-search { display:flex; align-items:center; gap:6px; margin:12px 0; padding:6px 8px; border:1px solid var(--color-border-default);border-radius:5px; }
+.planner-search input { min-width:0; width:100%; color:inherit; background:transparent; border:0; }
+.planner-results article { display:grid; gap:5px; padding:12px 0; border-bottom:1px solid var(--color-border-subtle);overflow-wrap:anywhere; }
+.planner-results article button {justify-self:start;}
+.planner-toolbar h2 {margin-right:auto;}
+.planner-grid-wrap {overflow-x:auto;margin:12px 0 18px;}
+.planner-grid-wrap table {width:100%;min-width:420px;table-layout:fixed;border-collapse:collapse;font-size:12px;}
+.planner-grid-wrap th,.planner-grid-wrap td {border:1px solid var(--color-border-subtle);padding:2px;height:26px;text-align:center;}
+.planner-grid-wrap th {background:var(--color-bg-subtle);color:var(--color-text-secondary);}
+.planner-grid-wrap th:first-child {width:28px;}
+.planner-grid-wrap button,.planner-plan-row button,.planner-conflict button {font:inherit;color:var(--color-accent);background:none;border:0;cursor:pointer;}
+.planner-grid-wrap button {width:100%;padding:2px;overflow-wrap:anywhere;}
+.planner-grid-wrap .has-conflict,.planner-conflict {background:var(--color-danger-subtle);}
+.planner-conflict {margin-top:8px;padding:8px;border-left:3px solid var(--color-danger);font-size:13px;}
+.planner-conflict button {text-decoration:underline;}
+.planner-plan-row {padding:8px 0; border-bottom:1px solid var(--color-border-subtle); font-size:13px;}
+.planner-plan-row span {flex:1;}

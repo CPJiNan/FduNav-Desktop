@@ -1,4 +1,6 @@
+import type {ForumCandidate, ForumSemanticResult} from './treehole'
 import type {Result} from './accounts'
+import type {ForumFloor, ForumPage, ForumPost} from './treehole'
 
 export const researchSourceModes = ['auto', 'web', 'all'] as const
 export type ResearchSourceMode = typeof researchSourceModes[number]
@@ -68,6 +70,11 @@ export interface CampusLoginInput {
 }
 
 export interface ResearchAPI {
+    scorePosts(posts: ForumCandidate[], interests: string[]): Promise<Result<ForumSemanticResult>>
+    relatedTags(tags: string[], interests: string[]): Promise<Result<[string, number][]>>
+    posts(before: string | null): Promise<Result<ForumPage<ForumPost, string>>>
+    searchCandidates(query: string, accurate: boolean, offset: number, endTime: number | null): Promise<Result<ForumPage<ForumPost, number>>>
+    floors(id: number, offset: number): Promise<Result<ForumPage<ForumFloor, number>>>
     get(): Promise<Result<ResearchSettings>>
 
     save(input: ResearchSettingsInput): Promise<Result<ResearchSettings>>

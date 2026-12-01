@@ -136,6 +136,7 @@ const calendar: CalendarAPI = {
 contextBridge.exposeInMainWorld('calendar', calendar)
 
 const timetable: TimetableAPI = {
+    courseBatch: () => ipcRenderer.invoke('timetable:course-batch'),
     cached: () => ipcRenderer.invoke('timetable:cached'),
     get: options => ipcRenderer.invoke('timetable:get', options),
     setStartDate: date => ipcRenderer.invoke('timetable:set-start-date', date),
@@ -154,6 +155,11 @@ const llm: LlmAPI = {
 contextBridge.exposeInMainWorld('llm', llm)
 
 const research: ResearchAPI = {
+    scorePosts: (posts, interests) => ipcRenderer.invoke('treehole:score', posts, interests),
+    relatedTags: (tags, interests) => ipcRenderer.invoke('treehole:tags', tags, interests),
+    posts: before => ipcRenderer.invoke('treehole:posts', before),
+    searchCandidates: (query, accurate, offset, endTime) => ipcRenderer.invoke('treehole:search-candidates', query, accurate, offset, endTime),
+    floors: (id, offset) => ipcRenderer.invoke('treehole:floors', id, offset),
     get: () => ipcRenderer.invoke('research:get'),
     save: input => ipcRenderer.invoke('research:save', input),
     login: input => ipcRenderer.invoke('research:campus-login', input),

@@ -17,6 +17,8 @@ import {SummaryQueuePanel} from './SummaryQueuePanel'
 import {AboutPanel} from './AboutPanel'
 import {DashboardPage} from './DashboardPage'
 import {ChatPage} from './ChatPage'
+import {TreeholePage} from './TreeholePage'
+import {CoursePlannerPage} from './CoursePlannerPage'
 import type {Notice} from '../../shared/notices'
 import type {CalendarView} from '../../shared/calendar'
 import type {AccountState} from '../../shared/accounts'
@@ -36,12 +38,13 @@ const tabs = [
     {id: 'about', label: '关于', icon: 'info'},
 ] as const
 type Tab = typeof tabs[number]['id']
+type Page = 'dashboard' | 'notices' | 'chat' | 'treehole' | 'planner' | 'calendar' | 'todos' | 'mail'
 const noticesNavigation = {label: '通知', icon: 'notices'} as const
 const calendarNavigation = {label: '日历', icon: 'calendar'} as const
 
 export default function App() {
     const [settings, setSettings] = useState(false)
-    const [page, setPage] = useState<'dashboard' | 'notices' | 'chat' | 'calendar' | 'todos' | 'mail'>('dashboard')
+    const [page, setPage] = useState<Page>('dashboard')
     const [noticeToOpen, setNoticeToOpen] = useState<Notice | null>(null)
     const [mailToOpen, setMailToOpen] = useState<MailItem | null>(null)
     const [calendarInitialView, setCalendarInitialView] = useState<CalendarView>('week')
@@ -63,6 +66,8 @@ export default function App() {
     const showTodosPage = !showSettings && page === 'todos'
     const showDashboardPage = !showSettings && page === 'dashboard'
     const showChatPage = !showSettings && page === 'chat'
+    const showTreehole = !showSettings && page === 'treehole'
+    const showPlanner = !showSettings && page === 'planner'
     const showMailPage = !showSettings && page === 'mail'
     const settingsButton = useRef<HTMLButtonElement>(null)
     const settingsWasOpen = useRef(false)
@@ -124,7 +129,7 @@ export default function App() {
         return () => window.removeEventListener('keydown', onKey)
     }, [needsSetup])
 
-    function openPage(next: 'dashboard' | 'notices' | 'chat' | 'calendar' | 'todos' | 'mail', calendarView: CalendarView = 'week') {
+    function openPage(next: Page, calendarView: CalendarView = 'week') {
         if (next === 'calendar') setCalendarInitialView(calendarView)
         setPage(next)
         if (needsLogin) {
@@ -162,6 +167,12 @@ export default function App() {
                 <button type="button" className={`icon-button rail-button ${showChatPage ? 'is-active' : ''}`}
                         aria-label="聊天" title="聊天" aria-current={showChatPage ? 'page' : undefined}
                         onClick={() => openPage('chat')}><Icon name="chat"/></button>
+                <button type="button" className={`icon-button rail-button ${showTreehole ? 'is-active' : ''}`}
+                        aria-label="树洞" title="树洞" aria-current={showTreehole ? 'page' : undefined}
+                        onClick={() => openPage('treehole')}><Icon name="cup"/></button>
+                <button type="button" className={`icon-button rail-button ${showPlanner ? 'is-active' : ''}`}
+                        aria-label="选课助手" title="选课助手" aria-current={showPlanner ? 'page' : undefined}
+                        onClick={() => openPage('planner')}><Icon name="book"/></button>
                 <button type="button" className={`icon-button rail-button ${showMailPage ? 'is-active' : ''}`}
                         aria-label="邮箱" title="邮箱"
                         aria-current={showMailPage ? 'page' : undefined} onClick={() => openPage('mail')}><Icon
@@ -261,6 +272,13 @@ export default function App() {
                                           setTab('llm');
                                           setSettings(true)
                                       }}/>}
+                        {showPlanner && accountLoaded && (!window.accounts || account?.status === 'signed-in') &&
+                            <CoursePlannerPage key={account?.username} username={account?.username ?? ''}/>}
+                        {showTreehole && accountLoaded && (!window.accounts || account?.status === 'signed-in') &&
+                            <TreeholePage key={account?.username} username={account?.username ?? ''} onSettings={() => {
+                                setTab('research')
+                                setSettings(true)
+                            }}/>}
                         {showCalendarPage && accountLoaded && (!window.accounts || account?.status === 'signed-in') &&
                             <CalendarPage key={`${account?.username}-${preferences?.educationLevel}`}
                                           initialView={calendarInitialView}/>}
