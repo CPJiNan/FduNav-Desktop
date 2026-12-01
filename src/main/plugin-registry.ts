@@ -76,11 +76,11 @@ function parseEntry(value: unknown): MarketEntry | null {
 }
 
 export class PluginRegistry {
-    private cache: {url: string, at: number, state: MarketState} | null = null
+    private cache: { url: string, at: number, state: MarketState } | null = null
     private controller: AbortController | null = null
 
     constructor(private store: PluginStore,
-                private options: {url?: string, request?: typeof fetch} = {}) {
+                private options: { url?: string, request?: typeof fetch } = {}) {
     }
 
     private get request() {

@@ -1,5 +1,12 @@
 {
   "schema": 1,
-  "updatedAt": "2026-11-30T00:00:00Z",
-  "plugins": []
+  "updatedAt": "2026-12-01T05:13:00Z",
+  "plugins": [
+    {
+      "id": "top.cpjinan.rhinelabui",
+      "name": "莱茵生命 UI",
+      "description": "莱茵生命主题的 FduNav 整窗界面。",
+      "repo": "https://github.com/CPJiNan/FduNav-Plugin-RhineLabUI"
+    }
+  ]
 }

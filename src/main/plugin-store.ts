@@ -80,19 +80,6 @@ export class PluginStore {
         this.packagesPath = join(root, 'packages')
     }
 
-    private async diskManifest(item: Package): Promise<{manifest: PluginManifest, drift: boolean}> {
-        try {
-            const file = join(this.packagesPath, item.directory, 'plugin.json')
-            const stat = await lstat(file)
-            if (!stat.isFile() || stat.size > manifestByteLimit) return {manifest: parsePluginManifest(item.manifest), drift: false}
-            const manifest = parsePluginManifest(JSON.parse(text(await readFile(file, 'utf8'))))
-            if (manifest.id !== item.manifest.id) return {manifest: parsePluginManifest(item.manifest), drift: false}
-            return {manifest, drift: consentSignature(manifest) !== consentSignature(parsePluginManifest(item.manifest))}
-        } catch {
-            return {manifest: parsePluginManifest(item.manifest), drift: false}
-        }
-    }
-
     async load() {
         this.readError = undefined
         this.issues = []
@@ -269,6 +256,25 @@ export class PluginStore {
         const file = await realpath(join(root, path))
         if (!inside(resolvedRoot, file) || !(await lstat(file)).isFile()) return null
         return file
+    }
+
+    private async diskManifest(item: Package): Promise<{ manifest: PluginManifest, drift: boolean }> {
+        try {
+            const file = join(this.packagesPath, item.directory, 'plugin.json')
+            const stat = await lstat(file)
+            if (!stat.isFile() || stat.size > manifestByteLimit) return {
+                manifest: parsePluginManifest(item.manifest),
+                drift: false
+            }
+            const manifest = parsePluginManifest(JSON.parse(text(await readFile(file, 'utf8'))))
+            if (manifest.id !== item.manifest.id) return {manifest: parsePluginManifest(item.manifest), drift: false}
+            return {
+                manifest,
+                drift: consentSignature(manifest) !== consentSignature(parsePluginManifest(item.manifest))
+            }
+        } catch {
+            return {manifest: parsePluginManifest(item.manifest), drift: false}
+        }
     }
 
     private async save(catalog: Catalog) {

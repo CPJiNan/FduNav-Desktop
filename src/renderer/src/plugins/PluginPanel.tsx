@@ -250,13 +250,15 @@ export function PluginPanel({startupError}: { startupError?: string }) {
             </div>
         </header>
         {(market?.configured || marketError) && <section className="plugin-market" aria-label="插件市场"
-                                                  aria-busy={!market && !marketError}>
+                                                         aria-busy={!market && !marketError}>
             <div className="plugin-market-head">
                 <h2>插件市场</h2>
             </div>
-            <p className="plugins-status">第三方构建：FduNav 不审查代码，只核验仓库 id 并下载最新 Release 的 package.zip。</p>
+            <p className="plugins-status">第三方构建：FduNav 不审查代码，只核验仓库 id 并下载最新 Release 的
+                package.zip。</p>
             {marketError && <p className="plugins-status">{marketError}</p>}
-            {market?.warnings.length ? <p className="plugins-status">有 {market.warnings.length} 条市场记录无效，已跳过。</p> : null}
+            {market?.warnings.length ?
+                <p className="plugins-status">有 {market.warnings.length} 条市场记录无效，已跳过。</p> : null}
             {market && market.entries.length === 0 && <p className="plugins-status">市场里还没有插件。</p>}
             {market && market.entries.length > 0 && <ul className="plugin-market-list">
                 {market.entries.map(item => {
@@ -264,7 +266,8 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                     return <li className="plugin-market-card" key={item.id}>
                         <div className="plugin-market-title">
                             <strong>{item.name}</strong>
-                            {installed && <span className="plugin-state is-enabled">已安装 v{installed.manifest.version}</span>}
+                            {installed &&
+                                <span className="plugin-state is-enabled">已安装 v{installed.manifest.version}</span>}
                         </div>
                         <p className="plugin-market-summary">{item.description}</p>
                         <p className="plugin-market-meta">{item.author} · {item.repo.replace('https://github.com/', '')}</p>
