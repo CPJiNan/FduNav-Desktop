@@ -37,7 +37,7 @@
     --color-success-subtle: light-dark(#eaf5ee, #203c30);
     --color-warning: light-dark(#805510, #f0cb7e);
     --color-warning-subtle: light-dark(#fff5df, #40351f);
-    --color-danger: light-dark(#dc2626, #f87171);
+    --color-danger: light-dark(#b43838, #ffa7a7);
     --color-danger-subtle: light-dark(#ffeded, #452b30);
     --color-overlay: light-dark(rgb(25 26 29 / 28%), rgb(0 0 0 / 62%));
 
