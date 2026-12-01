@@ -1,6 +1,13 @@
 import {type FormEvent, useEffect, useMemo, useState} from 'react'
 import type {Result} from '../../../shared/accounts'
-import {type InstalledPlugin, pluginPermissions, type PluginState, type PluginView} from '../../../shared/plugins'
+import {
+    type InstalledPlugin,
+    type MarketState,
+    pluginPermissionDetails,
+    pluginPermissions,
+    type PluginState,
+    type PluginView
+} from '../../../shared/plugins'
 import {ConfirmDialog} from '../ConfirmDialog'
 import {Icon} from '../Icon'
 import {emptyPluginState} from './runtime'
@@ -47,6 +54,7 @@ export function PluginPanel({startupError}: { startupError?: string }) {
     const api = window.plugins
     const [state, setState] = useState(emptyPluginState)
     const [loading, setLoading] = useState(!!api)
+    const [installedReady, setInstalledReady] = useState(!api)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
     const [query, setQuery] = useState('')
@@ -54,6 +62,8 @@ export function PluginPanel({startupError}: { startupError?: string }) {
     const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
     const [installer, setInstaller] = useState<'menu' | 'url' | null>(null)
     const [url, setUrl] = useState('')
+    const [market, setMarket] = useState<MarketState | null>(null)
+    const [marketError, setMarketError] = useState('')
 
     useEffect(() => {
         if (!installer) return
@@ -76,10 +86,18 @@ export function PluginPanel({startupError}: { startupError?: string }) {
         let active = true
         if (api) void api.get().then(result => {
             if (!active) return
-            if (result.ok) setState(result.data)
-            else setError(result.error)
+            if (result.ok) {
+                setState(result.data)
+                setInstalledReady(true)
+            } else {
+                setInstalledReady(false)
+                setError(result.error)
+            }
         }).catch(() => {
-            if (active) setError('无法读取已安装的插件。')
+            if (active) {
+                setInstalledReady(false)
+                setError('无法读取已安装的插件。')
+            }
         }).finally(() => {
             if (active) setLoading(false)
         })
@@ -110,9 +128,15 @@ export function PluginPanel({startupError}: { startupError?: string }) {
         setBusy(true)
         setError('')
         try {
-            const result = await api.get()
-            if (!result.ok) setError(result.error)
-            else setState(result.data)
+            const result = await api.reload()
+            if (!result.ok) {
+                setInstalledReady(false)
+                setError(result.error)
+                return
+            }
+            setState(result.data)
+            setInstalledReady(true)
+            reloadManager()
         } catch {
             setError('无法读取已安装的插件。')
         } finally {
@@ -123,10 +147,42 @@ export function PluginPanel({startupError}: { startupError?: string }) {
     const update = (action: () => Promise<Result<PluginState>>) => void run(action, reloadManager)
     const blocked = !api || loading || busy
 
+    async function loadMarket(force = false) {
+        if (!api) return
+        setMarketError('')
+        try {
+            const result = await api.market(force)
+            if (!result.ok) setMarketError(result.error)
+            else setMarket(result.data)
+        } catch {
+            setMarketError('无法读取插件市场，请检查网络。')
+        }
+    }
+
+    useEffect(() => {
+        void loadMarket(true)
+    }, [])
+
+    function installMarket(id: string) {
+        if (!api) return
+        void run(() => api.installFromMarket(id), value => {
+            if (value) reloadManager()
+        })
+    }
+
+    function viewLabel(view: string) {
+        return viewLabels[view as PluginView] ?? view
+    }
+
+    function cancelUrlInstall() {
+        if (busy) void api?.cancelInstall()
+        setInstaller(null)
+    }
+
     function install(action: () => Promise<Result<PluginState | null>>) {
         setInstaller(null)
         void run(action, value => {
-            if (value) setState(value)
+            if (value) reloadManager()
         })
     }
 
@@ -135,9 +191,9 @@ export function PluginPanel({startupError}: { startupError?: string }) {
         const source = url.trim()
         if (!api || !source || busy) return
         void run(() => api.installFromUrl(source), value => {
-            if (value) setState(value)
             setUrl('')
             setInstaller(null)
+            if (value) reloadManager()
         })
     }
 
@@ -163,6 +219,9 @@ export function PluginPanel({startupError}: { startupError?: string }) {
             <div className="plugins-header-actions">
                 <button type="button" className="secondary-button" disabled={blocked}
                         onClick={() => void refresh()}><Icon name="refresh"/>{busy && !loading ? '刷新中…' : '刷新'}
+                </button>
+                <button type="button" className="secondary-button" disabled={!api}
+                        onClick={() => void api?.openMarketGuide()}>提交说明
                 </button>
                 <div className="plugins-install">
                     <button type="button" className="primary-button" disabled={blocked}
@@ -190,6 +249,38 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                 </div>
             </div>
         </header>
+        {(market?.configured || marketError) && <section className="plugin-market" aria-label="插件市场"
+                                                  aria-busy={!market && !marketError}>
+            <div className="plugin-market-head">
+                <h2>插件市场</h2>
+            </div>
+            <p className="plugins-status">第三方构建：FduNav 不审查代码，只核验仓库 id 并下载最新 Release 的 package.zip。</p>
+            {marketError && <p className="plugins-status">{marketError}</p>}
+            {market?.warnings.length ? <p className="plugins-status">有 {market.warnings.length} 条市场记录无效，已跳过。</p> : null}
+            {market && market.entries.length === 0 && <p className="plugins-status">市场里还没有插件。</p>}
+            {market && market.entries.length > 0 && <ul className="plugin-market-list">
+                {market.entries.map(item => {
+                    const installed = state.installed.find(plugin => plugin.manifest.id === item.id)
+                    return <li className="plugin-market-card" key={item.id}>
+                        <div className="plugin-market-title">
+                            <strong>{item.name}</strong>
+                            {installed && <span className="plugin-state is-enabled">已安装 v{installed.manifest.version}</span>}
+                        </div>
+                        <p className="plugin-market-summary">{item.description}</p>
+                        <p className="plugin-market-meta">{item.author} · {item.repo.replace('https://github.com/', '')}</p>
+                        <button type="button" className="secondary-button"
+                                disabled={!api || busy || !installedReady}
+                                onClick={() => installMarket(item.id)}>
+                            {installed ? '更新到最新 Release' : '安装'}
+                        </button>
+                    </li>
+                })}
+            </ul>}
+            {!api && <p className="plugins-status">请在桌面应用中使用插件市场。</p>}
+        </section>}
+        {state.issues.length > 0 && <ul className="plugins-issues" role="status">
+            {state.issues.map(issue => <li key={issue}>{issue}</li>)}
+        </ul>}
         {startupError && <p className="account-error" role="alert">{startupError}</p>}
         {error && <p className="account-error" role="alert">{error}</p>}
         {state.safeMode && <div className="plugins-banner">
@@ -278,7 +369,7 @@ export function PluginPanel({startupError}: { startupError?: string }) {
             </div>
         </div>
         {installer === 'url' && <div className="plugins-install-backdrop" onMouseDown={event => {
-            if (event.target === event.currentTarget && !busy) setInstaller(null)
+            if (event.target === event.currentTarget) cancelUrlInstall()
         }}>
             <div className="plugins-install-dialog" role="dialog" aria-modal="true"
                  aria-labelledby="plugins-install-title">
@@ -289,8 +380,8 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                            onChange={event => setUrl(event.target.value)}/>
                     {error && <p className="account-error" role="alert">{error}</p>}
                     <div className="plugins-install-actions">
-                        <button type="button" className="secondary-button" disabled={busy}
-                                onClick={() => setInstaller(null)}>取消
+                        <button type="button" className="secondary-button"
+                                onClick={cancelUrlInstall}>取消
                         </button>
                         <button type="submit" className="primary-button" disabled={busy || !url.trim()}>
                             {busy ? '安装中…' : '安装'}
@@ -301,8 +392,26 @@ export function PluginPanel({startupError}: { startupError?: string }) {
         </div>}
         {confirmation && <ConfirmDialog
             title={confirmation.action === 'enable' ? '启用插件' : '卸载插件'}
-            message={confirmation.action === 'enable' ? '是否启用插件？'
+            message={confirmation.action === 'enable' ? `启用后，${confirmation.plugin.manifest.name} 可以获得下面的能力和数据：`
                 : `卸载后，${confirmation.plugin.manifest.name} 提供的界面和操作将停用。`}
+            details={confirmation.action === 'enable' ? <>
+                <ul className="confirm-permission-list">
+                    {confirmation.plugin.manifest.permissions.length
+                        ? confirmation.plugin.manifest.permissions.map(permission => <li key={permission}>
+                            <strong>{pluginPermissions[permission]}</strong>：{pluginPermissionDetails[permission]}
+                        </li>)
+                        : <li>该插件未申请任何数据权限。</li>}
+                    {Object.keys(confirmation.plugin.manifest.views ?? {}).length > 0 && <li>
+                        <strong>替换界面</strong>：{Object.keys(confirmation.plugin.manifest.views ?? {}).map(viewLabel).join('、')}
+                    </li>}
+                    {(confirmation.plugin.manifest.operations?.overrides ?? []).map(method => <li key={method}>
+                        <strong>替换接口</strong>：接管 {method} 的调用与返回
+                    </li>)}
+                </ul>
+                <p className="confirm-permission-note">
+                    插件读不到你的学号密码、登录 cookie 或 API Key。启用后可以随时在这里停用。
+                </p>
+            </> : undefined}
             confirmLabel={confirmation.action === 'enable' ? '启用' : '卸载'} danger={confirmation.action === 'remove'}
             busy={busy} onCancel={() => setConfirmation(null)}
             onConfirm={() => update(() => confirmation.action === 'enable'

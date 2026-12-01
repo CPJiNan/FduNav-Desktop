@@ -214,6 +214,11 @@ contextBridge.exposeInMainWorld('fdunavServices', services)
 
 const plugins: PluginManagerAPI = {
     get: () => ipcRenderer.invoke('plugins:get'),
+    reload: () => ipcRenderer.invoke('plugins:reload'),
+    market: force => ipcRenderer.invoke('plugins:market', force === true),
+    installFromMarket: id => ipcRenderer.invoke('plugins:install-market', {id}),
+    cancelInstall: () => ipcRenderer.invoke('plugins:cancel-install'),
+    openMarketGuide: () => ipcRenderer.invoke('plugins:open-market-guide'),
     installFromDirectory: () => ipcRenderer.invoke('plugins:install-directory'),
     installFromArchive: () => ipcRenderer.invoke('plugins:install-archive'),
     installFromUrl: url => ipcRenderer.invoke('plugins:install-url', url),

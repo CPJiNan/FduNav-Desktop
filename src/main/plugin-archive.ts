@@ -141,7 +141,8 @@ export async function extractArchive(archive: string, directory: string) {
 export async function packageRoot(directory: string) {
     if (await exists(join(directory, 'plugin.json'))) return directory
     const entries = await readdir(directory, {withFileTypes: true}).catch(() => [])
-    const folders = entries.filter(entry => entry.isDirectory())
+    const folders = entries.filter(entry => entry.isDirectory() &&
+        entry.name !== '__MACOSX' && !entry.name.startsWith('.'))
     if (folders.length === 1 && await exists(join(directory, folders[0].name, 'plugin.json'))) {
         return join(directory, folders[0].name)
     }

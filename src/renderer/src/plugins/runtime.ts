@@ -29,7 +29,8 @@ interface Provider {
 type ServiceChange = { type: 'account'; value: AccountState } | { type: 'preferences'; value: MessagePreferences }
 type Method = (...args: unknown[]) => unknown
 
-export const emptyPluginState: PluginState = {installed: [], application: null, safeMode: false}
+export const emptyPluginState: PluginState = {installed: [], application: null, safeMode: false, issues: []}
+
 
 export class PluginRuntime {
     readonly views = new Map<PluginView, PluginFrameSpec>()

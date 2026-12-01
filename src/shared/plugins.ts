@@ -42,7 +42,7 @@ export interface PluginServices {
 }
 
 export const pluginPermissions: Record<keyof PluginServices, string> = {
-    accounts: '校园账号与主题',
+    accounts: '账号状态与主题',
     appInfo: '应用信息',
     calendar: '日历',
     campusCard: '校园卡',
@@ -60,6 +60,27 @@ export const pluginPermissions: Record<keyof PluginServices, string> = {
     timetable: '课表',
     todos: '待办',
     weather: '天气'
+}
+
+export const pluginPermissionDetails: Record<keyof PluginServices, string> = {
+    accounts: '读取登录状态与学号，修改界面主题',
+    appInfo: '读取应用版本号，并打开项目主页',
+    calendar: '读取并修改你的日程',
+    campusCard: '读取校园卡余额',
+    chat: '读取全部聊天记录，发起对话，删除或清空会话',
+    generalSettings: '修改通用设置（含开机启动、关闭行为）',
+    library: '读取图书馆人数',
+    llm: '读取模型配置（不含 API Key）',
+    mail: '读取全部已授权邮箱的邮件与草稿，以你的身份发信，并可修改标记或删除邮件',
+    memory: '读取、修改、导入导出或清空你的长期记忆',
+    messagePreferences: '修改消息偏好',
+    notices: '读取全部通知正文，修改已读与相关性，并触发摘要',
+    notificationSettings: '修改通知设置',
+    research: '读取或修改旦挞登录状态与检索设置',
+    sources: '修改通知来源',
+    timetable: '读取课表、设置开学日期，并打开教学大纲或课程回放',
+    todos: '读取并修改待办',
+    weather: '读取天气'
 }
 
 type ServiceMethod<T> = Extract<keyof T, string>
@@ -122,10 +143,36 @@ export interface PluginState {
     installed: InstalledPlugin[]
     application: string | null
     safeMode: boolean
+    issues: string[]
+}
+
+export interface MarketEntry {
+    id: string
+    name: string
+    description: string
+    repo: string
+    author: string
+}
+
+export interface MarketState {
+    /** 是否配置了市场地址；未配置时 UI 不渲染市场区块，也不报错。 */
+    configured: boolean
+    updatedAt: string | null
+    entries: MarketEntry[]
+    warnings: string[]
 }
 
 export interface PluginManagerAPI {
     get(): Promise<Result<PluginState>>
+
+    market(force?: boolean): Promise<Result<MarketState>>
+
+    installFromMarket(id: string): Promise<Result<PluginState>>
+    cancelInstall(): Promise<void>
+
+    openMarketGuide(): Promise<void>
+
+    reload(): Promise<Result<PluginState>>
 
     installFromDirectory(): Promise<Result<PluginState | null>>
 
