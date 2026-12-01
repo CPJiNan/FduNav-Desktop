@@ -12,7 +12,7 @@
       "id": "local.fdunav.course-planner",
       "name": "选课助手",
       "description": "拖拽预演课表、识别时间冲突并自动连锁换班的复旦选课助手。",
-      "repo": "https://github.com/CPJiNan/FduNav-Desktop"
+      "repo": "https://github.com/Avenirlogos/FduNav-Desktop"
     }
   ]
 }
