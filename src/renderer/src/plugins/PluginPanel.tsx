@@ -14,6 +14,7 @@ import '../styles/plugins.css'
 
 type Confirmation = { action: 'enable' | 'remove'; plugin: InstalledPlugin }
 type Filter = 'all' | 'enabled' | 'disabled'
+type PanelTab = 'local' | 'market'
 
 const filters: { id: Filter; label: string }[] = [
     {id: 'all', label: '全部'},
@@ -29,8 +30,8 @@ const viewLabels: Record<PluginView, string> = {
     'settings.mail': '邮箱设置', 'settings.about': '关于'
 }
 
-function reloadManager() {
-    window.location.hash = 'plugins'
+function reloadManager(tab: PanelTab = 'local') {
+    window.location.hash = tab === 'market' ? 'plugins/market' : 'plugins'
     window.location.reload()
 }
 
@@ -49,7 +50,9 @@ function pluginTags(plugin: InstalledPlugin) {
     return tags
 }
 
-export function PluginPanel({startupError}: { startupError?: string }) {
+export function PluginPanel({startupError, initialTab = 'local'}: {
+    startupError?: string; initialTab?: PanelTab
+}) {
     const api = window.plugins
     const [state, setState] = useState(emptyPluginState)
     const [loading, setLoading] = useState(!!api)
@@ -58,7 +61,7 @@ export function PluginPanel({startupError}: { startupError?: string }) {
     const [error, setError] = useState('')
     const [query, setQuery] = useState('')
     const [filter, setFilter] = useState<Filter>('all')
-    const [tab, setTab] = useState<'local' | 'market'>('local')
+    const [tab, setTab] = useState<PanelTab>(initialTab)
     const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
     const [installer, setInstaller] = useState<'menu' | 'url' | null>(null)
     const [url, setUrl] = useState('')
@@ -136,7 +139,8 @@ export function PluginPanel({startupError}: { startupError?: string }) {
             }
             setState(result.data)
             setInstalledReady(true)
-            reloadManager()
+            // 重载后应停留在当前的插件管理/插件市场视图，而不是退回到插件管理。
+            reloadManager(tab)
         } catch {
             setError('无法读取已安装的插件。')
         } finally {
@@ -144,7 +148,7 @@ export function PluginPanel({startupError}: { startupError?: string }) {
         }
     }
 
-    const update = (action: () => Promise<Result<PluginState>>) => void run(action, reloadManager)
+    const update = (action: () => Promise<Result<PluginState>>) => void run(action, () => reloadManager())
     const blocked = !api || loading || busy
 
     async function loadMarket(force = false) {
@@ -261,7 +265,7 @@ export function PluginPanel({startupError}: { startupError?: string }) {
         {state.safeMode && <div className="plugins-banner">
             <p>FduNav 正处于安全模式，所有插件将被禁用。</p>
             <button type="button" className="secondary-button" disabled={blocked}
-                    onClick={() => void run(() => api!.exitSafeMode(), reloadManager)}>退出安全模式
+                    onClick={() => void run(() => api!.exitSafeMode(), () => reloadManager())}>退出安全模式
             </button>
         </div>}
         {state.application && <div className="plugins-banner">

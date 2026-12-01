@@ -62,8 +62,8 @@ const railItems: Record<SidebarItemId, RailItem> = {
     todos: {label: '待办', icon: 'todo'},
 }
 
-export default function App({runtime, openPlugins = false, pluginStartupError}: {
-    runtime: PluginRuntime; openPlugins?: boolean; pluginStartupError?: string
+export default function App({runtime, openPlugins = false, pluginTab = 'local', pluginStartupError}: {
+    runtime: PluginRuntime; openPlugins?: boolean; pluginTab?: 'local' | 'market'; pluginStartupError?: string
 }) {
     const [settings, setSettings] = useState(openPlugins)
     const [page, setPage] = useState<BuiltinPage | `plugin.${string}`>('dashboard')
@@ -301,7 +301,7 @@ export default function App({runtime, openPlugins = false, pluginStartupError}: 
                                                                                                  onChange={setAccount}/>, {}, showSettings)}
                                     {tab === 'about' && view('settings.about', <AboutPanel/>, {}, showSettings)}
                                     {tab === 'plugins' && showSettings &&
-                                        <PluginPanel startupError={pluginStartupError}/>}
+                                        <PluginPanel startupError={pluginStartupError} initialTab={pluginTab}/>}
                                     {view('settings.mail', <MailPanel key={account?.username}
                                                                       active={showSettings && tab === 'mail'}
                                                                       campusUsername={account?.username ?? undefined}/>, {}, showSettings && tab === 'mail')}
