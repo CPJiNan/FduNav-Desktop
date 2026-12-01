@@ -221,7 +221,8 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                             onClick={() => setTab('local')}>插件管理
                     </button>
                     <button type="button" className="plugins-tab" aria-pressed={tab === 'market'}
-                            onClick={() => setTab('market')}>插件市场</button>
+                            onClick={() => setTab('market')}>插件市场
+                    </button>
                 </div>
                 <button type="button" className="secondary-button" disabled={blocked}
                         onClick={() => void refresh()}><Icon name="refresh"/>{busy && !loading ? '刷新中…' : '刷新'}
@@ -395,10 +396,11 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                         <Icon name="puzzle"/>
                         <h2>暂无插件</h2>
                     </div>}
-                    {market && market.entries.length > 0 && visibleMarket.length === 0 && <div className="plugins-empty">
-                        <Icon name="search"/>
-                        <h2>没有匹配的插件</h2>
-                    </div>}
+                    {market && market.entries.length > 0 && visibleMarket.length === 0 &&
+                        <div className="plugins-empty">
+                            <Icon name="search"/>
+                            <h2>没有匹配的插件</h2>
+                        </div>}
                 </>)}
             </div>
         </div>
