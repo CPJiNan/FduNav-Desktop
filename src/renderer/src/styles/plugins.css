@@ -464,3 +464,105 @@
     justify-content: flex-end;
     gap: var(--space-2);
 }
+
+.plugin-market {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-4);
+}
+
+.plugin-market-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.plugin-market-head h2 {
+    margin: 0;
+    font-size: var(--font-size-md);
+}
+
+.plugin-market-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.plugin-market-card {
+    display: grid;
+    gap: 6px;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--panel-radius);
+    background: var(--panel-bg);
+}
+
+.plugin-market-title {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+}
+
+.plugin-market-summary {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-normal);
+}
+
+.plugin-market-meta {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-xs);
+}
+
+.plugin-market-card button {
+    justify-self: start;
+}
+
+.plugins-issues {
+    margin: 0 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--panel-radius);
+    background: var(--color-warning-subtle);
+    color: var(--color-text-primary);
+    font-size: var(--font-size-sm);
+    line-height: 1.6;
+}
+
+.confirm-dialog.has-details {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.confirm-dialog-details {
+    overflow-y: auto;
+    max-height: 55vh;
+    padding-right: 4px;
+}
+
+.confirm-dialog.has-details .calendar-dialog-actions {
+    flex: 0 0 auto;
+    margin-top: var(--space-4);
+}
+
+.confirm-permission-list {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding-left: 1.25em;
+}
+
+.confirm-permission-list strong {
+    color: var(--color-text-primary);
+    font-weight: 600;
+}
+
+.confirm-permission-note {
+    margin: var(--space-2) 0 0;
+}
