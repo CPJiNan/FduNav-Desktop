@@ -59,6 +59,7 @@ export function PluginPanel({startupError}: { startupError?: string }) {
     const [error, setError] = useState('')
     const [query, setQuery] = useState('')
     const [filter, setFilter] = useState<Filter>('all')
+    const [tab, setTab] = useState<'local' | 'market'>('local')
     const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
     const [installer, setInstaller] = useState<'menu' | 'url' | null>(null)
     const [url, setUrl] = useState('')
@@ -210,6 +211,9 @@ export function PluginPanel({startupError}: { startupError?: string }) {
         const {manifest} = plugin
         return `${manifest.name} ${manifest.id} ${manifest.description ?? ''}`.toLocaleLowerCase().includes(search)
     }), [filter, search, state.installed])
+    const visibleMarket = useMemo(() => (market?.entries ?? []).filter(item => !search ||
+        `${item.name} ${item.id} ${item.description} ${item.author}`.toLocaleLowerCase().includes(search)
+    ), [market, search])
 
     return <div className="plugins-panel" aria-busy={loading || busy}>
         <header className="plugins-header">
@@ -217,11 +221,14 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                 <h1>插件</h1>
             </div>
             <div className="plugins-header-actions">
+                <div className="plugins-tabs" role="group" aria-label="插件视图">
+                    <button type="button" className="plugins-tab" aria-pressed={tab === 'local'}
+                            onClick={() => setTab('local')}>本地插件</button>
+                    <button type="button" className="plugins-tab" aria-pressed={tab === 'market'}
+                            onClick={() => setTab('market')}>插件市场</button>
+                </div>
                 <button type="button" className="secondary-button" disabled={blocked}
                         onClick={() => void refresh()}><Icon name="refresh"/>{busy && !loading ? '刷新中…' : '刷新'}
-                </button>
-                <button type="button" className="secondary-button" disabled={!api}
-                        onClick={() => void api?.openMarketGuide()}>提交说明
                 </button>
                 <div className="plugins-install">
                     <button type="button" className="primary-button" disabled={blocked}
@@ -249,38 +256,6 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                 </div>
             </div>
         </header>
-        {(market?.configured || marketError) && <section className="plugin-market" aria-label="插件市场"
-                                                         aria-busy={!market && !marketError}>
-            <div className="plugin-market-head">
-                <h2>插件市场</h2>
-            </div>
-            <p className="plugins-status">第三方构建：FduNav 不审查代码，只核验仓库 id 并下载最新 Release 的
-                package.zip。</p>
-            {marketError && <p className="plugins-status">{marketError}</p>}
-            {market?.warnings.length ?
-                <p className="plugins-status">有 {market.warnings.length} 条市场记录无效，已跳过。</p> : null}
-            {market && market.entries.length === 0 && <p className="plugins-status">市场里还没有插件。</p>}
-            {market && market.entries.length > 0 && <ul className="plugin-market-list">
-                {market.entries.map(item => {
-                    const installed = state.installed.find(plugin => plugin.manifest.id === item.id)
-                    return <li className="plugin-market-card" key={item.id}>
-                        <div className="plugin-market-title">
-                            <strong>{item.name}</strong>
-                            {installed &&
-                                <span className="plugin-state is-enabled">已安装 v{installed.manifest.version}</span>}
-                        </div>
-                        <p className="plugin-market-summary">{item.description}</p>
-                        <p className="plugin-market-meta">{item.author} · {item.repo.replace('https://github.com/', '')}</p>
-                        <button type="button" className="secondary-button"
-                                disabled={!api || busy || !installedReady}
-                                onClick={() => installMarket(item.id)}>
-                            {installed ? '更新到最新 Release' : '安装'}
-                        </button>
-                    </li>
-                })}
-            </ul>}
-            {!api && <p className="plugins-status">请在桌面应用中使用插件市场。</p>}
-        </section>}
         {state.issues.length > 0 && <ul className="plugins-issues" role="status">
             {state.issues.map(issue => <li key={issue}>{issue}</li>)}
         </ul>}
@@ -300,23 +275,24 @@ export function PluginPanel({startupError}: { startupError?: string }) {
             </button>
         </div>}
         {!api && <p className="account-notice">请在桌面应用中管理插件。</p>}
-        <div className="plugins-layout">
-            <nav className="plugins-filters" aria-label="筛选已安装插件">
+        <div className={`plugins-layout${tab === 'market' ? ' is-market' : ''}`}>
+            {tab === 'local' && <nav className="plugins-filters" aria-label="筛选已安装插件">
                 {filters.map(item => <button type="button" key={item.id} className="plugins-filter"
                                              aria-pressed={filter === item.id}
                                              onClick={() => setFilter(item.id)}>
                     <span>{item.label}</span>
                     <span className="plugins-filter-count">{counts[item.id]}</span>
                 </button>)}
-            </nav>
+            </nav>}
             <div className="plugins-main">
                 <div className="plugins-search">
                     <Icon name="search"/>
                     <input type="search" aria-label="搜索插件" placeholder="搜索插件名称、ID 或说明"
-                           value={query} disabled={!state.installed.length}
+                           value={query}
+                           disabled={tab === 'local' ? !state.installed.length : !market?.entries.length}
                            onChange={event => setQuery(event.target.value)}/>
                 </div>
-                {loading ? <p className="plugins-status" role="status">正在读取插件…</p> : <>
+                {tab === 'local' ? (loading ? <p className="plugins-status" role="status">正在读取插件…</p> : <>
                     {visible.length > 0 && <ul className="plugins-grid" aria-label="已安装插件">
                         {visible.map(plugin => {
                             const {manifest, enabled} = plugin
@@ -368,7 +344,47 @@ export function PluginPanel({startupError}: { startupError?: string }) {
                         <Icon name="search"/>
                         <h2>没有匹配的插件</h2>
                     </div>}
-                </>}
+                </>) : (<>
+                    {marketError && <p className="account-error" role="alert">{marketError}</p>}
+                    {market && visibleMarket.length > 0 && <ul className="plugins-grid" aria-label="插件市场">
+                        {visibleMarket.map(item => {
+                            const installed = state.installed.find(plugin => plugin.manifest.id === item.id)
+                            return <li className="plugin-card" key={item.id}>
+                                <div className="plugin-card-head">
+                                    <span className="plugin-card-icon"><Icon name="puzzle"/></span>
+                                    <div className="plugin-card-heading">
+                                        <h2>{item.name}</h2>
+                                        <span className="plugin-card-meta">{item.id}</span>
+                                    </div>
+                                    {installed && <span className="plugin-state is-enabled">
+                                        <span className="plugin-state-dot" aria-hidden="true"/>
+                                        已安装 v{installed.manifest.version}
+                                    </span>}
+                                </div>
+                                <p className="plugin-card-description">{item.description}</p>
+                                <p className="plugin-card-detail"><span>作者</span>{item.author}</p>
+                                <p className="plugin-card-detail">
+                                    <span>仓库</span>{item.repo.replace('https://github.com/', '')}
+                                </p>
+                                <div className="plugin-card-actions">
+                                    <button type="button" className="secondary-button"
+                                            disabled={!api || busy || !installedReady}
+                                            onClick={() => installMarket(item.id)}>
+                                        {installed ? '更新' : '安装'}
+                                    </button>
+                                </div>
+                            </li>
+                        })}
+                    </ul>}
+                    {market && market.entries.length === 0 && <div className="plugins-empty">
+                        <Icon name="puzzle"/>
+                        <h2>市场里还没有插件</h2>
+                    </div>}
+                    {market && market.entries.length > 0 && visibleMarket.length === 0 && <div className="plugins-empty">
+                        <Icon name="search"/>
+                        <h2>没有匹配的插件</h2>
+                    </div>}
+                </>)}
             </div>
         </div>
         {installer === 'url' && <div className="plugins-install-backdrop" onMouseDown={event => {

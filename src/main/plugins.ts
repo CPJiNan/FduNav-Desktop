@@ -1,5 +1,5 @@
 import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
-import {app, type BrowserWindow, dialog, net, protocol, session, shell} from 'electron'
+import {app, type BrowserWindow, dialog, net, protocol, session} from 'electron'
 import {mkdtemp, open, rm} from 'node:fs/promises'
 import {dirname, extname, isAbsolute, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -218,10 +218,6 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
     handle('cancel-install', () => {
         activeDownload?.abort()
         registry.cancel()
-        return null
-    })
-    handle('open-market-guide', async () => {
-        await shell.openExternal('https://github.com/CPJiNan/FduNav-Desktop/blob/main/docs/plugin-market.md')
         return null
     })
     handle('set-enabled', async (input, event) => {

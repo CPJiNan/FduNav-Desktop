@@ -171,8 +171,6 @@ export interface PluginManagerAPI {
 
     cancelInstall(): Promise<void>
 
-    openMarketGuide(): Promise<void>
-
     reload(): Promise<Result<PluginState>>
 
     installFromDirectory(): Promise<Result<PluginState | null>>

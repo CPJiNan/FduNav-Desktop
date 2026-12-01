@@ -29,6 +29,38 @@
     height: 16px;
 }
 
+.plugins-tabs {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: var(--panel-border);
+    border-radius: var(--radius-full);
+    background: var(--panel-bg);
+}
+
+.plugins-tab {
+    min-height: var(--size-control-sm);
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--font-size-sm);
+}
+
+.plugins-tab:hover {
+    background: var(--color-bg-hover);
+    color: var(--color-text-primary);
+}
+
+.plugins-tab[aria-pressed="true"] {
+    background: var(--nav-item-active-bg);
+    color: var(--nav-item-active-text);
+    font-weight: var(--font-weight-semibold);
+}
+
 .plugins-banner {
     display: flex;
     flex-wrap: wrap;
@@ -57,6 +89,10 @@
     grid-template-columns: minmax(9.5rem, 12rem) minmax(0, 1fr);
     align-items: start;
     gap: var(--space-4);
+}
+
+.plugins-layout.is-market {
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .plugins-filters {
@@ -463,65 +499,6 @@
     display: flex;
     justify-content: flex-end;
     gap: var(--space-2);
-}
-
-.plugin-market {
-    display: grid;
-    gap: var(--space-2);
-    margin: 0 0 var(--space-4);
-}
-
-.plugin-market-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-}
-
-.plugin-market-head h2 {
-    margin: 0;
-    font-size: var(--font-size-md);
-}
-
-.plugin-market-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-    gap: var(--space-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.plugin-market-card {
-    display: grid;
-    gap: 6px;
-    padding: var(--space-3);
-    border: 1px solid var(--color-border-subtle);
-    border-radius: var(--panel-radius);
-    background: var(--panel-bg);
-}
-
-.plugin-market-title {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
-}
-
-.plugin-market-summary {
-    margin: 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
-    line-height: var(--line-height-normal);
-}
-
-.plugin-market-meta {
-    margin: 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-xs);
-}
-
-.plugin-market-card button {
-    justify-self: start;
 }
 
 .plugins-issues {
