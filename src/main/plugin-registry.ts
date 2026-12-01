@@ -5,7 +5,7 @@ import type {MarketEntry, MarketState} from '../shared/plugins'
 import {isPluginId} from './plugin-manifest'
 import type {PluginStore} from './plugin-store'
 
-export const defaultRegistryUrl = 'https://raw.githubusercontent.com/CPJiNan/FduNav-Desktop/main/plugins.json'
+export const defaultRegistryUrl = 'https://raw.githubusercontent.com/Avenirlogos/FduNav-Desktop/main/plugins.json'
 
 const cacheMs = 5 * 60 * 1000
 const registryByteLimit = 2 * 1024 * 1024
