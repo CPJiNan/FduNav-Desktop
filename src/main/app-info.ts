@@ -3,7 +3,7 @@ import {app, shell} from 'electron'
 import type {Result} from '../shared/accounts'
 import type {AppInfo} from '../shared/app-info'
 
-const repository = 'https://github.com/CPJiNan/FduNav'
+const repository = 'https://github.com/CPJiNan/FduNav-Desktop'
 
 export function registerAppInfoHandlers(register: RegisterBusinessHandler) {
     register('app:info', (_event): Result<AppInfo> => {
