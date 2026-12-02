@@ -1,12 +1,24 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-01T05:13:00Z",
+  "updatedAt": "2026-12-02T04:42:12Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
       "name": "莱茵生命 UI",
       "description": "莱茵生命主题的 FduNav 整窗界面。",
       "repo": "https://github.com/CPJiNan/FduNav-Plugin-RhineLabUI"
+    },
+    {
+      "id": "com.github.avenirlogos.course-planner",
+      "name": "选课助手",
+      "description": "拖拽预演课表、识别时间冲突并自动连锁换班的复旦选课助手。",
+      "repo": "https://github.com/Avenirlogos/FduNav-Plugin-CoursePlanner"
+    },
+    {
+      "id": "com.github.avenirlogos.treehole",
+      "name": "树洞推荐",
+      "description": "树洞帖子、离线语义推荐、自定义专区与推荐仪表盘。",
+      "repo": "https://github.com/Avenirlogos/FduNav-Plugin-Treehole"
     }
   ]
 }
