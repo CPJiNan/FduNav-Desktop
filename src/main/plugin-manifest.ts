@@ -1,5 +1,7 @@
 import {extname} from 'node:path'
 import {
+    type IconName,
+    isIconName,
     pluginApiVersion,
     type PluginManifest,
     pluginOverrides,
@@ -33,6 +35,12 @@ function entry(value: unknown): string {
     return value
 }
 
+function pageIcon(value: unknown): IconName | undefined {
+    if (value === undefined) return undefined
+    if (!isIconName(value)) throw new Error('插件页面图标无效。')
+    return value
+}
+
 function uniqueList<T>(value: unknown, valid: (item: unknown) => item is T, label: string): T[] {
     if (value === undefined) return []
     if (!Array.isArray(value) || value.length > 32 || !value.every(valid) || new Set(value).size !== value.length) {
@@ -60,7 +68,7 @@ export function parsePluginManifest(value: unknown): PluginManifest {
     }
     const pages = uniqueList(input.pages, (item): item is Record<string, unknown> => !!record(item), '页面').map(page => {
         if (!isLocalId(page.id) || !text(page.title, 48)) throw new Error('插件页面的 ID 或标题无效。')
-        return {id: page.id, title: page.title.trim(), entry: entry(page.entry)}
+        return {id: page.id, title: page.title.trim(), entry: entry(page.entry), icon: pageIcon(page.icon)}
     })
     if (new Set(pages.map(page => page.id)).size !== pages.length) throw new Error('插件页面 ID 重复。')
 

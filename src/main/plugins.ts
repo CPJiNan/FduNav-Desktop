@@ -8,6 +8,7 @@ import {type PluginDownloadProgress, pluginScheme} from '../shared/plugins'
 import {type DownloadedPluginArchive, downloadPluginArchive} from './plugin-download'
 import {isPluginId} from './plugin-manifest'
 import {PluginRegistry} from './plugin-registry'
+import {PluginStorage} from './plugin-storage'
 import {PluginStore} from './plugin-store'
 
 let activeDownload: AbortController | null = null
@@ -66,6 +67,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
     const store = new PluginStore(join(app.getPath('userData'), 'plugins'))
     await store.load()
     const registry = new PluginRegistry(store)
+    const storage = new PluginStorage(join(app.getPath('userData'), 'plugins', 'storage'))
     let safeMode = app.commandLine.hasSwitch('safe-mode')
     const renderer = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
     const hostOrigin = renderer ? new URL(renderer).origin : 'file:'
@@ -197,6 +199,31 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
         }
         return snapshot()
     })
+    const storageRequest = (input: unknown): Record<string, unknown> & { id: string } => {
+        const value = input && typeof input === 'object' && !Array.isArray(input)
+            ? input as Record<string, unknown> : null
+        if (!value || !isPluginId(value.id)) throw new Error('插件存储参数无效。')
+        return value as Record<string, unknown> & { id: string }
+    }
+    handle('storage-get', async input => {
+        const value = storageRequest(input)
+        if (typeof value.key !== 'string') throw new Error('插件存储参数无效。')
+        return storage.get(value.id, value.key)
+    })
+    handle('storage-set', async input => {
+        const value = storageRequest(input)
+        if (typeof value.key !== 'string') throw new Error('插件存储参数无效。')
+        await storage.set(value.id, value.key, value.value)
+    })
+    handle('storage-delete', async input => {
+        const value = storageRequest(input)
+        if (typeof value.key !== 'string') throw new Error('插件存储参数无效。')
+        await storage.delete(value.id, value.key)
+    })
+    handle('storage-clear', async input => {
+        await storage.clear(storageRequest(input).id)
+    })
+    handle('storage-keys', input => storage.keys(storageRequest(input).id))
     const changed = (event: BusinessContext) => {
         if (event.source === 'cli' && event.window && !event.window.isDestroyed()) event.window.webContents.reload()
         return snapshot()

@@ -17,7 +17,13 @@ import type {LibraryAPI} from '../shared/library'
 import type {WeatherAPI} from '../shared/weather'
 import type {MailAPI} from '../shared/mail'
 import type {ResearchAPI} from '../shared/research'
-import type {PluginDownloadProgress, PluginManagerAPI, PluginServices, WindowControlsAPI} from '../shared/plugins'
+import type {
+    PluginDownloadProgress,
+    PluginManagerAPI,
+    PluginServices,
+    PluginStorageBridge,
+    WindowControlsAPI
+} from '../shared/plugins'
 
 const mail: MailAPI = {
     accounts: () => ipcRenderer.invoke('mail:accounts'),
@@ -233,6 +239,15 @@ const plugins: PluginManagerAPI = {
     exitSafeMode: () => ipcRenderer.invoke('plugins:exit-safe-mode'),
 }
 contextBridge.exposeInMainWorld('plugins', plugins)
+
+const pluginStorage: PluginStorageBridge = {
+    get: (pluginId, key) => ipcRenderer.invoke('plugins:storage-get', {id: pluginId, key}),
+    set: (pluginId, key, value) => ipcRenderer.invoke('plugins:storage-set', {id: pluginId, key, value}),
+    delete: (pluginId, key) => ipcRenderer.invoke('plugins:storage-delete', {id: pluginId, key}),
+    clear: pluginId => ipcRenderer.invoke('plugins:storage-clear', {id: pluginId}),
+    keys: pluginId => ipcRenderer.invoke('plugins:storage-keys', {id: pluginId})
+}
+contextBridge.exposeInMainWorld('pluginStorage', pluginStorage)
 
 const windowControls: WindowControlsAPI = {
     minimize: () => ipcRenderer.send('window:minimize'),

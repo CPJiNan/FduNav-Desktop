@@ -43,7 +43,8 @@ export function pluginPageLinks(runtime: PluginRuntime, pluginId: string): Plugi
         route: route as PluginPageLink['route'],
         pluginId: page.manifest.id,
         pluginName: page.manifest.name,
-        title: page.title
+        title: page.title,
+        icon: page.icon ?? 'puzzle'
     }])
 }
 
@@ -167,6 +168,40 @@ export function PluginFrame({
                         subscriptions.delete(name)
                     }
                     return
+                }
+                case 'storage': {
+                    const storage = window.pluginStorage
+                    if (!storage) throw new Error('插件存储不可用。')
+                    if (name === 'get') {
+                        if (typeof input !== 'string') throw new Error('插件存储键无效。')
+                        const result = await storage.get(manifest.id, input)
+                        if (!result.ok) throw new Error(result.error)
+                        return result.data
+                    }
+                    if (name === 'set') {
+                        const value = input as { key?: unknown; value?: unknown } | null
+                        if (!value || typeof value.key !== 'string') throw new Error('插件存储参数无效。')
+                        const result = await storage.set(manifest.id, value.key, value.value)
+                        if (!result.ok) throw new Error(result.error)
+                        return
+                    }
+                    if (name === 'delete') {
+                        if (typeof input !== 'string') throw new Error('插件存储键无效。')
+                        const result = await storage.delete(manifest.id, input)
+                        if (!result.ok) throw new Error(result.error)
+                        return
+                    }
+                    if (name === 'clear') {
+                        const result = await storage.clear(manifest.id)
+                        if (!result.ok) throw new Error(result.error)
+                        return
+                    }
+                    if (name === 'keys') {
+                        const result = await storage.keys(manifest.id)
+                        if (!result.ok) throw new Error(result.error)
+                        return result.data
+                    }
+                    break
                 }
                 case 'page': {
                     const actions = latest.current.pageActions

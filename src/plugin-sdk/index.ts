@@ -52,6 +52,17 @@ export interface PluginClient {
 
         onNavigate(callback: (route: PluginRoute) => void): Promise<() => void>
     }
+    storage: {
+        get<T = unknown>(key: string): Promise<T | null>
+
+        set(key: string, value: unknown): Promise<void>
+
+        delete(key: string): Promise<void>
+
+        clear(): Promise<void>
+
+        keys(): Promise<string[]>
+    }
 
     ready(): void
 
@@ -144,6 +155,13 @@ export function connectPlugin(options: {
                     setRegion: region => windowAction('page', 'region', region),
                     close: () => windowAction('page', 'close'),
                     onNavigate: callback => subscribe('page.navigate', callback)
+                },
+                storage: {
+                    get: <T, >(key: string) => connection.request('storage', ['get', key]) as Promise<T | null>,
+                    set: (key, value) => connection.request('storage', ['set', {key, value}]) as Promise<void>,
+                    delete: key => connection.request('storage', ['delete', key]) as Promise<void>,
+                    clear: () => connection.request('storage', ['clear']) as Promise<void>,
+                    keys: () => connection.request('storage', ['keys']) as Promise<string[]>
                 }
             }
             resolve(client)

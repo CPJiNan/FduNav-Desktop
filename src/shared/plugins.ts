@@ -116,10 +116,25 @@ export const pluginViews: readonly PluginView[] = [
 export type PluginRoute = `page.${BuiltinPage}` | `settings.${BuiltinSetting | 'plugins'}` | `plugin.${string}`
 export type PluginSurface = PluginView | `plugin.${string}` | 'operations'
 
+export const iconNames = [
+    'search', 'mail', 'refresh', 'reset', 'map-pin', 'external', 'chevron', 'user', 'notices', 'calendar',
+    'plus', 'settings', 'processor', 'tag', 'panel', 'folder', 'sun', 'moon', 'monitor', 'check', 'arrow',
+    'book', 'info', 'compass', 'close', 'minimize', 'maximize', 'restore', 'filter', 'clean', 'sparkles',
+    'todo', 'grip', 'dashboard', 'chat', 'chat-plus', 'send', 'stop', 'pencil', 'square-pen', 'card', 'pin',
+    'copy', 'trash', 'star', 'reply', 'attachment', 'inbox', 'forward', 'eye', 'eye-off', 'cup', 'more',
+    'menu', 'puzzle'
+] as const
+export type IconName = typeof iconNames[number]
+
+export function isIconName(value: unknown): value is IconName {
+    return typeof value === 'string' && (iconNames as readonly string[]).includes(value)
+}
+
 export interface PluginPage {
     id: string
     title: string
     entry: string
+    icon?: IconName
 }
 
 export interface PluginPageLink {
@@ -127,6 +142,7 @@ export interface PluginPageLink {
     pluginId: string
     pluginName: string
     title: string
+    icon: IconName
 }
 
 export interface PluginManifest {
@@ -175,6 +191,18 @@ export interface PluginDownloadProgress {
     total: number | null
     attempt: number
     attempts: number
+}
+
+export interface PluginStorageBridge {
+    get(pluginId: string, key: string): Promise<Result<unknown>>
+
+    set(pluginId: string, key: string, value: unknown): Promise<Result<void>>
+
+    delete(pluginId: string, key: string): Promise<Result<void>>
+
+    clear(pluginId: string): Promise<Result<void>>
+
+    keys(pluginId: string): Promise<Result<string[]>>
 }
 
 export interface PluginManagerAPI {
