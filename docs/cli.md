@@ -153,14 +153,24 @@
 | 命令                         | 参数                             | 返回                 |
 |------------------------------|----------------------------------|----------------------|
 | `plugins get`                | —                                | `PluginState`        |
-| `plugins install-directory`  | `string`（绝对路径）             | `PluginState / null` |
-| `plugins install-archive`    | `string`（绝对路径）             | `PluginState / null` |
-| `plugins install-url`        | `string`（URL）                  | `PluginState / null` |
+| `plugins reload`             | —                                | `PluginState`        |
+| `plugins market`             | `boolean`（强制刷新，可选）      | `MarketState`        |
+| `plugins stars`              | `string`（GitHub 仓库 URL）      | `number / null`      |
+| `plugins install-market`     | `{id: string}`                   | `PluginState`        |
+| `plugins cancel-install`     | —                                | `null`               |
+| `plugins install-directory`  | `string`（绝对路径）             | `PluginState`        |
+| `plugins install-archive`    | `string`（绝对路径）             | `PluginState`        |
+| `plugins install-url`        | `string`（URL）                  | `PluginState`        |
 | `plugins set-enabled`        | `{id: string, enabled: boolean}` | `PluginState`        |
 | `plugins select-application` | `string / null`                  | `PluginState`        |
 | `plugins remove`             | `string`（插件 ID）              | `PluginState`        |
 | `plugins enter-safe-mode`    | —                                | `null`               |
 | `plugins exit-safe-mode`     | —                                | `PluginState`        |
+| `plugins storage-get`        | `{id: string, key: string}`                  | JSON 值，键不存在时为 `null` |
+| `plugins storage-set`        | `{id: string, key: string, value: JSON}`     | `null`               |
+| `plugins storage-delete`     | `{id: string, key: string}`                  | `null`               |
+| `plugins storage-clear`      | `{id: string}`                               | `null`               |
+| `plugins storage-keys`       | `{id: string}`                               | `string[]`           |
 
 ## preferences
 

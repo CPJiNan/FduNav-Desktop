@@ -214,7 +214,7 @@ export interface PluginManagerAPI {
 
     installFromMarket(id: string): Promise<Result<PluginState>>
 
-    cancelInstall(): Promise<void>
+    cancelInstall(): Promise<Result<null>>
 
     onDownloadProgress(callback: (progress: PluginDownloadProgress) => void): () => void
 
@@ -224,7 +224,7 @@ export interface PluginManagerAPI {
 
     installFromArchive(): Promise<Result<PluginState | null>>
 
-    installFromUrl(url: string): Promise<Result<PluginState | null>>
+    installFromUrl(url: string): Promise<Result<PluginState>>
 
     setEnabled(id: string, enabled: boolean): Promise<Result<PluginState>>
 
