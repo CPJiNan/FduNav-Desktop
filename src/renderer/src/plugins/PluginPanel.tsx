@@ -411,7 +411,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                                     <span className="plugin-card-icon"><Icon name="puzzle"/></span>
                                     <div className="plugin-card-heading">
                                         <h2>{item.name}</h2>
-                                        <span className="plugin-card-meta">{item.id}</span>
+                                        <span className="plugin-card-meta">{item.author}</span>
                                     </div>
                                     {installed && <span className="plugin-state is-enabled">
                                         <span className="plugin-state-dot" aria-hidden="true"/>
@@ -422,7 +422,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                                 {installed && <p className="plugin-card-detail">
                                     <span>版本</span>v{installed.manifest.version}
                                 </p>}
-                                <p className="plugin-card-detail"><span>作者</span>{item.author}</p>
+                                <p className="plugin-card-detail"><span>ID</span>{item.id}</p>
                                 <div className="plugin-card-detail">
                                     <button type="button" className="secondary-button plugin-repo-button"
                                             title={item.repo}
