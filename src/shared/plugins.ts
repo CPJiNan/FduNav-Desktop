@@ -122,6 +122,13 @@ export interface PluginPage {
     entry: string
 }
 
+export interface PluginPageLink {
+    route: `plugin.${string}`
+    pluginId: string
+    pluginName: string
+    title: string
+}
+
 export interface PluginManifest {
     apiVersion: typeof pluginApiVersion
     id: string
@@ -207,6 +214,7 @@ export interface PluginViewState {
     calendarView?: CalendarView
     notice?: Notice | null
     mail?: MailItem | null
+    pages?: PluginPageLink[]
 }
 
 export interface PluginDragRegion {

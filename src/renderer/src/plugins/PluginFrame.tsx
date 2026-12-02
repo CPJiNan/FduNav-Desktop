@@ -5,6 +5,7 @@ import {
     pluginApiVersion,
     type PluginDragRegion,
     pluginOrigin,
+    type PluginPageLink,
     type PluginRoute,
     type PluginViewState
 } from '../../../shared/plugins'
@@ -16,33 +17,78 @@ interface Props {
     spec: PluginFrameSpec
     state?: PluginViewState
     onNavigate?: (route: PluginRoute, pluginId: string) => void
+    onError?: (message: string) => void
     fallback?: ReactNode | ((error: string) => ReactNode)
     keepFallback?: boolean
+    pageActions?: PluginPageActions
+    pageNavigation?: PluginPageNavigation
+}
+
+export interface PluginPageActions {
+    open(route: string, region: PluginDragRegion): void
+
+    setRegion(region: PluginDragRegion): void
+
+    close(): void
+}
+
+export interface PluginPageNavigation {
+    subscribe(callback: (route: PluginRoute) => void): () => void
+
+    publish(route: PluginRoute): void
+}
+
+export function pluginPageLinks(runtime: PluginRuntime, pluginId: string): PluginPageLink[] {
+    return [...runtime.pages].flatMap(([route, page]) => page.manifest.id === pluginId ? [] : [{
+        route: route as PluginPageLink['route'],
+        pluginId: page.manifest.id,
+        pluginName: page.manifest.name,
+        title: page.title
+    }])
 }
 
 const startupTimeout = 8_000
-const frameState = (state: PluginViewState | undefined, spec: PluginFrameSpec): PluginViewState => ({
+const frameState = (state: PluginViewState | undefined, spec: PluginFrameSpec, runtime: PluginRuntime): PluginViewState => ({
     setup: state?.setup,
     calendarView: state?.calendarView,
     notice: spec.manifest.permissions.includes('notices') ? state?.notice : undefined,
-    mail: spec.manifest.permissions.includes('mail') ? state?.mail : undefined
+    mail: spec.manifest.permissions.includes('mail') ? state?.mail : undefined,
+    pages: spec.surface === 'app' ? pluginPageLinks(runtime, spec.manifest.id) : undefined
 })
+
+function dragRegion(input: unknown): PluginDragRegion {
+    const fields = ['x', 'y', 'width', 'height'] as const
+    const region = input as Record<(typeof fields)[number], unknown> | null
+    if (!region || typeof region !== 'object' || fields.some(key => typeof region[key] !== 'number' ||
+        !Number.isFinite(region[key]) || region[key] < 0 || region[key] > 20_000)) throw new Error('窗口拖动区无效。')
+    return {
+        x: region.x as number,
+        y: region.y as number,
+        width: region.width as number,
+        height: region.height as number
+    }
+}
 
 function dragRegions(input: unknown): PluginDragRegion[] {
     if (!Array.isArray(input) || input.length > 16) throw new Error('窗口拖动区无效。')
-    return input.map(region => {
-        const fields = ['x', 'y', 'width', 'height'] as const
-        if (!region || fields.some(key => typeof region[key] !== 'number' || !Number.isFinite(region[key]) ||
-            region[key] < 0 || region[key] > 20_000)) throw new Error('窗口拖动区坐标无效。')
-        return {x: region.x, y: region.y, width: region.width, height: region.height}
-    })
+    return input.map(dragRegion)
 }
 
-export function PluginFrame({runtime, spec, state, onNavigate, fallback, keepFallback}: Props) {
+export function PluginFrame({
+                                runtime,
+                                spec,
+                                state,
+                                onNavigate,
+                                onError,
+                                fallback,
+                                keepFallback,
+                                pageActions,
+                                pageNavigation
+                            }: Props) {
     const frame = useRef<HTMLIFrameElement>(null)
     const peer = useRef<PluginConnection | null>(null)
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-    const latest = useRef({state, onNavigate})
+    const latest = useRef({state, onNavigate, onError, pageActions, pageNavigation})
     const [ready, setReady] = useState(false)
     const [error, setError] = useState('')
     const [regions, setRegions] = useState<PluginDragRegion[]>([])
@@ -51,9 +97,9 @@ export function PluginFrame({runtime, spec, state, onNavigate, fallback, keepFal
     const background = surface === 'operations'
 
     useEffect(() => {
-        latest.current = {state, onNavigate}
-        peer.current?.signal('state', frameState(state, spec))
-    }, [onNavigate, spec, state])
+        latest.current = {state, onNavigate, onError, pageActions, pageNavigation}
+        peer.current?.signal('state', frameState(state, spec, runtime))
+    }, [onError, onNavigate, pageActions, pageNavigation, runtime, spec, state])
 
     function disconnect() {
         const connection = peer.current
@@ -64,6 +110,7 @@ export function PluginFrame({runtime, spec, state, onNavigate, fallback, keepFal
     function fail(message: string) {
         clearTimeout(timer.current)
         disconnect()
+        latest.current.onError?.(message)
         if (background) runtime.providerStatus(manifest.id, undefined, message)
         setError(message)
     }
@@ -101,8 +148,16 @@ export function PluginFrame({runtime, spec, state, onNavigate, fallback, keepFal
                     if (typeof input !== 'number' || !Number.isSafeInteger(input) || input <= 0 ||
                         subscriptions.has(input) || subscriptions.size >= 32) throw new Error('插件订阅无效或过多。')
                     const publish = (...args: unknown[]) => connection.signal('subscription', {id: input, args})
-                    const unsubscribe = name === 'window.maximized' && windowAccess && window.windowControls
-                        ? window.windowControls.onMaximizedChanged(publish) : runtime.subscribe(manifest, name, publish)
+                    let unsubscribe: () => void
+                    if (name === 'page.navigate' && surface === 'app') {
+                        const navigation = latest.current.pageNavigation
+                        if (!navigation) throw new Error('当前插件界面无法接收页面导航。')
+                        unsubscribe = navigation.subscribe(publish as (route: PluginRoute) => void)
+                    } else if (name === 'window.maximized' && windowAccess && window.windowControls) {
+                        unsubscribe = window.windowControls.onMaximizedChanged(publish)
+                    } else {
+                        unsubscribe = runtime.subscribe(manifest, name, publish)
+                    }
                     subscriptions.set(input, unsubscribe)
                     return
                 }
@@ -112,6 +167,21 @@ export function PluginFrame({runtime, spec, state, onNavigate, fallback, keepFal
                         subscriptions.delete(name)
                     }
                     return
+                }
+                case 'page': {
+                    const actions = latest.current.pageActions
+                    if (surface !== 'app' || !actions) throw new Error('插件页面仅可用于整窗界面。')
+                    if (name === 'open') {
+                        const value = input as { route?: unknown; region?: unknown } | null
+                        if (!value || typeof value.route !== 'string' || !runtime.pages.has(value.route)) {
+                            throw new Error('插件页面无效。')
+                        }
+                        actions.open(value.route, dragRegion(value.region))
+                        return
+                    }
+                    if (name === 'region') return actions.setRegion(dragRegion(input))
+                    if (name === 'close') return actions.close()
+                    break
                 }
                 case 'window': {
                     const controls = window.windowControls
@@ -150,7 +220,7 @@ export function PluginFrame({runtime, spec, state, onNavigate, fallback, keepFal
         peer.current = connection
         const handshake: PluginHandshake = {
             type: 'fdunav:connect', apiVersion: pluginApiVersion, pluginId: manifest.id, surface,
-            state: frameState(latest.current.state, spec)
+            state: frameState(latest.current.state, spec, runtime)
         }
         child.postMessage(handshake, pluginOrigin(manifest.id), [port2])
     }

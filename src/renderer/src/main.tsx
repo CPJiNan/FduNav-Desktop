@@ -1,6 +1,7 @@
 import {StrictMode} from 'react'
 import {createRoot} from 'react-dom/client'
 import App from './App'
+import {ApplicationFrame} from './plugins/ApplicationFrame'
 import {PluginFrame} from './plugins/PluginFrame'
 import {emptyPluginState, PluginRuntime} from './plugins/runtime'
 import './styles/base.css'
@@ -20,10 +21,10 @@ async function start() {
     createRoot(document.getElementById('root')!).render(<StrictMode>
         {[...runtime.providers].map(([id, provider]) => <PluginFrame key={id} runtime={runtime}
                                                                      spec={provider.frame}/>)}
-        {runtime.application ? <PluginFrame runtime={runtime} spec={runtime.application}
-                                            fallback={error => <App runtime={runtime} openPlugins
-                                                                    pluginTab={pluginTab}
-                                                                    pluginStartupError={error}/>}/> :
+        {runtime.application ? <ApplicationFrame runtime={runtime} spec={runtime.application}
+                                                 fallback={error => <App runtime={runtime} openPlugins
+                                                                         pluginTab={pluginTab}
+                                                                         pluginStartupError={error}/>}/> :
             <App runtime={runtime} openPlugins={openPlugins} pluginTab={pluginTab}/>}
     </StrictMode>)
 }

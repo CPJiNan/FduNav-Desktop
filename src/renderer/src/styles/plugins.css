@@ -395,6 +395,13 @@
     border: 0;
 }
 
+.plugin-page-layer {
+    position: fixed;
+    z-index: var(--z-toast);
+    overflow: hidden;
+    background: var(--color-bg-surface);
+}
+
 .plugin-drag-region {
     position: absolute;
     -webkit-app-region: drag;

@@ -43,6 +43,15 @@ export interface PluginClient {
         setDragRegions(regions: PluginDragRegion[]): Promise<void>
         openPluginManager(): Promise<void>
     }
+    pages: {
+        open(route: string, region: PluginDragRegion): Promise<void>
+
+        setRegion(region: PluginDragRegion): Promise<void>
+
+        close(): Promise<void>
+
+        onNavigate(callback: (route: PluginRoute) => void): Promise<() => void>
+    }
 
     ready(): void
 
@@ -129,6 +138,12 @@ export function connectPlugin(options: {
                     onMaximizedChanged: callback => subscribe('window.maximized', callback),
                     setDragRegions: regions => windowAction('setDragRegions', regions),
                     openPluginManager: () => windowAction('openPluginManager')
+                },
+                pages: {
+                    open: (route, region) => windowAction('page', 'open', {route, region}),
+                    setRegion: region => windowAction('page', 'region', region),
+                    close: () => windowAction('page', 'close'),
+                    onNavigate: callback => subscribe('page.navigate', callback)
                 }
             }
             resolve(client)
