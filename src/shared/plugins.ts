@@ -122,7 +122,7 @@ export const iconNames = [
     'book', 'info', 'compass', 'close', 'minimize', 'maximize', 'restore', 'filter', 'clean', 'sparkles',
     'todo', 'grip', 'dashboard', 'chat', 'chat-plus', 'send', 'stop', 'pencil', 'square-pen', 'card', 'pin',
     'copy', 'trash', 'star', 'reply', 'attachment', 'inbox', 'forward', 'eye', 'eye-off', 'cup', 'more',
-    'menu', 'puzzle'
+    'menu', 'github', 'puzzle'
 ] as const
 export type IconName = typeof iconNames[number]
 

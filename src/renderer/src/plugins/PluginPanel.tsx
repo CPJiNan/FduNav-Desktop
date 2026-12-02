@@ -99,6 +99,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
     const [url, setUrl] = useState('')
     const [market, setMarket] = useState<MarketState | null>(null)
     const [marketError, setMarketError] = useState('')
+    const [marketLoading, setMarketLoading] = useState(!!api)
     const [download, setDownload] = useState<PluginDownloadProgress | null>(null)
 
     useEffect(() => {
@@ -192,7 +193,11 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
     const blocked = !api || loading || busy
 
     async function loadMarket(force = false) {
-        if (!api) return
+        if (!api) {
+            setMarketLoading(false)
+            return
+        }
+        setMarketLoading(true)
         setMarketError('')
         try {
             const result = await api.market(force)
@@ -200,6 +205,8 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
             else setMarket(result.data)
         } catch {
             setMarketError('无法读取插件市场，请检查网络。')
+        } finally {
+            setMarketLoading(false)
         }
     }
 
@@ -389,7 +396,12 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                         <Icon name="search"/>
                         <h2>没有匹配的插件</h2>
                     </div>}
-                </>) : (<>
+                </>) : marketLoading ? (
+                    <div className="plugins-empty" role="status">
+                        <Icon name="refresh" className="plugins-loading-icon"/>
+                        <h2>正在加载插件市场…</h2>
+                    </div>
+                ) : (<>
                     {marketError && <p className="account-error" role="alert">{marketError}</p>}
                     {market && visibleMarket.length > 0 && <ul className="plugins-grid" aria-label="插件市场">
                         {visibleMarket.map(item => {
@@ -411,14 +423,14 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                                     <span>版本</span>v{installed.manifest.version}
                                 </p>}
                                 <p className="plugin-card-detail"><span>作者</span>{item.author}</p>
-                                <p className="plugin-card-detail">
-                                    <span>仓库</span>
-                                    <a className="plugin-repo-link" href={item.repo}
-                                       onClick={event => {
-                                           event.preventDefault()
-                                           void window.chat?.openSource(item.repo)
-                                       }}>{item.repo}</a>
-                                </p>
+                                <div className="plugin-card-detail">
+                                    <button type="button" className="secondary-button plugin-repo-button"
+                                            title={item.repo}
+                                            onClick={() => void window.chat?.openSource(item.repo)}>
+                                        <Icon name="github"/>
+                                        <span>仓库</span>
+                                    </button>
+                                </div>
                                 <div className="plugin-card-actions">
                                     <button type="button" className="secondary-button"
                                             disabled={!api || busy || !installedReady}
