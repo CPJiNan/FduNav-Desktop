@@ -315,12 +315,6 @@
     color: var(--color-text-primary);
 }
 
-.plugin-repo-button.secondary-button {
-    min-height: var(--size-control-sm);
-    padding: 0 var(--space-3);
-    font-size: var(--font-size-xs);
-}
-
 .plugin-repo-button .icon {
     width: 1rem;
     height: 1rem;

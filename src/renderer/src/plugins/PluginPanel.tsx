@@ -399,7 +399,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                 </>) : marketLoading ? (
                     <div className="plugins-empty" role="status">
                         <Icon name="refresh" className="plugins-loading-icon"/>
-                        <h2>正在加载插件市场…</h2>
+                        <h2>正在加载</h2>
                     </div>
                 ) : (<>
                     {marketError && <p className="account-error" role="alert">{marketError}</p>}
@@ -422,16 +422,13 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                                 {installed && <p className="plugin-card-detail">
                                     <span>版本</span>v{installed.manifest.version}
                                 </p>}
-                                <p className="plugin-card-detail"><span>ID</span>{item.id}</p>
-                                <div className="plugin-card-detail">
+                                <div className="plugin-card-actions">
                                     <button type="button" className="secondary-button plugin-repo-button"
                                             title={item.repo}
                                             onClick={() => void window.chat?.openSource(item.repo)}>
                                         <Icon name="github"/>
                                         <span>仓库</span>
                                     </button>
-                                </div>
-                                <div className="plugin-card-actions">
                                     <button type="button" className="secondary-button"
                                             disabled={!api || busy || !installedReady}
                                             onClick={() => installMarket(item.id)}>
