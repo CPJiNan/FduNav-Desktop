@@ -1,6 +1,6 @@
 import {type FileHandle, mkdir, open, readdir, stat, writeFile} from 'node:fs/promises'
 import {dirname, isAbsolute, join, relative, sep} from 'node:path'
-import {inflateRawSync} from 'node:zlib'
+import {crc32, inflateRawSync} from 'node:zlib'
 import {isPluginAssetPath} from './plugin-manifest'
 
 const packageByteLimit = 256 * 1024 * 1024
@@ -34,7 +34,7 @@ function target(root: string, name: string) {
 
 function findEnd(buffer: Buffer) {
     for (let index = buffer.length - 22; index >= 0; index--) {
-        if (buffer.readUInt32LE(index) === eocdSignature && index + 22 + buffer.readUInt16LE(index + 20) <= buffer.length) {
+        if (buffer.readUInt32LE(index) === eocdSignature && index + 22 + buffer.readUInt16LE(index + 20) === buffer.length) {
             return index
         }
     }
@@ -54,7 +54,7 @@ async function readExact(handler: FileHandle, buffer: Buffer, position: number) 
     }
 }
 
-export async function extractArchive(archive: string, directory: string) {
+export async function extractArchive(archive: string, directory: string, signal?: AbortSignal) {
     const handler = await open(archive, 'r')
     try {
         const {size} = await handler.stat()
@@ -70,8 +70,9 @@ export async function extractArchive(archive: string, directory: string) {
             directoryBytes === 0xffffffff || directoryOffset === 0xffffffff) {
             throw new Error('不支持该插件压缩包格式。')
         }
+        if (buffer.readUInt16LE(end + 8) !== entries) throw new Error('不支持分卷插件压缩包。')
         if (entries === 0 || entries > entryLimit) throw new Error('插件压缩包包含过多文件或为空。')
-        if (directoryBytes > directoryByteLimit || directoryOffset + directoryBytes > size) {
+        if (directoryBytes > directoryByteLimit || directoryOffset + directoryBytes > size - tail + end) {
             throw new Error('插件压缩包格式无效。')
         }
         const central = Buffer.alloc(directoryBytes)
@@ -80,11 +81,13 @@ export async function extractArchive(archive: string, directory: string) {
         let total = 0
         let files = 0
         for (let index = 0; index < entries; index++) {
+            signal?.throwIfAborted()
             if (offset + 46 > central.length || central.readUInt32LE(offset) !== centralSignature) {
                 throw new Error('插件压缩包格式无效。')
             }
             const flags = central.readUInt16LE(offset + 8)
             const method = central.readUInt16LE(offset + 10)
+            const checksum = central.readUInt32LE(offset + 16)
             const compressedBytes = central.readUInt32LE(offset + 20)
             const plainBytes = central.readUInt32LE(offset + 24)
             const nameBytes = central.readUInt16LE(offset + 28)
@@ -92,6 +95,7 @@ export async function extractArchive(archive: string, directory: string) {
             const commentBytes = central.readUInt16LE(offset + 32)
             const attributes = central.readUInt32LE(offset + 38)
             const localOffset = central.readUInt32LE(offset + 42)
+            if (offset + 46 + nameBytes + extraBytes + commentBytes > central.length) throw new Error('插件压缩包目录不完整。')
             const name = normalizeName(central.toString('utf8', offset + 46, offset + 46 + nameBytes))
             offset += 46 + nameBytes + extraBytes + commentBytes
             if (flags & 0x1 || (method !== 0 && method !== 8) || !safeName(name)) {
@@ -114,7 +118,7 @@ export async function extractArchive(archive: string, directory: string) {
             await readExact(handler, local, localOffset)
             if (local.readUInt32LE(0) !== localSignature) throw new Error('插件压缩包格式无效。')
             const dataOffset = localOffset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28)
-            if (compressedBytes > packageByteLimit || dataOffset + compressedBytes > size) {
+            if (compressedBytes > packageByteLimit || dataOffset + compressedBytes > directoryOffset) {
                 throw new Error('插件压缩包格式无效。')
             }
             const compressed = Buffer.alloc(compressedBytes)
@@ -129,7 +133,7 @@ export async function extractArchive(archive: string, directory: string) {
                     throw new Error('插件压缩包内容损坏。')
                 }
             }
-            if (plain.length !== plainBytes) throw new Error('插件压缩包内容损坏。')
+            if (plain.length !== plainBytes || crc32(plain) !== checksum) throw new Error('插件压缩包内容损坏。')
             await mkdir(dirname(path), {recursive: true})
             await writeFile(path, plain, {flag: 'wx', mode: 0o644})
         }

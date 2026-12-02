@@ -151,9 +151,9 @@ export function connectPlugin(options: {
                     openPluginManager: () => windowAction('openPluginManager')
                 },
                 pages: {
-                    open: (route, region) => windowAction('page', 'open', {route, region}),
-                    setRegion: region => windowAction('page', 'region', region),
-                    close: () => windowAction('page', 'close'),
+                    open: (route, region) => connection.request('page', ['open', {route, region}]) as Promise<void>,
+                    setRegion: region => connection.request('page', ['region', region]) as Promise<void>,
+                    close: () => connection.request('page', ['close']) as Promise<void>,
                     onNavigate: callback => subscribe('page.navigate', callback)
                 },
                 storage: {

@@ -8,6 +8,7 @@ export function readSidebarItems(): SidebarItem[] {
 }
 
 export function applySidebarItems(items: SidebarItem[]) {
+    if (items.length === current.length && items.every((item, i) => item.id === current[i].id && item.enabled === current[i].enabled)) return
     current = items
     for (const listener of listeners) listener(current)
 }
@@ -21,8 +22,9 @@ export function onSidebarItemsChange(listener: (items: SidebarItem[]) => void) {
 
 export async function loadSidebarItems() {
     try {
+        const previous = current
         const result = await window.generalSettings?.get()
-        if (result?.ok) applySidebarItems(result.data.sidebar)
+        if (current === previous && result?.ok) applySidebarItems(result.data.sidebar)
     } catch {
         // 读取失败时保留默认布局。
     }

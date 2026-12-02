@@ -1,7 +1,8 @@
 import {rm} from 'node:fs/promises'
 import {net} from 'electron'
+import {awaitWithAbort} from './abortable'
 import type {MarketEntry, MarketState, PluginDownloadProgress} from '../shared/plugins'
-import {type DownloadedPluginArchive, downloadPluginArchive} from './plugin-download'
+import {downloadPluginArchive} from './plugin-download'
 import {isPluginId} from './plugin-manifest'
 import type {PluginStore} from './plugin-store'
 
@@ -18,7 +19,10 @@ type Request = (url: string, init?: RequestInit) => Promise<Response>
 
 async function readLimited(response: Response, limit: number, message: string): Promise<string> {
     const length = Number(response.headers.get('content-length') ?? 0)
-    if (Number.isFinite(length) && length > limit) throw new Error(message)
+    if (Number.isFinite(length) && length > limit) {
+        await response.body?.cancel().catch(() => undefined)
+        throw new Error(message)
+    }
     if (!response.body) throw new Error(message)
     const reader = response.body.getReader()
     const chunks: Uint8Array[] = []
@@ -34,6 +38,8 @@ async function readLimited(response: Response, limit: number, message: string): 
     } catch (error) {
         await reader.cancel().catch(() => undefined)
         throw error
+    } finally {
+        reader.releaseLock()
     }
     const bytes = new Uint8Array(total)
     let offset = 0
@@ -81,7 +87,7 @@ function parseEntry(value: unknown): MarketEntry | null {
 
 export class PluginRegistry {
     private cache: { url: string, at: number, state: MarketState } | null = null
-    private controller: AbortController | null = null
+    private listing: Promise<MarketState> | null = null
     private readonly starCache = new Map<string, { value: number | null, at: number }>()
     private readonly starRequests = new Map<string, Promise<number | null>>()
     private starWindow = {start: 0, count: 0}
@@ -101,8 +107,13 @@ export class PluginRegistry {
     async list(force = false): Promise<MarketState> {
         const url = this.url
         if (!url) return {configured: false, updatedAt: null, entries: [], warnings: []}
-        const now = Date.now()
-        if (!force && this.cache && this.cache.url === url && now - this.cache.at < cacheMs) return this.cache.state
+        if (this.listing) return this.listing
+        if (!force && this.cache && this.cache.url === url && Date.now() - this.cache.at < cacheMs) return this.cache.state
+        this.listing = this.fetchList(url).finally(() => { this.listing = null })
+        return this.listing
+    }
+
+    private async fetchList(url: string): Promise<MarketState> {
         const response = await this.request(url, {
             headers: {accept: 'application/json'},
             signal: AbortSignal.timeout(20_000)
@@ -139,12 +150,8 @@ export class PluginRegistry {
             entries: [...entries.values()].sort((left, right) => left.id.localeCompare(right.id)),
             warnings,
         }
-        this.cache = {url, at: now, state}
+        this.cache = {url, at: Date.now(), state}
         return state
-    }
-
-    cancel() {
-        this.controller?.abort()
     }
 
     async stars(repo: string): Promise<number | null> {
@@ -194,8 +201,10 @@ export class PluginRegistry {
         }
     }
 
-    async install(id: string, onProgress?: (progress: PluginDownloadProgress) => void): Promise<ReturnType<PluginStore['snapshot']>> {
-        const state = await this.list()
+    async install(id: string, signal: AbortSignal, onProgress?: (progress: PluginDownloadProgress) => void): Promise<void> {
+        signal.throwIfAborted()
+        const state = await awaitWithAbort(this.list(), signal)
+        signal.throwIfAborted()
         const target = state.entries.find(item => item.id === id)
         if (!target) throw new Error('市场里没有这个插件。')
         const repo = parseRepo(target.repo)
@@ -203,7 +212,7 @@ export class PluginRegistry {
         const rawUrl = 'https://raw.githubusercontent.com/' + repo.owner + '/' + repo.name + '/HEAD/plugin.json'
         const manifestResponse = await this.request(rawUrl, {
             headers: {accept: 'application/json'},
-            signal: AbortSignal.timeout(20_000)
+            signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)])
         })
         if (!manifestResponse.ok) throw new Error('无法读取插件仓库的 plugin.json（HTTP ' + manifestResponse.status + '）。')
         const manifestText = await readLimited(manifestResponse, manifestByteLimit, '插件仓库 plugin.json 过大。')
@@ -218,28 +227,20 @@ export class PluginRegistry {
             throw new Error('插件仓库 plugin.json 的 id 与市场记录不一致。')
         }
         const assetUrl = 'https://github.com/' + repo.owner + '/' + repo.name + '/releases/latest/download/package.zip'
-        const controller = new AbortController()
-        this.controller = controller
-        let downloaded: DownloadedPluginArchive | undefined
+        signal.throwIfAborted()
+        const downloaded = await downloadPluginArchive({
+            url: assetUrl,
+            source: 'market',
+            signal,
+            onProgress,
+            validateFinalUrl: url => {
+                if (url.protocol !== 'https:') throw new Error('插件下载地址必须使用 HTTPS。')
+            }
+        })
         try {
-            downloaded = await downloadPluginArchive({
-                url: assetUrl,
-                source: 'market',
-                signal: controller.signal,
-                onProgress,
-                validateFinalUrl: url => {
-                    if (url.protocol !== 'https:') throw new Error('插件下载地址必须使用 HTTPS。')
-                }
-            })
-            if (controller.signal.aborted) throw new Error('安装已取消。')
-            await this.store.installArchive(downloaded.file, target.id)
-            return this.store.snapshot(false)
-        } catch (error) {
-            if (controller.signal.aborted) throw new Error('安装已取消。')
-            throw error
+            await this.store.installArchive(downloaded.file, target.id, signal)
         } finally {
-            if (this.controller === controller) this.controller = null
-            if (downloaded) await rm(downloaded.directory, {recursive: true, force: true}).catch(() => undefined)
+            await rm(downloaded.directory, {recursive: true, force: true}).catch(() => undefined)
         }
     }
 }

@@ -1,17 +1,15 @@
-import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
+import {type BusinessContext, type RegisterBusinessHandler, reloadCliWindow} from './business-handlers'
 import {app, type BrowserWindow, dialog, net, protocol, session} from 'electron'
 import {rm} from 'node:fs/promises'
 import {extname, isAbsolute, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import type {Result} from '../shared/accounts'
 import {type PluginDownloadProgress, pluginScheme} from '../shared/plugins'
-import {type DownloadedPluginArchive, downloadPluginArchive} from './plugin-download'
+import {downloadPluginArchive} from './plugin-download'
 import {isPluginId} from './plugin-manifest'
 import {PluginRegistry} from './plugin-registry'
 import {PluginStorage} from './plugin-storage'
 import {PluginStore} from './plugin-store'
-
-let activeDownload: AbortController | null = null
 
 function pluginUrl(input: string) {
     if (input.length > 2048) throw new Error('插件地址过长。')
@@ -66,6 +64,7 @@ export function registerPluginScheme() {
 export async function registerPluginHandlers(register: RegisterBusinessHandler) {
     const store = new PluginStore(join(app.getPath('userData'), 'plugins'))
     await store.load()
+    let activeDownload: AbortController | null = null
     const registry = new PluginRegistry(store)
     const storage = new PluginStorage(join(app.getPath('userData'), 'plugins', 'storage'))
     let safeMode = app.commandLine.hasSwitch('safe-mode')
@@ -131,9 +130,33 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
         if (event.sender && !event.sender.isDestroyed()) event.sender.send('plugins:download-progress', progress)
     }
 
+    const changed = (event: BusinessContext) => {
+        reloadCliWindow(event)
+        return snapshot()
+    }
+
+    async function remoteInstall(event: BusinessContext, install: (signal: AbortSignal) => Promise<void>) {
+        if (activeDownload) throw new Error('已有插件正在安装，请等待完成或先取消。')
+        const controller = new AbortController()
+        activeDownload = controller
+        try {
+            await install(controller.signal)
+            return changed(event)
+        } catch (error) {
+            if (controller.signal.aborted) throw new Error('安装已取消。')
+            throw error
+        } finally {
+            activeDownload = null
+        }
+    }
+
     handle('get', snapshot)
-    handle('reload', async () => {
-        await store.reload()
+    handle('reload', async (_input, event) => {
+        try {
+            await store.reload()
+        } finally {
+            reloadCliWindow(event)
+        }
         return snapshot()
     })
     handle('market', input => registry.list(input === true))
@@ -142,13 +165,13 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
         const value = input && typeof input === 'object' && !Array.isArray(input)
             ? input as Record<string, unknown> : null
         if (!value || !isPluginId(value.id)) throw new Error('插件 ID 无效。')
-        await registry.install(value.id, progress => sendProgress(event, progress))
-        return snapshot()
+        const id = value.id
+        return remoteInstall(event, signal => registry.install(id, signal, progress => sendProgress(event, progress)))
     })
     handle('install-directory', async (input, event) => {
         if (event.source === 'cli') {
             await store.installDirectory(requirePath(input))
-            return snapshot()
+            return changed(event)
         }
         const window = event.window
         if (!window) throw new Error('无法打开插件目录选择器。')
@@ -160,7 +183,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
     handle('install-archive', async (input, event) => {
         if (event.source === 'cli') {
             await store.installArchive(requirePath(input))
-            return snapshot()
+            return changed(event)
         }
         const window = event.window
         if (!window) throw new Error('无法打开插件压缩包选择器。')
@@ -176,29 +199,22 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
     handle('install-url', async (input, event) => {
         if (typeof input !== 'string') throw new Error('插件地址无效。')
         const url = pluginUrl(input)
-        const controller = new AbortController()
-        activeDownload = controller
-        let downloaded: DownloadedPluginArchive | undefined
-        try {
-            downloaded = await downloadPluginArchive({
+        return remoteInstall(event, async signal => {
+            const downloaded = await downloadPluginArchive({
                 url: url.href,
                 source: 'url',
-                signal: controller.signal,
+                signal,
                 onProgress: progress => sendProgress(event, progress),
                 validateFinalUrl: final => {
                     if (!finalUrlAllowed(final)) throw new Error('插件地址必须使用 HTTPS。')
                 }
             })
-            if (controller.signal.aborted) throw new Error('安装已取消。')
-            await store.installArchive(downloaded.file)
-        } catch (error) {
-            if (controller.signal.aborted) throw new Error('安装已取消。')
-            throw error
-        } finally {
-            if (activeDownload === controller) activeDownload = null
-            if (downloaded) await rm(downloaded.directory, {recursive: true, force: true}).catch(() => undefined)
-        }
-        return snapshot()
+            try {
+                await store.installArchive(downloaded.file, undefined, signal)
+            } finally {
+                await rm(downloaded.directory, {recursive: true, force: true}).catch(() => undefined)
+            }
+        })
     })
     const storageRequest = (input: unknown): Record<string, unknown> & { id: string } => {
         const value = input && typeof input === 'object' && !Array.isArray(input)
@@ -225,13 +241,8 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
         await storage.clear(storageRequest(input).id)
     })
     handle('storage-keys', input => storage.keys(storageRequest(input).id))
-    const changed = (event: BusinessContext) => {
-        if (event.source === 'cli' && event.window && !event.window.isDestroyed()) event.window.webContents.reload()
-        return snapshot()
-    }
     handle('cancel-install', () => {
         activeDownload?.abort()
-        registry.cancel()
         return null
     })
     handle('set-enabled', async (input, event) => {

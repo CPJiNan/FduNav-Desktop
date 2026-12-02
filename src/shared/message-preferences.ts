@@ -78,6 +78,8 @@ export interface MessagePreferencesAPI {
     get(): Promise<Result<MessagePreferences>>
 
     save(preferences: MessagePreferences): Promise<Result<MessagePreferences>>
+
+    onChanged(callback: (value: MessagePreferences) => void): () => void
 }
 
 export const emptyMessagePreferences = (): MessagePreferences => ({

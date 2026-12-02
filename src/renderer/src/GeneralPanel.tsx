@@ -39,12 +39,15 @@ export function GeneralPanel() {
     useEffect(() => {
         if (!api) return
         let active = true
+        const previousSidebar = readSidebarItems()
         setBusy(true)
         setError('')
         void api.get().then(result => {
             if (!active) return
-            if (result.ok) setSettings(result.data)
-            else setError(result.error)
+            if (result.ok) {
+                setSettings(result.data)
+                if (readSidebarItems() === previousSidebar) applySidebarItems(result.data.sidebar)
+            } else setError(result.error)
         }).catch(() => {
             if (active) setError('无法读取通用设置，请重试。')
         }).finally(() => {
@@ -56,10 +59,6 @@ export function GeneralPanel() {
     }, [api, retry])
 
     useEffect(() => onSidebarItemsChange(setSidebar), [])
-
-    useEffect(() => {
-        if (settings) applySidebarItems(settings.sidebar)
-    }, [settings])
 
     async function save(action: () => Promise<Result<GeneralSettings>>) {
         if (busy) return
@@ -79,20 +78,22 @@ export function GeneralPanel() {
 
     async function saveSidebar(next: SidebarItem[]) {
         if (!api || busy) return
-        const previous = settings?.sidebar ?? sidebar
+        const previous = readSidebarItems()
         applySidebarItems(next)
         setBusy(true)
         setError('')
         try {
             const result = await api.setSidebar(next)
-            if (result.ok) setSettings(result.data)
-            else {
+            if (result.ok) {
+                setSettings(result.data)
+                if (readSidebarItems() === next) applySidebarItems(result.data.sidebar)
+            } else {
                 setError(result.error)
-                applySidebarItems(previous)
+                if (readSidebarItems() === next) applySidebarItems(previous)
             }
         } catch {
             setError('无法保存侧边栏设置，请重试。')
-            applySidebarItems(previous)
+            if (readSidebarItems() === next) applySidebarItems(previous)
         } finally {
             setBusy(false)
         }

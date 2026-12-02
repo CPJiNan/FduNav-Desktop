@@ -301,7 +301,7 @@ export class CampusResearchService {
             page: 1,
             page_size: limit,
         }, signal))
-        if (!isRecord(payload) || !Array.isArray(payload.items)) {
+        if (!isRecord(payload) || !Array.isArray(payload.items) || payload.items.length > limit) {
             throw new ResearchError('campus_invalid_response', '旦挞课评返回格式发生变化，无法安全读取。', 502)
         }
         const results = payload.items.map(groupSummary)
@@ -314,7 +314,7 @@ export class CampusResearchService {
     async readCourseReviews(username: string, groupId: number, offset: number, limit: number,
                             budget: CampusBudget, signal?: AbortSignal): Promise<CourseReviewPage> {
         if (!positiveInteger(groupId)) throw new ResearchError('invalid_args', '课程组 ID 无效。', 400)
-        const range = this.range(offset, limit)
+        const range = this.range(offset, limit, 20)
         budget.consume()
         const payload = await this.json(await this.get(username, `/v3/course_groups/${groupId}`, undefined, signal))
         const group = groupSummary(payload)
@@ -323,17 +323,24 @@ export class CampusResearchService {
         }
         const {maxContentChars} = this.settings()
         const reviewChars = Math.min(maxContentChars, 1500)
-        const courses = isRecord(payload) && Array.isArray(payload.course_list) ? payload.course_list : []
+        if (!isRecord(payload) || !Array.isArray(payload.course_list)) {
+            throw new ResearchError('campus_invalid_response', '旦挞未返回课程列表。', 502)
+        }
+        const courses = payload.course_list
         const seen = new Set<number>()
         const reviews: CourseReviewItem[] = []
         for (const courseValue of courses) {
-            if (!isRecord(courseValue) || !positiveInteger(courseValue.id)) continue
+            if (!isRecord(courseValue) || !positiveInteger(courseValue.id) || !Array.isArray(courseValue.review_list)) {
+                throw new ResearchError('campus_invalid_response', '旦挞返回的课评列表不完整。', 502)
+            }
             const courseCode = textOf(courseValue.code, 64)
             const courseName = textOf(courseValue.name, 200)
             const teachers = textOf(courseValue.teachers, 300) ?? ''
             const term = termText(courseValue.year, courseValue.semester)
-            const list = Array.isArray(courseValue.review_list) ? courseValue.review_list : []
-            for (const reviewValue of list) {
+            for (const reviewValue of courseValue.review_list) {
+                if (!isRecord(reviewValue) || !positiveInteger(reviewValue.id)) {
+                    throw new ResearchError('campus_invalid_response', '旦挞返回的课评记录格式无效。', 502)
+                }
                 const item = reviewRecord(reviewValue, {
                     group, courseId: courseValue.id, courseCode, courseName, teachers, term,
                 }, reviewChars)
@@ -357,12 +364,12 @@ export class CampusResearchService {
         }
     }
 
-    private range(offset: number, limit: number) {
+    private range(offset: number, limit: number, maximum = 50) {
         if (!Number.isSafeInteger(offset) || offset < 0 || offset > 2_147_483_647) {
             throw new ResearchError('invalid_args', '分页偏移无效。', 400)
         }
-        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
-            throw new ResearchError('invalid_args', '每页条数须为 1–50。', 400)
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > maximum) {
+            throw new ResearchError('invalid_args', `每页条数须为 1–${maximum}。`, 400)
         }
         return {offset, limit}
     }

@@ -27,6 +27,7 @@ function consentSignature(manifest: PluginManifest): string {
         views: Object.entries(manifest.views ?? {}).sort(([left], [right]) => left.localeCompare(right)),
         pages: (manifest.pages ?? []).map(page => [page.id, page.entry]).sort(([left], [right]) => left.localeCompare(right)),
         operations: manifest.operations ? {
+            entry: manifest.operations.entry,
             overrides: [...(manifest.operations.overrides ?? [])].sort(),
             commands: [...(manifest.operations.commands ?? [])].sort(),
         } : null,
@@ -38,7 +39,7 @@ function inside(root: string, path: string) {
     return !!child && child !== '..' && !child.startsWith(`..${sep}`) && !isAbsolute(child)
 }
 
-async function copyPackage(source: string, target: string) {
+async function copyPackage(source: string, target: string, signal?: AbortSignal) {
     const root = await realpath(source)
     let files = 0
     let bytes = 0
@@ -46,6 +47,7 @@ async function copyPackage(source: string, target: string) {
     async function copyDirectory(directory: string, destination: string, prefix = '') {
         await mkdir(destination)
         for (const name of await readdir(directory)) {
+            signal?.throwIfAborted()
             const asset = `${prefix}${name}`
             if (++files > 10_000 || !isPluginAssetPath(asset)) throw new Error('插件包包含过多文件或无效路径。')
             const from = join(directory, name)
@@ -70,7 +72,7 @@ async function copyPackage(source: string, target: string) {
 export class PluginStore {
     private catalog: Catalog = {installed: [], application: null}
     private queue: Promise<unknown> = Promise.resolve()
-    private issues: string[] = []
+    private issues = new Map<string, string>()
     private readError: unknown
     private readonly catalogPath: string
     private readonly packagesPath: string
@@ -82,55 +84,38 @@ export class PluginStore {
 
     async load() {
         this.readError = undefined
-        this.issues = []
+        this.issues.clear()
         try {
             const stored: Catalog = JSON.parse(text(await readFile(this.catalogPath, 'utf8')))
             const installed: Catalog['installed'] = []
-            const issues: string[] = []
             for (const item of stored.installed) {
                 if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(item.directory) || typeof item.enabled !== 'boolean') {
                     throw new Error('插件目录无效。')
                 }
-                const {manifest, drift} = await this.diskManifest(item)
-                const directory = join(this.packagesPath, item.directory)
-                let present = false
+                const saved = parsePluginManifest(item.manifest)
+                let manifest: PluginManifest
                 try {
-                    present = (await lstat(directory)).isDirectory()
+                    manifest = await this.readManifest(item.directory)
+                    if (manifest.id !== saved.id) throw new Error('插件 ID 不一致。')
                 } catch {
-                }
-                if (!present) {
-                    issues.push(`「${manifest.name}」的插件目录缺失，已禁用；请重新安装或卸载。`)
-                    installed.push({...item, manifest, enabled: false})
+                    this.issues.set(saved.id, `「${saved.name}」的清单或入口不可用，已禁用；请重新安装或卸载。`)
+                    installed.push({...item, manifest: saved, enabled: false})
                     continue
                 }
-                installed.push({...item, manifest, enabled: drift ? false : item.enabled})
+                const changed = consentSignature(manifest) !== consentSignature(saved)
+                if (changed && item.enabled) this.issues.set(saved.id, `「${manifest.name}」的声明已变化，请重新确认启用。`)
+                installed.push({...item, manifest, enabled: item.enabled && !changed})
             }
-            let application = stored.application
-            if (application) {
-                const selected = installed.find(item => item.enabled && item.manifest.id === application)
-                const entry = selected?.manifest.views?.app
-                let entryOk = false
-                if (selected && entry) {
-                    try {
-                        entryOk = (await lstat(join(this.packagesPath, selected.directory, entry))).isFile()
-                    } catch {
-                    }
-                }
-                if (!selected || !entryOk) {
-                    issues.push(selected
-                        ? `「${selected.manifest.name}」的整窗入口缺失，已恢复默认界面；请重新安装或更换整窗插件。`
-                        : '原整窗插件不可用，已恢复默认界面。')
-                    application = null
-                }
+            const application = installed.some(item => item.manifest.id === stored.application && item.enabled && item.manifest.views?.app)
+                ? stored.application : null
+            if (stored.application && !application && !this.issues.has(stored.application)) {
+                this.issues.set(stored.application, '原整窗插件不可用，已恢复默认界面。')
             }
-            this.issues = issues
             this.catalog = {installed, application}
         } catch (error) {
-            if (missing(error)) {
-                this.catalog = {installed: [], application: null}
-            } else {
-                this.readError = error
-            }
+            this.catalog = {installed: [], application: null}
+            this.issues.clear()
+            if (!missing(error)) this.readError = error
         }
     }
 
@@ -149,11 +134,11 @@ export class PluginStore {
             installed: this.catalog.installed.map(({manifest, enabled}) => ({manifest, enabled})),
             application: this.catalog.application,
             safeMode,
-            issues: this.issues
+            issues: [...this.issues.values()]
         }
     }
 
-    install(source: string, expectedId?: string) {
+    install(source: string, expectedId?: string, signal?: AbortSignal) {
         return this.change(async () => {
             await mkdir(this.packagesPath, {recursive: true})
             const directory = randomUUID()
@@ -162,18 +147,9 @@ export class PluginStore {
                 throw new Error('请选择独立的插件包目录。')
             }
             try {
-                await copyPackage(source, target)
-                const path = join(target, 'plugin.json')
-                const stat = await lstat(path).catch((error: unknown) => {
-                    if (missing(error)) throw new Error('插件包缺少 plugin.json。')
-                    throw error
-                })
-                if (!stat.isFile() || stat.size > manifestByteLimit) throw new Error('插件配置文件无效。')
-                const manifest = parsePluginManifest(JSON.parse(text(await readFile(path, 'utf8'))))
+                await copyPackage(source, target, signal)
+                const manifest = await this.readManifest(directory)
                 if (expectedId && manifest.id !== expectedId) throw new Error('插件包 id 与市场记录不一致。')
-                for (const entry of new Set(pluginEntries(manifest))) {
-                    if (!(await lstat(join(target, entry)).catch(() => null))?.isFile()) throw new Error(`插件入口 ${entry} 不存在。`)
-                }
                 const existing = this.catalog.installed.find(item => item.manifest.id === manifest.id)
                 if (!existing && this.catalog.installed.length >= 64) throw new Error('最多可安装 64 个插件。')
                 const consentChanged = !!existing && consentSignature(existing.manifest) !== consentSignature(manifest)
@@ -183,7 +159,8 @@ export class PluginStore {
                     : [...this.catalog.installed, {manifest, directory, enabled: false}]
                 const application = this.catalog.application === manifest.id && (!manifest.views?.app || consentChanged)
                     ? null : this.catalog.application
-                await this.save({installed, application})
+                await this.save({installed, application}, signal)
+                this.issues.delete(manifest.id)
                 if (existing) await this.deletePackage(existing.directory)
             } catch (error) {
                 await this.deletePackage(directory)
@@ -196,11 +173,11 @@ export class PluginStore {
         await this.install(await packageRoot(source))
     }
 
-    async installArchive(archive: string, expectedId?: string) {
+    async installArchive(archive: string, expectedId?: string, signal?: AbortSignal) {
         const temporary = await mkdtemp(join(tmpdir(), 'fdunav-plugin-'))
         try {
-            await extractArchive(archive, temporary)
-            await this.install(await packageRoot(temporary), expectedId)
+            await extractArchive(archive, temporary, signal)
+            await this.install(await packageRoot(temporary), expectedId, signal)
         } finally {
             await rm(temporary, {recursive: true, force: true}).catch(() => undefined)
         }
@@ -211,6 +188,10 @@ export class PluginStore {
             const plugin = this.catalog.installed.find(item => item.manifest.id === id)
             if (!plugin) throw new Error('找不到该插件。')
             if (enabled) {
+                const current = await this.readManifest(plugin.directory)
+                if (current.id !== id || consentSignature(current) !== consentSignature(plugin.manifest)) {
+                    throw new Error('插件声明已变化，请刷新后重新确认。')
+                }
                 const views = Object.keys(plugin.manifest.views ?? {}).filter(view => view !== 'app')
                 const overrides = plugin.manifest.operations?.overrides ?? []
                 const conflict = this.catalog.installed.find(item => item !== plugin && item.enabled && (
@@ -223,6 +204,7 @@ export class PluginStore {
                 installed: this.catalog.installed.map(item => item === plugin ? {...item, enabled} : item),
                 application: !enabled && this.catalog.application === id ? null : this.catalog.application
             })
+            if (enabled) this.issues.delete(id)
         })
     }
 
@@ -243,6 +225,7 @@ export class PluginStore {
                 installed: this.catalog.installed.filter(item => item !== plugin),
                 application: this.catalog.application === id ? null : this.catalog.application
             })
+            this.issues.delete(id)
             await this.deletePackage(plugin.directory)
         })
     }
@@ -258,30 +241,32 @@ export class PluginStore {
         return file
     }
 
-    private async diskManifest(item: Package): Promise<{ manifest: PluginManifest, drift: boolean }> {
-        try {
-            const file = join(this.packagesPath, item.directory, 'plugin.json')
-            const stat = await lstat(file)
-            if (!stat.isFile() || stat.size > manifestByteLimit) return {
-                manifest: parsePluginManifest(item.manifest),
-                drift: false
+    private async readManifest(directory: string): Promise<PluginManifest> {
+        const root = join(this.packagesPath, directory)
+        if (!(await lstat(root)).isDirectory()) throw new Error('插件目录无效。')
+        const path = join(root, 'plugin.json')
+        const stat = await lstat(path).catch((error: unknown) => {
+            if (missing(error)) throw new Error('插件包缺少 plugin.json。')
+            throw error
+        })
+        if (!stat.isFile() || stat.size > manifestByteLimit) throw new Error('插件配置文件无效。')
+        const manifest = parsePluginManifest(JSON.parse(text(await readFile(path, 'utf8'))))
+        const resolvedRoot = await realpath(root)
+        for (const entry of new Set(pluginEntries(manifest))) {
+            const file = join(root, entry)
+            if (!(await lstat(file).catch(() => null))?.isFile() || !inside(resolvedRoot, await realpath(file))) {
+                throw new Error(`插件入口 ${entry} 不可用。`)
             }
-            const manifest = parsePluginManifest(JSON.parse(text(await readFile(file, 'utf8'))))
-            if (manifest.id !== item.manifest.id) return {manifest: parsePluginManifest(item.manifest), drift: false}
-            return {
-                manifest,
-                drift: consentSignature(manifest) !== consentSignature(parsePluginManifest(item.manifest))
-            }
-        } catch {
-            return {manifest: parsePluginManifest(item.manifest), drift: false}
         }
+        return manifest
     }
 
-    private async save(catalog: Catalog) {
+    private async save(catalog: Catalog, signal?: AbortSignal) {
         const temporary = `${this.catalogPath}.${randomUUID()}.tmp`
         try {
             await mkdir(this.packagesPath, {recursive: true})
             await writeFile(temporary, JSON.stringify(catalog), {flag: 'wx'})
+            signal?.throwIfAborted()
             await rename(temporary, this.catalogPath)
             this.catalog = catalog
         } finally {

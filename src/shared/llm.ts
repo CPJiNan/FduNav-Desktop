@@ -105,6 +105,7 @@ export function validateLlmSettings(input: unknown, requireModel = true): Result
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
         return {ok: false, error: '接口地址须使用 HTTP 或 HTTPS。'}
     }
+    if (url.username || url.password) return {ok: false, error: '接口地址不能包含用户名或密码。'}
     if (/\/(chat\/completions|responses)\/?$/i.test(url.pathname)) {
         return {ok: false, error: '填写的地址不应该带有 /chat/completions 或 /responses。'}
     }

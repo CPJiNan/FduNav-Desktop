@@ -34,7 +34,7 @@ import {
     type PluginViewState
 } from '../../shared/plugins'
 import type {SidebarItemId} from '../../shared/general-settings'
-import {loadSidebarItems, onSidebarItemsChange, readSidebarItems} from './sidebar'
+import {applySidebarItems, loadSidebarItems, onSidebarItemsChange, readSidebarItems} from './sidebar'
 import './styles/app.css'
 
 const tabs = [
@@ -154,14 +154,20 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
     }, [showSettings, tab])
 
     useEffect(() => {
+        const unsubscribe = onSidebarItemsChange(setSidebarItems)
+        const stop = window.generalSettings?.onSidebarChanged(applySidebarItems)
         void loadSidebarItems()
-        return onSidebarItemsChange(setSidebarItems)
+        return () => {
+            unsubscribe()
+            stop?.()
+        }
     }, [])
 
-    const hiddenPage = !page.startsWith('plugin.') && !sidebarItems.some(item => item.id === page && item.enabled)
     useEffect(() => {
-        if (hiddenPage) setPage('dashboard')
-    }, [hiddenPage])
+        const first = sidebarItems.find(item => item.enabled)
+        if (first) setPage(current => current.startsWith('plugin.') || sidebarItems.some(item => item.id === current && item.enabled)
+            ? current : first.id)
+    }, [sidebarItems])
 
     useEffect(() => {
         function onKey(event: globalThis.KeyboardEvent) {

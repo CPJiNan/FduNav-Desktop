@@ -52,4 +52,6 @@ export interface GeneralSettingsAPI {
     setCloseAction(action: CloseAction): Promise<Result<GeneralSettings>>
 
     setSidebar(items: SidebarItem[]): Promise<Result<GeneralSettings>>
+
+    onSidebarChanged(callback: (items: SidebarItem[]) => void): () => void
 }

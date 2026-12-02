@@ -64,6 +64,8 @@ async function downloadOnce(options: PluginDownloadOptions, attempt: number): Pr
     const signal = options.signal ? AbortSignal.any([options.signal, idle.signal]) : idle.signal
     let idleTimedOut = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    let response: Response | undefined
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
     let directory = ''
     let received = 0
     let total: number | null = null
@@ -92,10 +94,9 @@ async function downloadOnce(options: PluginDownloadOptions, attempt: number): Pr
     try {
         resetIdle()
         emit(true)
-        const response = await net.fetch(options.url, {redirect: 'follow', signal})
+        response = await net.fetch(options.url, {redirect: 'follow', signal})
         resetIdle()
         if (!response.ok) {
-            if (response.body) await response.body.cancel().catch(() => undefined)
             throw new DownloadError(`下载插件失败（HTTP ${response.status}）。`,
                 response.status === 408 || response.status === 429 || response.status >= 500)
         }
@@ -106,8 +107,10 @@ async function downloadOnce(options: PluginDownloadOptions, attempt: number): Pr
                 throw new DownloadError(error instanceof Error ? error.message : '插件下载地址无效。', false)
             }
         }
-        const length = Number(response.headers.get('content-length') ?? 0)
-        total = Number.isFinite(length) && length > 0 ? length : null
+        const length = response.headers.get('content-length')
+        const encoding = response.headers.get('content-encoding')?.trim().toLowerCase()
+        const bytes = length !== null && /^\d+$/.test(length) ? Number(length) : NaN
+        total = (!encoding || encoding === 'identity') && Number.isSafeInteger(bytes) ? bytes : null
         if (total !== null && total > pluginArchiveByteLimit) {
             throw new DownloadError('插件压缩包不能超过 256 MiB。', false)
         }
@@ -118,20 +121,21 @@ async function downloadOnce(options: PluginDownloadOptions, attempt: number): Pr
         const handle = await open(file, 'w')
         try {
             emit(true)
-            const reader = response.body.getReader()
+            reader = response.body.getReader()
             for (; ;) {
                 const {done, value} = await reader.read()
                 if (done) break
                 resetIdle()
                 received += value.byteLength
                 if (received > pluginArchiveByteLimit) throw new DownloadError('插件压缩包不能超过 256 MiB。', false)
-                await handle.write(value)
+                await handle.writeFile(value)
                 resetIdle()
                 emit()
             }
         } finally {
             await handle.close()
         }
+        if (total !== null && total !== received) throw new DownloadError('插件下载内容不完整。', true)
         emit(true)
         return {file, directory}
     } catch (error) {
@@ -143,6 +147,12 @@ async function downloadOnce(options: PluginDownloadOptions, attempt: number): Pr
         throw error
     } finally {
         if (timer) clearTimeout(timer)
+        if (reader) {
+            await reader.cancel().catch(() => undefined)
+            reader.releaseLock()
+        } else {
+            await response?.body?.cancel().catch(() => undefined)
+        }
     }
 }
 
