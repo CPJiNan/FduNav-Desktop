@@ -137,6 +137,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
         return snapshot()
     })
     handle('market', input => registry.list(input === true))
+    handle('stars', input => typeof input === 'string' ? registry.stars(input) : null)
     handle('install-market', async (input, event) => {
         const value = input && typeof input === 'object' && !Array.isArray(input)
             ? input as Record<string, unknown> : null

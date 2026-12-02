@@ -266,6 +266,35 @@
     line-height: var(--line-height-tight);
 }
 
+.plugin-card-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.plugin-card-title h2 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plugin-stars {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.plugin-stars .icon {
+    width: 14px;
+    height: 14px;
+}
+
 .plugin-card-meta {
     color: var(--color-text-muted);
     font-size: var(--font-size-xs);

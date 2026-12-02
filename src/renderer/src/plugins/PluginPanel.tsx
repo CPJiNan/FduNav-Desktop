@@ -63,6 +63,34 @@ function formatBytes(bytes: number) {
     return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[index] ?? 'GB'}`
 }
 
+function StarCount({repo}: { repo: string }) {
+    const api = window.plugins
+    const [stars, setStars] = useState<number | null | undefined>(undefined)
+
+    useEffect(() => {
+        let active = true
+        if (!api?.stars) {
+            setStars(null)
+            return
+        }
+        void api.stars(repo).then(result => {
+            if (active) setStars(result.ok ? result.data : null)
+        }).catch(() => {
+            if (active) setStars(null)
+        })
+        return () => {
+            active = false
+        }
+    }, [api, repo])
+
+    if (stars === null) return null
+    return <span className="plugin-stars"
+                 title={stars === undefined ? '正在加载 GitHub Star 数' : `GitHub Star：${stars}`}>
+        <Icon name="star"/>
+        <span>{stars === undefined ? '…' : stars.toLocaleString('zh-CN')}</span>
+    </span>
+}
+
 function DownloadStatus({progress}: { progress: PluginDownloadProgress }) {
     const percent = progress.total !== null && progress.total > 0
         ? Math.min(100, Math.round(progress.received / progress.total * 100))
@@ -410,7 +438,10 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                                 <div className="plugin-card-head">
                                     <span className="plugin-card-icon"><Icon name="puzzle"/></span>
                                     <div className="plugin-card-heading">
-                                        <h2>{item.name}</h2>
+                                        <div className="plugin-card-title">
+                                            <h2>{item.name}</h2>
+                                            <StarCount repo={item.repo}/>
+                                        </div>
                                         <span className="plugin-card-meta">{item.author}</span>
                                     </div>
                                     {installed && <span className="plugin-state is-enabled">

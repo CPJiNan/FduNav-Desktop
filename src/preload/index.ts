@@ -222,6 +222,7 @@ const plugins: PluginManagerAPI = {
     get: () => ipcRenderer.invoke('plugins:get'),
     reload: () => ipcRenderer.invoke('plugins:reload'),
     market: force => ipcRenderer.invoke('plugins:market', force === true),
+    stars: repo => ipcRenderer.invoke('plugins:stars', repo),
     installFromMarket: id => ipcRenderer.invoke('plugins:install-market', {id}),
     cancelInstall: () => ipcRenderer.invoke('plugins:cancel-install'),
     installFromDirectory: () => ipcRenderer.invoke('plugins:install-directory'),

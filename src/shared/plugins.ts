@@ -210,6 +210,8 @@ export interface PluginManagerAPI {
 
     market(force?: boolean): Promise<Result<MarketState>>
 
+    stars(repo: string): Promise<Result<number | null>>
+
     installFromMarket(id: string): Promise<Result<PluginState>>
 
     cancelInstall(): Promise<void>

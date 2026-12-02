@@ -10,6 +10,9 @@ export const defaultRegistryUrl = 'https://raw.githubusercontent.com/CPJiNan/Fdu
 const cacheMs = 5 * 60 * 1000
 const registryByteLimit = 2 * 1024 * 1024
 const manifestByteLimit = 64 * 1024
+const starCacheMs = 10 * 60 * 1000
+const starFailureCacheMs = 2 * 60 * 1000
+const starRequestsPerHour = 60
 
 type Request = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -79,6 +82,9 @@ function parseEntry(value: unknown): MarketEntry | null {
 export class PluginRegistry {
     private cache: { url: string, at: number, state: MarketState } | null = null
     private controller: AbortController | null = null
+    private readonly starCache = new Map<string, { value: number | null, at: number }>()
+    private readonly starRequests = new Map<string, Promise<number | null>>()
+    private starWindow = {start: 0, count: 0}
 
     constructor(private store: PluginStore,
                 private options: { url?: string, request?: Request } = {}) {
@@ -139,6 +145,53 @@ export class PluginRegistry {
 
     cancel() {
         this.controller?.abort()
+    }
+
+    async stars(repo: string): Promise<number | null> {
+        const target = parseRepo(repo)
+        if (!target) return null
+        const cached = this.starCache.get(target.url)
+        if (cached && Date.now() - cached.at < (cached.value === null ? starFailureCacheMs : starCacheMs)) {
+            return cached.value
+        }
+        const pending = this.starRequests.get(target.url)
+        if (pending) return pending
+        if (!this.allowStarRequest()) {
+            this.starCache.set(target.url, {value: null, at: Date.now()})
+            return null
+        }
+        const request = this.fetchStars(target).then(value => {
+            this.starCache.set(target.url, {value, at: Date.now()})
+            return value
+        }).finally(() => this.starRequests.delete(target.url))
+        this.starRequests.set(target.url, request)
+        return request
+    }
+
+    private allowStarRequest() {
+        const now = Date.now()
+        if (now - this.starWindow.start >= 60 * 60 * 1000) this.starWindow = {start: now, count: 0}
+        if (this.starWindow.count >= starRequestsPerHour) return false
+        this.starWindow.count++
+        return true
+    }
+
+    private async fetchStars(repo: Repo): Promise<number | null> {
+        try {
+            const response = await this.request(`https://api.github.com/repos/${repo.owner}/${repo.name}`, {
+                headers: {
+                    accept: 'application/vnd.github+json',
+                    'x-github-api-version': '2022-11-28'
+                },
+                signal: AbortSignal.timeout(10_000)
+            })
+            if (!response.ok) return null
+            const data = await response.json() as { stargazers_count?: unknown }
+            return typeof data.stargazers_count === 'number' && Number.isFinite(data.stargazers_count)
+                ? Math.max(0, Math.trunc(data.stargazers_count)) : null
+        } catch {
+            return null
+        }
     }
 
     async install(id: string, onProgress?: (progress: PluginDownloadProgress) => void): Promise<ReturnType<PluginStore['snapshot']>> {
