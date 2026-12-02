@@ -3,6 +3,7 @@ import type {Result} from '../../../shared/accounts'
 import {
     type InstalledPlugin,
     type MarketState,
+    type PluginDownloadProgress,
     pluginPermissions,
     type PluginState,
     type PluginView
@@ -50,6 +51,37 @@ function pluginTags(plugin: InstalledPlugin) {
     return tags
 }
 
+function formatBytes(bytes: number) {
+    if (bytes < 1024) return `${bytes} B`
+    const units = ['KB', 'MB', 'GB']
+    let value = bytes / 1024
+    let index = 0
+    while (value >= 1024 && index < units.length - 1) {
+        value /= 1024
+        index++
+    }
+    return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[index] ?? 'GB'}`
+}
+
+function DownloadStatus({progress}: { progress: PluginDownloadProgress }) {
+    const percent = progress.total !== null && progress.total > 0
+        ? Math.min(100, Math.round(progress.received / progress.total * 100))
+        : null
+    const size = progress.total
+        ? `${formatBytes(progress.received)} / ${formatBytes(progress.total)}`
+        : `已下载 ${formatBytes(progress.received)}`
+    const sourceLabel = progress.source === 'market' ? '正在从插件市场下载' : '正在从 URL 下载'
+    const label = progress.attempt > 1 ? `正在重试（${progress.attempt}/${progress.attempts}）` : sourceLabel
+    return <div className="plugins-download" role="status">
+        <div className="plugins-download-head">
+            <span>{label}</span>
+            <span>{percent === null ? size : `${percent}% · ${size}`}</span>
+        </div>
+        <progress aria-label="插件下载进度" max={progress.total ?? undefined}
+                  value={progress.total ? Math.min(progress.received, progress.total) : undefined}/>
+    </div>
+}
+
 export function PluginPanel({startupError, initialTab = 'local'}: {
     startupError?: string; initialTab?: PanelTab
 }) {
@@ -67,6 +99,12 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
     const [url, setUrl] = useState('')
     const [market, setMarket] = useState<MarketState | null>(null)
     const [marketError, setMarketError] = useState('')
+    const [download, setDownload] = useState<PluginDownloadProgress | null>(null)
+
+    useEffect(() => {
+        if (!api?.onDownloadProgress) return
+        return api.onDownloadProgress(setDownload)
+    }, [api])
 
     useEffect(() => {
         if (!installer) return
@@ -113,6 +151,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
         if (busy) return
         setBusy(true)
         setError('')
+        setDownload(null)
         try {
             const result = await action()
             setConfirmation(null)
@@ -123,6 +162,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
             setError('插件操作失败，请重试。')
         } finally {
             setBusy(false)
+            setDownload(null)
         }
     }
 
@@ -257,6 +297,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                 </div>
             </div>
         </header>
+        {download && busy && installer !== 'url' && <DownloadStatus progress={download}/>}
         {state.issues.length > 0 && <ul className="plugins-issues" role="status">
             {state.issues.map(issue => <li key={issue}>{issue}</li>)}
         </ul>}
@@ -418,6 +459,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                     <input type="url" required autoFocus disabled={busy} placeholder="https://example.com/plugin.zip"
                            aria-label="插件压缩包地址" value={url}
                            onChange={event => setUrl(event.target.value)}/>
+                    {download && busy && <DownloadStatus progress={download}/>}
                     {error && <p className="account-error" role="alert">{error}</p>}
                     <div className="plugins-install-actions">
                         <button type="button" className="secondary-button"

@@ -169,6 +169,14 @@ export interface MarketState {
     warnings: string[]
 }
 
+export interface PluginDownloadProgress {
+    source: 'market' | 'url'
+    received: number
+    total: number | null
+    attempt: number
+    attempts: number
+}
+
 export interface PluginManagerAPI {
     get(): Promise<Result<PluginState>>
 
@@ -177,6 +185,8 @@ export interface PluginManagerAPI {
     installFromMarket(id: string): Promise<Result<PluginState>>
 
     cancelInstall(): Promise<void>
+
+    onDownloadProgress(callback: (progress: PluginDownloadProgress) => void): () => void
 
     reload(): Promise<Result<PluginState>>
 

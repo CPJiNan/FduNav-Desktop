@@ -17,7 +17,7 @@ import type {LibraryAPI} from '../shared/library'
 import type {WeatherAPI} from '../shared/weather'
 import type {MailAPI} from '../shared/mail'
 import type {ResearchAPI} from '../shared/research'
-import type {PluginManagerAPI, PluginServices, WindowControlsAPI} from '../shared/plugins'
+import type {PluginDownloadProgress, PluginManagerAPI, PluginServices, WindowControlsAPI} from '../shared/plugins'
 
 const mail: MailAPI = {
     accounts: () => ipcRenderer.invoke('mail:accounts'),
@@ -221,6 +221,11 @@ const plugins: PluginManagerAPI = {
     installFromDirectory: () => ipcRenderer.invoke('plugins:install-directory'),
     installFromArchive: () => ipcRenderer.invoke('plugins:install-archive'),
     installFromUrl: url => ipcRenderer.invoke('plugins:install-url', url),
+    onDownloadProgress: callback => {
+        const listener = (_event: IpcRendererEvent, progress: PluginDownloadProgress) => callback(progress)
+        ipcRenderer.on('plugins:download-progress', listener)
+        return () => ipcRenderer.removeListener('plugins:download-progress', listener)
+    },
     setEnabled: (id, enabled) => ipcRenderer.invoke('plugins:set-enabled', {id, enabled}),
     selectApplication: id => ipcRenderer.invoke('plugins:select-application', id),
     remove: id => ipcRenderer.invoke('plugins:remove', id),

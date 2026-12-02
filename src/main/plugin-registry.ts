@@ -1,7 +1,7 @@
-import {mkdtemp, open, rm} from 'node:fs/promises'
-import {tmpdir} from 'node:os'
-import {join} from 'node:path'
-import type {MarketEntry, MarketState} from '../shared/plugins'
+import {rm} from 'node:fs/promises'
+import {net} from 'electron'
+import type {MarketEntry, MarketState, PluginDownloadProgress} from '../shared/plugins'
+import {type DownloadedPluginArchive, downloadPluginArchive} from './plugin-download'
 import {isPluginId} from './plugin-manifest'
 import type {PluginStore} from './plugin-store'
 
@@ -10,7 +10,8 @@ export const defaultRegistryUrl = 'https://raw.githubusercontent.com/CPJiNan/Fdu
 const cacheMs = 5 * 60 * 1000
 const registryByteLimit = 2 * 1024 * 1024
 const manifestByteLimit = 64 * 1024
-const downloadByteLimit = 256 * 1024 * 1024
+
+type Request = (url: string, init?: RequestInit) => Promise<Response>
 
 async function readLimited(response: Response, limit: number, message: string): Promise<string> {
     const length = Number(response.headers.get('content-length') ?? 0)
@@ -80,11 +81,11 @@ export class PluginRegistry {
     private controller: AbortController | null = null
 
     constructor(private store: PluginStore,
-                private options: { url?: string, request?: typeof fetch } = {}) {
+                private options: { url?: string, request?: Request } = {}) {
     }
 
-    private get request() {
-        return this.options.request ?? fetch
+    private get request(): Request {
+        return this.options.request ?? ((url, init) => net.fetch(url, init))
     }
 
     private get url() {
@@ -140,7 +141,7 @@ export class PluginRegistry {
         this.controller?.abort()
     }
 
-    async install(id: string): Promise<ReturnType<PluginStore['snapshot']>> {
+    async install(id: string, onProgress?: (progress: PluginDownloadProgress) => void): Promise<ReturnType<PluginStore['snapshot']>> {
         const state = await this.list()
         const target = state.entries.find(item => item.id === id)
         if (!target) throw new Error('市场里没有这个插件。')
@@ -166,41 +167,26 @@ export class PluginRegistry {
         const assetUrl = 'https://github.com/' + repo.owner + '/' + repo.name + '/releases/latest/download/package.zip'
         const controller = new AbortController()
         this.controller = controller
-        const timeout = AbortSignal.timeout(120_000)
-        let file = ''
-        let directory = ''
+        let downloaded: DownloadedPluginArchive | undefined
         try {
-            const response = await fetch(assetUrl, {
-                redirect: 'follow',
-                signal: AbortSignal.any([controller.signal, timeout])
-            })
-            if (!response.ok) throw new Error('下载插件失败（HTTP ' + response.status + '）。')
-            if (!response.body) throw new Error('下载插件失败。')
-            directory = await mkdtemp(join(tmpdir(), 'fdunav-market-'))
-            file = join(directory, 'package.zip')
-            const handle = await open(file, 'w')
-            try {
-                const reader = response.body.getReader()
-                let total = 0
-                for (; ;) {
-                    const {done, value} = await reader.read()
-                    if (done) break
-                    total += value.byteLength
-                    if (total > downloadByteLimit) throw new Error('插件包不能超过 256 MiB。')
-                    await handle.write(value)
+            downloaded = await downloadPluginArchive({
+                url: assetUrl,
+                source: 'market',
+                signal: controller.signal,
+                onProgress,
+                validateFinalUrl: url => {
+                    if (url.protocol !== 'https:') throw new Error('插件下载地址必须使用 HTTPS。')
                 }
-            } finally {
-                await handle.close()
-            }
+            })
             if (controller.signal.aborted) throw new Error('安装已取消。')
-            await this.store.installArchive(file, target.id)
+            await this.store.installArchive(downloaded.file, target.id)
             return this.store.snapshot(false)
         } catch (error) {
             if (controller.signal.aborted) throw new Error('安装已取消。')
             throw error
         } finally {
             if (this.controller === controller) this.controller = null
-            if (directory) await rm(directory, {recursive: true, force: true}).catch(() => undefined)
+            if (downloaded) await rm(downloaded.directory, {recursive: true, force: true}).catch(() => undefined)
         }
     }
 }
