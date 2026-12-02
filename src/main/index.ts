@@ -28,6 +28,8 @@ import {registerWeatherHandlers} from './weather'
 import {registerGeneralSettingsHandlers} from './general-settings'
 import {registerAppInfoHandlers} from './app-info'
 import {registerResearchHandlers} from './research'
+import {registerCoursePlanningHandlers} from './course-planning'
+import {registerCourseSearchHandlers} from './course-search'
 import {registerPluginHandlers, registerPluginScheme} from './plugins'
 import {createBusinessHandlers} from './business-handlers'
 import {answerCli, cliEndpoint} from './cli-bridge'
@@ -202,6 +204,8 @@ const ready = app.whenReady().then(async () => {
         const todos = registerTodoHandlers(database, accounts, register, showMainWindow)
         const llm = registerLlmHandlers(database, register)
         const research = registerResearchHandlers(database, accounts, register)
+        registerCoursePlanningHandlers(database, accounts, research, register)
+        registerCourseSearchHandlers(accounts, research, register, llm)
         const notices = registerNoticeHandlers(database, accounts, llm, register, showMainWindow)
         const mail = registerMailHandlers(database, accounts, register)
         registerChatHandlers(database, accounts, llm, notices, calendar, todos, mail, research, register)

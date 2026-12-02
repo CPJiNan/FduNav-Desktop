@@ -1,5 +1,5 @@
 import type {LlmConnectionTest} from '../shared/llm'
-import {defaultConnectionTestPrompt} from '../shared/llm-prompts'
+import {defaultConnectionTestPrompt} from '../shared/llm-prompts.ts'
 
 export interface Connection {
     baseUrl: string;

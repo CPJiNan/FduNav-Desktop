@@ -17,6 +17,8 @@ import type {LibraryAPI} from '../shared/library'
 import type {WeatherAPI} from '../shared/weather'
 import type {MailAPI} from '../shared/mail'
 import type {ResearchAPI} from '../shared/research'
+import type {CoursePlanningAPI} from '../shared/course-planning'
+import type {CourseSearchAPI} from '../shared/course-search'
 import type {PluginManagerAPI, PluginServices, WindowControlsAPI} from '../shared/plugins'
 
 const mail: MailAPI = {
@@ -142,6 +144,25 @@ const llm: LlmAPI = {
     models: input => ipcRenderer.invoke('llm:models', input),
 }
 
+const coursePlanning: CoursePlanningAPI = {
+    get: () => ipcRenderer.invoke('course-planning:get'),
+    sync: () => ipcRenderer.invoke('course-planning:sync'),
+    importText: text => ipcRenderer.invoke('course-planning:import', text),
+    saveSelection: input => ipcRenderer.invoke('course-planning:selection', input),
+    openSource: () => ipcRenderer.invoke('course-planning:open-source'),
+    searchReviews: query => ipcRenderer.invoke('course-planning:search-reviews', query),
+    readReviews: input => ipcRenderer.invoke('course-planning:read-reviews', input),
+}
+
+const courseSearch: CourseSearchAPI = {
+    insights: input => ipcRenderer.invoke('course-search:insights', input),
+    discussions: input => ipcRenderer.invoke('course-search:discussions', input),
+    groups: input => ipcRenderer.invoke('course-search:groups', input),
+    reviews: input => ipcRenderer.invoke('course-search:reviews', input),
+    posts: input => ipcRenderer.invoke('course-search:posts', input),
+    thread: input => ipcRenderer.invoke('course-search:thread', input),
+}
+
 const research: ResearchAPI = {
     get: () => ipcRenderer.invoke('research:get'),
     save: input => ipcRenderer.invoke('research:save', input),
@@ -207,7 +228,7 @@ const accounts: AccountAPI = {
 }
 
 const services: PluginServices = {
-    accounts, appInfo, calendar, campusCard, chat, generalSettings, library, llm, mail, memory,
+    accounts, appInfo, calendar, campusCard, coursePlanning, courseSearch, chat, generalSettings, library, llm, mail, memory,
     messagePreferences, notices, notificationSettings, research, sources, timetable, todos, weather
 }
 contextBridge.exposeInMainWorld('fdunavServices', services)

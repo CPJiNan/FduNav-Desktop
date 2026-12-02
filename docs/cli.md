@@ -52,6 +52,23 @@
 | `campus-card open-records` | —                           | `null`                                 |
 | `campus-card balance`      | `boolean`（强制刷新，可选） | `{balance: string, updatedAt: string}` |
 
+## course-search
+
+| 命令 | 参数 | 返回 |
+|------|------|------|
+| `course-search insights` | `{course: string, teacher?: string}` | 按教师整理的评价要点、真实课评均分、引用依据、读取范围与限制 |
+| `course-search groups` | `{query: string, page?: number}` | 课程组、`nextPage` |
+| `course-search reviews` | `{groupId: number, offset?: number, teacher?: string}` | 课评、可读条数、`nextOffset`、教师列表 |
+| `course-search posts` | `{query: string, offset?: number}` | 普通帖子楼层、`nextOffset` |
+| `course-search discussions` | `{course: string, teacher?: string, intelligent: boolean, cursor?: string}` | 筛选后的讨论、待核实标记、`cursor`、检索词与筛选状态 |
+| `course-search thread` | `{holeId: number, offset?: number}` | 原帖讨论楼层、回复数、`nextOffset` |
+
+需要应用账号和有效旦挞登录。教师筛选在课评分页前执行；`nextOffset` 为 `null` 仅表示本次服务响应已到末尾。
+
+`insights` 需要已配置且启用的 LLM。检索课程全称、代码、简称及所有已知教师的姓名/拼音首字母（最多 64 词），自动翻页（每词最多 6 页、每页 50 条、共 192 个搜索分页），并行读取、提取后综合给分、授课、作业、考核、考勤、难度与选课建议。缩写根据主楼、相邻回复及已知教师消歧，教师体验未明确课程时单独标注。相关性、售卖排除与评价提取合并处理，售卖主楼整帖排除，提问不作为评价；引用可核对，均分仅来自有效原课评评分。单次最多读取 8 个匹配课程组、80 个帖子、240 个来源分页（每帖最多 6 页）、60 万正文字符，180 秒总超时；限制和失败通过 `warnings` / `coverage` 明示，不代表覆盖平台全部历史。LLM 整理或筛选格式无效时返回错误，不以原文冒充整理结果。
+
+`discussions` 的后续请求携带上次返回的 `cursor`，并保持课程、教师和智能模式一致。智能模式使用当前 LLM 配置；不可用时返回 `basic` 与原因。售卖内容会被排除，游标 10 分钟有效，仅存内存。
+
 ## chat
 
 | 命令                  | 参数                                                  | 返回                                       |

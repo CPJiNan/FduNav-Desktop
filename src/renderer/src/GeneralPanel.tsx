@@ -22,6 +22,7 @@ const sidebarLabels: Record<SidebarItemId, { label: string; icon: IconName }> = 
     mail: {label: '邮箱', icon: 'mail'},
     calendar: {label: '日历', icon: 'calendar'},
     todos: {label: '待办', icon: 'todo'},
+    courses: {label: '课程评价', icon: 'book'},
 }
 
 export function GeneralPanel() {

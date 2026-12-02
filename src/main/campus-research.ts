@@ -1,79 +1,10 @@
 import type {CampusAuthService} from './campus-auth'
-import {ResearchError} from './research-error'
-
-export interface CampusPost {
-    holeId: number
-    floorId: number
-    content: string
-    timeCreated: string
-    timeUpdated: string | null
-    truncated: boolean
-    redacted: boolean
-}
-
-export interface CampusThread {
-    id: number
-    timeCreated: string
-    timeUpdated: string | null
-    reply: number | null
-}
-
-export interface CampusPage {
-    results: CampusPost[]
-    offset: number
-    limit: number
-    rawCount: number
-    nextOffset: number | null
-    complete: false
-    notice: string
-    thread?: CampusThread
-}
-
-export interface CourseGroupSummary {
-    id: number
-    name: string
-    code: string | null
-    department: string | null
-    credits: string | null
-    weekHour: number | null
-    courseCount: number | null
-    reviewCount: number | null
-    teachers: string[]
-}
-
-export interface CourseReviewItem {
-    courseGroupId: number
-    courseId: number
-    reviewId: number
-    courseCode: string | null
-    courseName: string | null
-    teachers: string
-    term: string
-    title: string
-    content: string
-    rank: string
-    helpful: number
-    timeCreated: string | null
-    truncated: boolean
-    redacted: boolean
-}
-
-export interface CourseSearchPage {
-    results: CourseGroupSummary[]
-    notice: string
-}
-
-export interface CourseReviewPage {
-    group: CourseGroupSummary
-    results: CourseReviewItem[]
-    offset: number
-    limit: number
-    rawCount: number
-    totalCount: number
-    nextOffset: number | null
-    complete: false
-    notice: string
-}
+import {ResearchError} from './research-error.ts'
+import type {CourseGroupSummary, CourseReviewItem, CourseSearchPage, CourseReviewPage} from '../shared/course-planning'
+export type {CourseGroupSummary, CourseReviewItem, CourseSearchPage, CourseReviewPage} from '../shared/course-planning'
+import type {CampusPost, CampusThread, CampusPage} from '../shared/course-search'
+import {containsCourseTerm, isMaterialSale} from '../shared/course-search.ts'
+export type {CampusPost, CampusThread, CampusPage} from '../shared/course-search'
 
 export class CampusBudget {
     pages = 0
@@ -139,7 +70,7 @@ function groupSummary(value: unknown): CourseGroupSummary | null {
         : ''
     const teachers = Array.isArray(value.course_list)
         ? [...new Set(value.course_list.map(item => isRecord(item) ? textOf(item.teachers, 300) : null)
-            .filter((item): item is string => !!item))].slice(0, 12)
+            .filter((item): item is string => !!item))]
         : []
     return {
         id: value.id,
@@ -273,11 +204,11 @@ export class CampusResearchService {
     }
 
     async readThread(username: string, holeId: number, offset: number, limit: number,
-                     budget: CampusBudget, signal?: AbortSignal): Promise<CampusPage> {
+                     budget: CampusBudget, signal?: AbortSignal, knownThread?: CampusThread): Promise<CampusPage> {
         if (!positiveInteger(holeId)) throw new ResearchError('invalid_args', '洞号无效。', 400)
         const range = this.range(offset, limit)
         budget.consume()
-        const detail = threadRecord(await this.json(await this.get(username, `/holes/${holeId}`, undefined, signal)))
+        const detail = knownThread ?? threadRecord(await this.json(await this.get(username, `/holes/${holeId}`, undefined, signal)))
         if (!detail || detail.id !== holeId) {
             throw new ResearchError('campus_invalid_response', '旦挞返回了不匹配的帖子。', 502)
         }
@@ -289,16 +220,17 @@ export class CampusResearchService {
     }
 
     async searchCourseReviews(username: string, query: string, limit: number,
-                              budget: CampusBudget, signal?: AbortSignal): Promise<CourseSearchPage> {
+                              budget: CampusBudget, signal?: AbortSignal, page = 1): Promise<CourseSearchPage> {
         const text = query.trim()
         if (!text || text.length > 200) throw new ResearchError('invalid_args', '课评搜索词须为 1–200 个字符。', 400)
         if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10) {
             throw new ResearchError('invalid_args', '课评搜索返回条数须为 1–10。', 400)
         }
+        if (!Number.isSafeInteger(page) || page < 1 || page > 2_147_483_647) throw new ResearchError('invalid_args', '课程组页码无效。', 400)
         budget.consume()
         const payload = await this.json(await this.get(username, '/v3/course_groups/search', {
             query: text,
-            page: 1,
+            page,
             page_size: limit,
         }, signal))
         if (!isRecord(payload) || !Array.isArray(payload.items)) {
@@ -312,7 +244,8 @@ export class CampusResearchService {
     }
 
     async readCourseReviews(username: string, groupId: number, offset: number, limit: number,
-                            budget: CampusBudget, signal?: AbortSignal): Promise<CourseReviewPage> {
+                            budget: CampusBudget, signal?: AbortSignal,
+                            options: {teacher?: string; fullText?: boolean; excludeSales?: boolean; all?: boolean} = {}): Promise<CourseReviewPage> {
         if (!positiveInteger(groupId)) throw new ResearchError('invalid_args', '课程组 ID 无效。', 400)
         const range = this.range(offset, limit)
         budget.consume()
@@ -322,7 +255,7 @@ export class CampusResearchService {
             throw new ResearchError('campus_invalid_response', '旦挞返回了不匹配的课程组。', 502)
         }
         const {maxContentChars} = this.settings()
-        const reviewChars = Math.min(maxContentChars, 1500)
+        const reviewChars = options.fullText ? maxContentChars : Math.min(maxContentChars, 1500)
         const courses = isRecord(payload) && Array.isArray(payload.course_list) ? payload.course_list : []
         const seen = new Set<number>()
         const reviews: CourseReviewItem[] = []
@@ -343,15 +276,20 @@ export class CampusResearchService {
             }
         }
         reviews.sort((a, b) => (b.timeCreated ?? '').localeCompare(a.timeCreated ?? '') || b.reviewId - a.reviewId)
-        const page = reviews.slice(range.offset, range.offset + range.limit)
+        const teachers = [...new Set(reviews.map(review => review.teachers).filter(Boolean))]
+        const matching = reviews.filter(review => (!options.teacher || containsCourseTerm(review.teachers, options.teacher)) &&
+            (!options.excludeSales || !isMaterialSale(`${review.title}\n${review.content}`)))
+        // The endpoint already returns the entire course group. Insight generation reads it once.
+        const page = options.all ? matching : matching.slice(range.offset, range.offset + range.limit)
         return {
             group,
             results: page,
             offset: range.offset,
             limit: range.limit,
             rawCount: page.length,
-            totalCount: reviews.length,
-            nextOffset: range.offset + page.length < reviews.length ? range.offset + page.length : null,
+            totalCount: matching.length,
+            availableTeachers: teachers,
+            nextOffset: !options.all && range.offset + page.length < matching.length ? range.offset + page.length : null,
             complete: false,
             notice: courseNotice,
         }

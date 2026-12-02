@@ -3,9 +3,82 @@ import type {CookieJar} from 'tough-cookie'
 import {isAuthUrl, validateUrl} from './fudan-auth'
 import {fetchNoticeImage, imageDataUrl} from './notice-image'
 import {requestSourceImage} from './source-fetch'
+import {academicHomeUrl, type StudyPlan} from '../shared/course-planning'
+import {parseStudyPlan} from './study-plan-parser'
+import {isStudyPlanPage, studyPlanNavigationScript, studyPlanSnapshotScript, type StudyPlanPage} from './study-plan-navigation'
 
 const PARTITION = 'fdunav-reader'
 const wait = (milliseconds: number) => new Promise(resolve => setTimeout(resolve, milliseconds))
+
+/** Discover the school's plan entry from its menu instead of guessing a private API. */
+export async function readStudyPlan(jar: CookieJar | null): Promise<StudyPlan> {
+    if (!jar) throw new Error('请先登录账号。')
+    const reader = session.fromPartition(PARTITION)
+    await seedCookies(jar, reader)
+    const window = new BrowserWindow({show: false, width: 1280, height: 900,
+        webPreferences: {session: reader, sandbox: true, contextIsolation: true, nodeIntegration: false}})
+    const attempted = new Set<string>()
+    let entryOpened = false
+    let entryOpenedAt = 0
+    const allowed = (value: string) => {
+        try {return new URL(value).origin === new URL(academicHomeUrl).origin} catch {return false}
+    }
+    // Some menu entries open target=_blank; keep the read-only page in this reader.
+    window.webContents.setWindowOpenHandler(({url}) => {
+        if (allowed(url)) {
+            entryOpened = true
+            entryOpenedAt = Date.now()
+            void window.loadURL(url).catch(() => {})
+        }
+        return {action: 'deny'}
+    })
+    window.webContents.on('will-navigate', (event, next) => {
+        try {validateUrl(next)} catch {event.preventDefault()}
+    })
+    const deadline = Date.now() + 45_000
+    const timer = setTimeout(() => {if (!window.isDestroyed()) window.destroy()}, 45_000)
+    let lastError = '未能在教务菜单中找到个人培养方案。请确认账号有该功能的访问权限，稍后重试同步。'
+    try {
+        await window.loadURL(academicHomeUrl)
+        while (!window.isDestroyed() && Date.now() < deadline) {
+            const current = window.webContents.getURL()
+            if (isAuthUrl(current)) throw new Error('教务系统会话已失效，请重新验证账号后同步。')
+            // Inspect each live frame directly, including iframe tabs without their own title.
+            const frames = window.webContents.mainFrame.framesInSubtree.filter(frame => allowed(frame.url))
+            let actionTaken = false
+            for (const frame of frames) {
+                const page = await frame.executeJavaScript(studyPlanSnapshotScript).catch(() => null) as StudyPlanPage | null
+                if (!page) continue // Navigation can replace a frame between observations.
+                if (isStudyPlanPage(page, entryOpened)) {
+                    try {return parseStudyPlan(page.html, 'synced', page.url)} catch {
+                        if (entryOpened) lastError = '已打开培养方案，但未读取到课程表。请等待教务页面加载完成后重试；原有方案已保留。'
+                    }
+                }
+                // Let the selected entry load before trying any next-level menu.
+                if (actionTaken || (entryOpened && Date.now() - entryOpenedAt < 2500)) continue
+                const action = await frame.executeJavaScript(
+                    studyPlanNavigationScript([...attempted])).catch(() => null) as {kind: string; key: string} | null
+                if (action) {
+                    attempted.add(action.key)
+                    actionTaken = true
+                    if (action.kind === 'entry') {
+                        entryOpened = true
+                        entryOpenedAt = Date.now()
+                        lastError = '已找到培养方案入口，但页面尚未返回可读取的课程表，请稍后重试。'
+                    }
+                }
+            }
+            await wait(500)
+        }
+        throw new Error(lastError)
+    } catch (error) {
+        if (Date.now() >= deadline || window.isDestroyed()) throw new Error(lastError)
+        throw error
+    } finally {
+        clearTimeout(timer)
+        if (!window.isDestroyed()) window.destroy()
+    }
+}
 
 export async function clearReaderSession() {
     for (const window of readerWindows.values()) if (!window.isDestroyed()) window.destroy()

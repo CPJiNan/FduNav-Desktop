@@ -5,6 +5,7 @@ import {AccountPanel} from './AccountPanel'
 import {NoticesPage} from './NoticesPage'
 import {CalendarPage} from './CalendarPage'
 import {TodosPage} from './TodosPage'
+import {CourseSearchPage} from './CourseSearchPage'
 import {MessagePreferencesPanel} from './MessagePreferencesPanel'
 import {SourcesPanel} from './SourcesPanel'
 import {LlmPanel} from './LlmPanel'
@@ -60,6 +61,7 @@ const railItems: Record<SidebarItemId, RailItem> = {
     mail: {label: '邮箱', icon: 'mail'},
     calendar: {label: '日历', icon: 'calendar'},
     todos: {label: '待办', icon: 'todo'},
+    courses: {label: '课程评价', icon: 'book'},
 }
 
 export default function App({runtime, openPlugins = false, pluginTab = 'local', pluginStartupError}: {
@@ -90,6 +92,7 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
     const showNoticesPage = !showSettings && page === 'notices'
     const showCalendarPage = !showSettings && page === 'calendar'
     const showTodosPage = !showSettings && page === 'todos'
+    const showCoursesPage = !showSettings && page === 'courses'
     const showDashboardPage = !showSettings && page === 'dashboard'
     const showChatPage = !showSettings && page === 'chat'
     const showMailPage = !showSettings && page === 'mail'
@@ -343,6 +346,10 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
                                              setTab('account');
                                              setSettings(true)
                                          }}/>, {notice: noticeToOpen})}
+                        {showCoursesPage && canShowPage && view('page.courses',
+                            <CourseSearchPage key={`${account?.username}-${account?.lastLogin}`}
+                                onResearchSettings={() => {setTab('research'); setSettings(true)}}
+                                onLlmSettings={() => {setTab('llm'); setSettings(true)}}/>)}
                         {showChatPage && canShowPage && view('page.chat',
                             <ChatPage key={account?.username} username={account?.username ?? ''}
                                       onOpenNotice={notice => {

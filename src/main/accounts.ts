@@ -17,6 +17,7 @@ import {
     readAuthenticatedImage,
     readAuthenticatedPage,
     readExamPage as readExamPageFromBrowser,
+    readStudyPlan as readStudyPlanFromBrowser,
     readMyFudanPage as readMyFudanPageFromBrowser
 } from './authenticated-page'
 import type {AccountState, LoginInput, Result, Theme} from '../shared/accounts'
@@ -172,6 +173,13 @@ export class AccountService {
 
     async readExamPage(): Promise<string | null> {
         return readExamPageFromBrowser(this.jar)
+    }
+
+    async readStudyPlan() {
+        return this.exclusive(async () => {
+            if (this.state.status !== 'signed-in' || !this.jar) throw new AuthError('请先登录账号。')
+            return readStudyPlanFromBrowser(this.jar)
+        })
     }
 
     async readMyFudanPage(): Promise<string | null> {

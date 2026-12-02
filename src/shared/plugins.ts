@@ -12,6 +12,8 @@ import type {MessagePreferencesAPI} from './message-preferences'
 import type {Notice, NoticesAPI} from './notices'
 import type {NotificationSettingsAPI} from './notification-settings'
 import type {ResearchAPI} from './research'
+import type {CoursePlanningAPI} from './course-planning'
+import type {CourseSearchAPI} from './course-search'
 import type {SourcesAPI} from './sources'
 import type {TimetableAPI} from './timetable'
 import type {TodosAPI} from './todos'
@@ -25,6 +27,8 @@ export interface PluginServices {
     appInfo: AppInfoAPI
     calendar: CalendarAPI
     campusCard: CampusCardAPI
+    coursePlanning: CoursePlanningAPI
+    courseSearch: CourseSearchAPI
     chat: ChatAPI
     generalSettings: GeneralSettingsAPI
     library: LibraryAPI
@@ -46,6 +50,8 @@ export const pluginPermissions: Record<keyof PluginServices, string> = {
     appInfo: '应用信息',
     calendar: '日历',
     campusCard: '校园卡',
+    coursePlanning: '培养方案与选课规划',
+    courseSearch: '课程评价与相关帖子',
     chat: '聊天与会话记录',
     generalSettings: '通用设置',
     library: '图书馆',
@@ -67,6 +73,8 @@ export const pluginPermissionDetails: Record<keyof PluginServices, string> = {
     appInfo: '读取应用版本号，并打开项目主页',
     calendar: '读取并修改你的日程',
     campusCard: '读取校园卡余额',
+    coursePlanning: '读取与同步培养方案、修改备选课程，并读取旦挞课评',
+    courseSearch: '检索旦挞课评和帖子，读取上下文；智能筛选会将脱敏片段发往已配置的 LLM',
     chat: '读取全部聊天记录，发起对话，删除或清空会话',
     generalSettings: '修改通用设置（含开机启动、关闭行为）',
     library: '读取图书馆人数',
@@ -102,7 +110,7 @@ export const pluginOverrides = [
 ] as const satisfies readonly PluginOperation[]
 export type PluginOverride = typeof pluginOverrides[number]
 
-export const pluginBuiltinPages = ['dashboard', 'notices', 'chat', 'mail', 'calendar', 'todos'] as const
+export const pluginBuiltinPages = ['dashboard', 'notices', 'chat', 'mail', 'calendar', 'todos', 'courses'] as const
 export const pluginBuiltinSettings = [
     'general', 'notifications', 'account', 'messages', 'sources', 'llm', 'research', 'mail', 'about'
 ] as const

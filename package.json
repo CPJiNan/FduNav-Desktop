@@ -16,6 +16,8 @@
   "scripts": {
     "dev": "electron-vite dev",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test:course-planning": "node --experimental-transform-types --test tests/course-planning.test.ts tests/course-planning-service.test.ts tests/study-plan-navigation.test.ts",
+    "test:course-search": "node --experimental-transform-types --test tests/course-search.test.ts tests/course-discussions.test.ts tests/course-insights.test.ts tests/course-retrieval.test.ts",
     "build": "npm run typecheck && electron-vite build",
     "build:win": "node -e \"require.resolve('@napi-rs/canvas-win32-x64-msvc')\" && npm run build && npx --yes electron-builder@26.18.0 --win --x64 --publish never",
     "build:mac": "node -e \"require.resolve('@napi-rs/canvas-darwin-arm64')\" && npm run build && npx --yes electron-builder@26.18.0 --mac --arm64 --publish never"

@@ -17,6 +17,7 @@ import {
 } from '../shared/notification-settings'
 import type {Notice, NoticeList, NoticeRef, NoticeRelevanceChoice, ParsedNotice} from '../shared/notices'
 import type {Timetable} from '../shared/timetable'
+import type {PlanningState} from '../shared/course-planning'
 import {type CalendarEvent, weekStartDate} from '../shared/calendar'
 import {type CalendarReminderMinutes, isCalendarReminderMinutes} from '../shared/calendar-reminders'
 import type {Todo} from '../shared/todos'
@@ -109,6 +110,9 @@ export class AppDatabase {
             CREATE TABLE IF NOT EXISTS timetable_cache (
                 username TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL,
                 PRIMARY KEY (username, kind)
+            );
+            CREATE TABLE IF NOT EXISTS course_planning (
+                username TEXT PRIMARY KEY, data TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS calendar_events (
                 username TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL,
@@ -838,7 +842,17 @@ export class AppDatabase {
     }
 
     clearAccount() {
-        this.db.exec('DELETE FROM account; DELETE FROM timetable_cache; PRAGMA wal_checkpoint(TRUNCATE);')
+        this.db.exec('DELETE FROM account; DELETE FROM timetable_cache; DELETE FROM course_planning; PRAGMA wal_checkpoint(TRUNCATE);')
+    }
+
+    getCoursePlanning(username: string): PlanningState {
+        const row = this.db.prepare('SELECT data FROM course_planning WHERE username = ?').get(username)
+        return row ? JSON.parse(String(row.data)) as PlanningState : {plan: null, selectedCodes: [], targetCredits: 20}
+    }
+
+    saveCoursePlanning(username: string, state: PlanningState) {
+        this.db.prepare('INSERT INTO course_planning (username, data) VALUES (?, ?) ON CONFLICT(username) DO UPDATE SET data = excluded.data')
+            .run(username, JSON.stringify(state))
     }
 
     getTimetable(username: string, kind: Timetable['kind']): Timetable | null {
