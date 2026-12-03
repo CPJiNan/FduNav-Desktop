@@ -96,15 +96,15 @@ function DownloadStatus({progress}: { progress: PluginDownloadProgress }) {
     const percent = progress.total !== null && progress.total > 0
         ? Math.min(100, Math.round(progress.received / progress.total * 100))
         : null
-    const size = progress.total
+    const size = progress.total !== null && progress.total > 0
         ? `${formatBytes(progress.received)} / ${formatBytes(progress.total)}`
-        : `已下载 ${formatBytes(progress.received)}`
+        : ''
     const sourceLabel = progress.source === 'market' ? '正在从插件市场下载' : '正在从 URL 下载'
     const label = progress.attempt > 1 ? `正在重试（${progress.attempt}/${progress.attempts}）` : sourceLabel
     return <div className="plugins-download" role="status">
         <div className="plugins-download-head">
             <span>{label}</span>
-            <span>{percent === null ? size : `${percent}% · ${size}`}</span>
+            <span>{percent === null ? '' : `${percent}% ${size}`}</span>
         </div>
         <progress aria-label="插件下载进度" max={progress.total ?? undefined}
                   value={progress.total ? Math.min(progress.received, progress.total) : undefined}/>
