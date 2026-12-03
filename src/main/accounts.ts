@@ -26,6 +26,7 @@ import {readCampusCardWithBrowser} from './campus-card-browser'
 import {resolveCourseReplay} from './course-replay-browser'
 import {courseReplayLoginUrl, courseReplayUrl} from './course-replay-data'
 import {syncMyFudanPreferences} from './my-fudan-preferences'
+import {syncCourseBatch} from './course-planner-browser'
 
 const signedOut = (): AccountState => ({username: null, status: 'signed-out', lastLogin: null, message: ''})
 
@@ -207,6 +208,14 @@ export class AccountService {
     async openCampusCardRecords(parent?: BrowserWindow): Promise<void> {
         if (this.state.status !== 'signed-in' || !this.jar) throw new AuthError('请先登录账号。')
         await openAuthenticatedPage('https://ecard.fudan.edu.cn/epay/consume/index', this.jar, parent, '校园卡消费记录')
+    }
+
+    async courseBatch(parent?: BrowserWindow) {
+        const owner = this.state.username
+        if (!owner || !this.jar || this.state.status !== 'signed-in') throw new AuthError('请先登录复旦账号。')
+        const batch = await syncCourseBatch(this.jar, owner, parent)
+        if (this.state.username !== owner || this.state.status !== 'signed-in') throw new AuthError('账号已变更，请重新同步。')
+        return batch
     }
 
     async readImage(url: string, referer: string): Promise<string> {

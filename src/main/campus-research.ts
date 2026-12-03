@@ -1,5 +1,7 @@
 import type {CampusAuthService} from './campus-auth'
 import {ResearchError} from './research-error'
+import type {ForumFloor, ForumPage, ForumPost} from '../shared/treehole'
+import {imageDataUrl} from './notice-image'
 
 export interface CampusPost {
     holeId: number
@@ -252,9 +254,126 @@ function reviewRecord(value: unknown, context: {
     }
 }
 
+function forumFloor(raw: unknown, holeId: number): ForumFloor | null {
+    if (!isRecord(raw) || raw.hole_id !== holeId || !positiveInteger(raw.id)) return null
+    function content(row: Record<string, unknown>) {
+        if (row.deleted) return '该楼层已删除'
+        if (row.fold_v2) return '已折叠：' + row.fold_v2
+        return typeof row.content === 'string' ? row.content : ''
+    }
+    const mentions = Array.isArray(raw.mention) ? raw.mention.filter(isRecord) : []
+    const quote = mentions.find(floor => floor.id === raw.reply_to) ?? mentions[0]
+    return {
+        id: raw.id,
+        number: countOf(raw.ranking) ?? 0,
+        created: timeText(raw.time_created) ?? '',
+        author: textOf(raw.anonyname, 100) ?? '匿名',
+        text: content(raw),
+        quote: !raw.deleted && !raw.fold_v2 && quote
+            ? {author: textOf(quote.anonyname, 100) ?? '匿名', text: content(quote)}
+            : null
+    }
+}
+
+function forumPost(row: unknown): ForumPost | null {
+    const thread = threadRecord(row)
+    if (!thread || !isRecord(row) || !Number.isFinite(Date.parse(thread.timeCreated))) {
+        throw new Error('无法识别树洞帖子。')
+    }
+    const floors = isRecord(row.floors) ? row.floors : {}
+    if (row.deleted === true || row.time_deleted || (isRecord(floors.first_floor) && floors.first_floor.deleted === true)) {
+        return null
+    }
+    return {
+        id: thread.id,
+        created: thread.timeCreated,
+        views: countOf(row.view) ?? 0,
+        replies: thread.reply ?? 0,
+        tags: Array.isArray(row.tags) ? row.tags.flatMap(tag => isRecord(tag) && typeof tag.name === 'string' ? [tag.name] : []) : [],
+        first: forumFloor(floors.first_floor, thread.id),
+        last: forumFloor(floors.last_floor, thread.id)
+    }
+}
+
 export class CampusResearchService {
     constructor(private auth: CampusAuthService,
                 private settings: () => { maxContentChars: number; timeoutMs: number }) {
+    }
+
+    async listPosts(username: string, before: string | null): Promise<ForumPage<ForumPost, string>> {
+        if (before !== null && (typeof before !== 'string' || before.length > 64 || !Number.isFinite(Date.parse(before)))) {
+            throw new Error('帖子分页时间无效。')
+        }
+        const params = {order: 'time_created', size: 10, ...(before ? {offset: before} : {})}
+        const rows = await this.json(await this.get(username, '/holes', params))
+        if (!Array.isArray(rows)) throw new Error('无法识别树洞列表。')
+        const ordered = rows.map(row => ({post: forumPost(row), created: threadRecord(row)!.timeCreated}))
+            .sort((a, b) => Date.parse(b.created) - Date.parse(a.created) || (b.post?.id ?? 0) - (a.post?.id ?? 0))
+        const oldest = ordered.at(-1)?.created
+        return {
+            items: ordered.flatMap(r => r.post ? [r.post] : []),
+            next: rows.length === 10 && oldest && oldest !== before ? oldest : null
+        }
+    }
+
+    async searchCandidates(username: string, query: string, accurate: boolean, offset: number, endTime: number | null) {
+        if (typeof query !== 'string' || !query.trim() || query.length > 128 || typeof accurate !== 'boolean' ||
+            !Number.isSafeInteger(offset) || offset < 0 || offset > 10000 ||
+            (endTime !== null && (!Number.isSafeInteger(endTime) || endTime <= 0))) {
+            throw new Error('树洞搜索参数无效。')
+        }
+        const size = 20
+        const rows = await this.json(await this.get(username, '/floors/search', {
+            search: query,
+            accurate: String(accurate),
+            offset,
+            size,
+            ...(endTime === null ? {} : {end_time: endTime})
+        }))
+        if (!Array.isArray(rows)) throw new Error('无法识别树洞搜索结果。')
+        const openings = new Map<number, number>()
+        for (const row of rows) {
+            if (isRecord(row) && row.ranking === 0 && !row.deleted && !row.fold_v2 && positiveInteger(row.hole_id) && positiveInteger(row.id)) {
+                openings.set(row.hole_id, row.id)
+            }
+            if (openings.size >= 4) break
+        }
+        const items: ForumPost[] = []
+        const ids = [...openings.keys()]
+        for (let i = 0; i < ids.length; i += 2) {
+            const details = await Promise.all(ids.slice(i, i + 2).map(async id => {
+                const response = await this.auth.get(username, '/holes/' + id, undefined, this.settings().timeoutMs)
+                if (response.status === 404) return null
+                if (!response.ok) throw new Error('树洞搜索结果详情暂不可用。')
+                const post = forumPost(await this.json(response))
+                return post?.id === id && post.first?.id === openings.get(id) && !post.first?.text.startsWith('已折叠：') ? post : null
+            }))
+            for (const post of details) if (post) items.push(post)
+        }
+        return {items, next: rows.length >= size && offset + size <= 10000 ? offset + size : null}
+    }
+
+    async image(username: string, url: string) {
+        const response = await this.auth.getAsset(username, url, 20_000)
+        if (!response.ok) throw new Error('树洞图片加载失败。')
+        const length = Number(response.headers.get('content-length') ?? 0)
+        if (Number.isFinite(length) && length > 12 * 1024 * 1024) throw new Error('树洞图片过大。')
+        const data = new Uint8Array(await response.arrayBuffer())
+        return imageDataUrl(data)
+    }
+
+    async listFloors(username: string, id: number, offset: number): Promise<ForumPage<ForumFloor, number>> {
+        if (!positiveInteger(id)) throw new Error('洞号无效。')
+        const range = this.range(offset, 30)
+        const rows = await this.json(await this.get(username, `/holes/${id}/floors`, {
+            offset,
+            size: range.limit,
+            sort: 'asc',
+            order_by: 'id'
+        }))
+        if (!Array.isArray(rows)) throw new Error('无法识别树洞楼层。')
+        const items = rows.map(row => forumFloor(row, id)).filter((floor): floor is ForumFloor => floor !== null)
+        return {items, next: rows.length === range.limit ? offset + rows.length : null}
     }
 
     async searchPosts(username: string, query: string, offset: number, limit: number,

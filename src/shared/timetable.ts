@@ -1,4 +1,5 @@
 import type {Result} from './accounts'
+import type {CourseBatch} from './course-planner'
 
 export interface Semester {
     id: string
@@ -28,6 +29,8 @@ export interface Timetable {
 }
 
 export interface TimetableAPI {
+    courseBatch(): Promise<Result<CourseBatch>>
+
     cached(): Promise<Result<Timetable | null>>
 
     get(options?: { refresh?: boolean; semesterId?: string }): Promise<Result<Timetable>>

@@ -7,7 +7,7 @@ import {type CampusAuthStatus, type CampusState, readCampusTokens} from '../shar
 const AUTH_BASE = 'https://auth.fduhole.com/api'
 const FORUM_BASE = 'https://forum.fduhole.com/api'
 const DANKE_BASE = 'https://danke.fduhole.com/api'
-const forumPath = /^\/(?:floors\/search|holes\/[1-9][0-9]{0,18}(?:\/floors)?)$/
+const forumPath = /^\/(?:floors\/search|holes(?:\/[1-9][0-9]{0,18}(?:\/floors)?)?)$/
 const dankePath = /^\/(?:v3\/course_groups\/search|v3\/course_groups\/[1-9][0-9]{0,18}|courses\/[A-Za-z0-9_-]{1,64}\/reviews)$/
 
 interface Tokens {
@@ -95,6 +95,41 @@ export class CampusAuthService {
         tokens = this.tokens.get(username) ?? tokens
         response = await this.requestWithRetry(url.href, {
             method: 'GET', headers: {Authorization: `Bearer ${tokens.access}`}, signal
+        }, timeoutMs)
+        this.assertCurrent(username, generation)
+        if (response.status === 401) {
+            this.invalidAccess.set(username, tokens.access)
+            this.statuses.set(username, 'expired')
+            throw new ResearchError('campus_auth_failed', '旦挞认证已失效，请重新登录。', 401)
+        }
+        return response
+    }
+
+    async getAsset(username: string, rawUrl: string, timeoutMs: number): Promise<Response> {
+        let url: URL
+        try {
+            url = new URL(rawUrl)
+        } catch {
+            throw new ResearchError('campus_invalid_asset', '树洞图片地址无效。', 400)
+        }
+        if (url.protocol !== 'https:' || !(url.hostname === 'fduhole.com' || url.hostname.endsWith('.fduhole.com')) ||
+            url.username || url.password || url.search.length > 4096) {
+            throw new ResearchError('campus_invalid_asset', '树洞图片地址无效。', 400)
+        }
+        const generation = this.generation(username)
+        let tokens = await this.load(username)
+        this.assertCurrent(username, generation)
+        if (!tokens) throw this.missingError(username)
+        let response = await this.requestWithRetry(url.href, {
+            method: 'GET', headers: {Authorization: `Bearer ${tokens.access}`}
+        }, timeoutMs)
+        this.assertCurrent(username, generation)
+        if (response.status !== 401) return response
+        await this.refresh(username, tokens.access, generation)
+        this.assertCurrent(username, generation)
+        tokens = this.tokens.get(username) ?? tokens
+        response = await this.requestWithRetry(url.href, {
+            method: 'GET', headers: {Authorization: `Bearer ${tokens.access}`}
         }, timeoutMs)
         this.assertCurrent(username, generation)
         if (response.status === 401) {

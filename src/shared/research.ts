@@ -1,4 +1,5 @@
 import type {Result} from './accounts'
+import type {ForumFloor, ForumPage, ForumPost} from './treehole'
 
 export const researchSourceModes = ['auto', 'web', 'all'] as const
 export type ResearchSourceMode = typeof researchSourceModes[number]
@@ -68,6 +69,14 @@ export interface CampusLoginInput {
 }
 
 export interface ResearchAPI {
+    posts(before: string | null): Promise<Result<ForumPage<ForumPost, string>>>
+
+    searchCandidates(query: string, accurate: boolean, offset: number, endTime: number | null): Promise<Result<ForumPage<ForumPost, number>>>
+
+    image(url: string): Promise<Result<string>>
+
+    floors(id: number, offset: number): Promise<Result<ForumPage<ForumFloor, number>>>
+
     get(): Promise<Result<ResearchSettings>>
 
     save(input: ResearchSettingsInput): Promise<Result<ResearchSettings>>

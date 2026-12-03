@@ -133,6 +133,7 @@ const calendar: CalendarAPI = {
 }
 
 const timetable: TimetableAPI = {
+    courseBatch: () => ipcRenderer.invoke('timetable:course-batch'),
     cached: () => ipcRenderer.invoke('timetable:cached'),
     get: options => ipcRenderer.invoke('timetable:get', options),
     setStartDate: date => ipcRenderer.invoke('timetable:set-start-date', date),
@@ -149,6 +150,11 @@ const llm: LlmAPI = {
 }
 
 const research: ResearchAPI = {
+    posts: before => ipcRenderer.invoke('treehole:posts', before),
+    searchCandidates: (query, accurate, offset, endTime) =>
+        ipcRenderer.invoke('treehole:search-candidates', {query, accurate, offset, endTime}),
+    image: url => ipcRenderer.invoke('treehole:image', url),
+    floors: (id, offset) => ipcRenderer.invoke('treehole:floors', {id, offset}),
     get: () => ipcRenderer.invoke('research:get'),
     save: input => ipcRenderer.invoke('research:save', input),
     login: input => ipcRenderer.invoke('research:campus-login', input),

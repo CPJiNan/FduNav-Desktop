@@ -40,6 +40,14 @@ export function registerTimetableHandlers(db: AppDatabase, accounts: AccountServ
         }
     })
 
+    register('timetable:course-batch', async event => {
+        try {
+            return {ok: true, data: await accounts.courseBatch(event.window ?? undefined)}
+        } catch (error) {
+            return {ok: false, error: error instanceof Error ? error.message : '选课批次同步失败。'}
+        }
+    })
+
     register('timetable:get', async (event, input: unknown): Promise<Result<Timetable>> => {
         try {
             const options = input == null ? {} : input
