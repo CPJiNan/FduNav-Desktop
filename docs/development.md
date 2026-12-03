@@ -43,3 +43,21 @@ npm run build:win
 2. 在 `src/main` 实现业务逻辑和 IPC。
 3. 在 `src/preload` 暴露最小 API。
 4. 在 `src/renderer` 使用 API。
+
+## 3. 发布插件
+
+1. 在 GitHub 仓库根目录放置 `plugin.json`，其中 `id` 与插件信息一致。
+2. 将 `plugin.json`、入口 HTML 和静态资源打包为 `package.zip`。
+3. 创建 GitHub Release，上传资产 `package.zip` 并发布为最新正式版。
+4. 在 `plugins.json` 添加插件信息，并更新 `updatedAt`：
+
+```json
+{
+  "id": "com.example.plugin",
+  "name": "插件名称",
+  "description": "插件简介",
+  "repo": "https://github.com/owner/repo"
+}
+```
+
+5. 修改 `plugins.json` 并提交 Pull Request。
