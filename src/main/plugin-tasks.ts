@@ -63,7 +63,7 @@ function settle(record: TaskRecord, outcome: 'succeeded' | 'failed' | 'cancelled
     prune(record.pluginId)
 }
 
-export function startTask(pluginId: string, type: string, input: unknown): {taskId: string} {
+export function startTask(pluginId: string, type: string, input: unknown): { taskId: string } {
     const running = [...tasks.values()].find(item => item.pluginId === pluginId && item.type === type &&
         activeStates.includes(item.state))
     if (running) throw new Error('已有同类任务在执行，先取消或等待完成。')
@@ -84,7 +84,7 @@ export function startTask(pluginId: string, type: string, input: unknown): {task
     return {taskId: record.taskId}
 }
 
-export function takeTask(pluginId: string): {taskId: string; type: string; input: unknown} | null {
+export function takeTask(pluginId: string): { taskId: string; type: string; input: unknown } | null {
     const record = [...tasks.values()]
         .filter(item => item.pluginId === pluginId && item.state === 'queued')
         .sort((a, b) => a.createdAt - b.createdAt)[0]
@@ -101,7 +101,7 @@ export function progressTask(pluginId: string, taskId: string, progress: TaskPro
     record.progress = progress
 }
 
-export function finishTask(pluginId: string, taskId: string, outcome: {result?: unknown; error?: string}): void {
+export function finishTask(pluginId: string, taskId: string, outcome: { result?: unknown; error?: string }): void {
     const record = tasks.get(taskId)
     if (!record || record.pluginId !== pluginId) return
     settle(record, outcome.error ? 'failed' : 'succeeded', outcome.error ?? outcome.result)
@@ -120,7 +120,7 @@ export function getTask(pluginId: string, taskId: string): TaskSnapshot | null {
     return snapshot(record)
 }
 
-export function cancelTask(pluginId: string, taskId: string): {requested: boolean; error?: string} {
+export function cancelTask(pluginId: string, taskId: string): { requested: boolean; error?: string } {
     const record = tasks.get(taskId)
     if (!record || record.pluginId !== pluginId) return {requested: false}
     if (record.finishedAt) return {requested: false}

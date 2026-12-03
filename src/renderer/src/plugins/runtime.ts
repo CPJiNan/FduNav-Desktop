@@ -141,7 +141,7 @@ export class PluginRuntime {
                 const result = await api.progress({
                     pluginId: manifest.id,
                     taskId: payload.taskId,
-                    progress: payload.progress as {step: number; total: number}
+                    progress: payload.progress as { step: number; total: number }
                 })
                 if (!result.ok) throw new Error(result.error)
                 return
@@ -161,6 +161,7 @@ export class PluginRuntime {
                 throw new Error('未知的任务操作。')
         }
     }
+
     onServiceChange(listener: (change: ServiceChange) => void) {
         this.listeners.add(listener)
         return () => {

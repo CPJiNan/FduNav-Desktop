@@ -39,11 +39,17 @@ export interface TaskRef {
 }
 
 export interface PluginTasksAPI {
-    start(input: TaskStartInput): Promise<Result<{taskId: string}>>
+    start(input: TaskStartInput): Promise<Result<{ taskId: string }>>
+
     list(pluginId: string): Promise<Result<TaskSnapshot[]>>
+
     get(input: TaskRef): Promise<Result<TaskSnapshot | null>>
-    cancel(input: TaskRef): Promise<Result<{requested: boolean; error?: string}>>
-    take(pluginId: string): Promise<Result<{taskId: string; type: string; input: unknown} | null>>
-    progress(input: {pluginId: string; taskId: string; progress: TaskProgress}): Promise<Result<void>>
-    finish(input: {pluginId: string; taskId: string; result?: unknown; error?: string}): Promise<Result<void>>
+
+    cancel(input: TaskRef): Promise<Result<{ requested: boolean; error?: string }>>
+
+    take(pluginId: string): Promise<Result<{ taskId: string; type: string; input: unknown } | null>>
+
+    progress(input: { pluginId: string; taskId: string; progress: TaskProgress }): Promise<Result<void>>
+
+    finish(input: { pluginId: string; taskId: string; result?: unknown; error?: string }): Promise<Result<void>>
 }

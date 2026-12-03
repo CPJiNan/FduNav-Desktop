@@ -4,14 +4,13 @@ import {rm} from 'node:fs/promises'
 import {extname, isAbsolute, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import type {Result} from '../shared/accounts'
-import {type InstalledPlugin, pluginScheme} from '../shared/plugins'
+import {type InstalledPlugin, type PluginDownloadProgress, pluginScheme} from '../shared/plugins'
 import {isPluginId} from './plugin-manifest'
+import {type DownloadedPluginArchive, downloadPluginArchive} from './plugin-download'
 import {PluginRegistry} from './plugin-registry'
 import {PluginStorage} from './plugin-storage'
 import {PluginStore} from './plugin-store'
-import {cancelTask, closeAllTasks, finishTask, getTask, listTasks, progressTask, startTask, takeTask} from './plugin-tasks'
-
-const archiveByteLimit = 256 * 1024 * 1024
+import {cancelTask, finishTask, getTask, listTasks, progressTask, startTask, takeTask} from './plugin-tasks'
 
 function requirePlugin(store: PluginStore, input: unknown): InstalledPlugin {
     if (typeof input !== 'string' || !isPluginId(input)) throw new Error('插件标识无效。')
@@ -20,6 +19,7 @@ function requirePlugin(store: PluginStore, input: unknown): InstalledPlugin {
     if (!installed.enabled) throw new Error('插件未启用。')
     return installed
 }
+
 let activeDownload: AbortController | null = null
 
 function pluginUrl(input: string) {
@@ -266,7 +266,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
     })
 
     handle('tasks.start', input => {
-        const {pluginId, type, input: payload} = (input ?? {}) as {pluginId?: string; type?: string; input?: unknown}
+        const {pluginId, type, input: payload} = (input ?? {}) as { pluginId?: string; type?: string; input?: unknown }
         const installed = requirePlugin(store, pluginId)
         const taskType = String(type)
         if (!installed.manifest.operations?.tasks?.includes(taskType)) {
@@ -279,12 +279,12 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
         return listTasks(input as string)
     })
     handle('tasks.get', input => {
-        const {pluginId, taskId} = (input ?? {}) as {pluginId?: string; taskId?: string}
+        const {pluginId, taskId} = (input ?? {}) as { pluginId?: string; taskId?: string }
         requirePlugin(store, pluginId)
         return getTask(pluginId as string, String(taskId))
     })
     handle('tasks.cancel', input => {
-        const {pluginId, taskId} = (input ?? {}) as {pluginId?: string; taskId?: string}
+        const {pluginId, taskId} = (input ?? {}) as { pluginId?: string; taskId?: string }
         requirePlugin(store, pluginId)
         return cancelTask(pluginId as string, String(taskId))
     })
@@ -294,7 +294,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
     })
     handle('tasks.progress', input => {
         const {pluginId, taskId, progress} = (input ?? {}) as {
-            pluginId?: string; taskId?: string; progress?: {step: number; total: number}
+            pluginId?: string; taskId?: string; progress?: { step: number; total: number }
         }
         requirePlugin(store, pluginId)
         if (typeof taskId !== 'string' || !progress) throw new Error('进度参数无效。')

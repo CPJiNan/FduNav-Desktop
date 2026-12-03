@@ -10,6 +10,7 @@ export interface PluginTaskSnapshot {
     error?: string
     events?: { at: number; text: string }[]
 }
+
 import {
     pluginApiVersion,
     type PluginArguments,

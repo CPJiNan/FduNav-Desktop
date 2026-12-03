@@ -168,32 +168,6 @@ export class PluginRegistry {
         return request
     }
 
-    private allowStarRequest() {
-        const now = Date.now()
-        if (now - this.starWindow.start >= 60 * 60 * 1000) this.starWindow = {start: now, count: 0}
-        if (this.starWindow.count >= starRequestsPerHour) return false
-        this.starWindow.count++
-        return true
-    }
-
-    private async fetchStars(repo: Repo): Promise<number | null> {
-        try {
-            const response = await this.request(`https://api.github.com/repos/${repo.owner}/${repo.name}`, {
-                headers: {
-                    accept: 'application/vnd.github+json',
-                    'x-github-api-version': '2022-11-28'
-                },
-                signal: AbortSignal.timeout(10_000)
-            })
-            if (!response.ok) return null
-            const data = await response.json() as { stargazers_count?: unknown }
-            return typeof data.stargazers_count === 'number' && Number.isFinite(data.stargazers_count)
-                ? Math.max(0, Math.trunc(data.stargazers_count)) : null
-        } catch {
-            return null
-        }
-    }
-
     async install(id: string, onProgress?: (progress: PluginDownloadProgress) => void): Promise<ReturnType<PluginStore['snapshot']>> {
         const state = await this.list()
         const target = state.entries.find(item => item.id === id)
@@ -240,6 +214,32 @@ export class PluginRegistry {
         } finally {
             if (this.controller === controller) this.controller = null
             if (downloaded) await rm(downloaded.directory, {recursive: true, force: true}).catch(() => undefined)
+        }
+    }
+
+    private allowStarRequest() {
+        const now = Date.now()
+        if (now - this.starWindow.start >= 60 * 60 * 1000) this.starWindow = {start: now, count: 0}
+        if (this.starWindow.count >= starRequestsPerHour) return false
+        this.starWindow.count++
+        return true
+    }
+
+    private async fetchStars(repo: Repo): Promise<number | null> {
+        try {
+            const response = await this.request(`https://api.github.com/repos/${repo.owner}/${repo.name}`, {
+                headers: {
+                    accept: 'application/vnd.github+json',
+                    'x-github-api-version': '2022-11-28'
+                },
+                signal: AbortSignal.timeout(10_000)
+            })
+            if (!response.ok) return null
+            const data = await response.json() as { stargazers_count?: unknown }
+            return typeof data.stargazers_count === 'number' && Number.isFinite(data.stargazers_count)
+                ? Math.max(0, Math.trunc(data.stargazers_count)) : null
+        } catch {
+            return null
         }
     }
 }
