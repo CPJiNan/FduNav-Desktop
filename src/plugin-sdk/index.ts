@@ -45,7 +45,8 @@ export type PluginOverrides = {
 type EventCallback<T extends PluginEvent> = Extract<PluginArguments<T>[0], (...args: never[]) => void>
 
 export type {
-    ExternalRequest, BrowserOptions, CaptureOptions, IdentityProvider, PluginAccess
+    ExternalRequest, BrowserOptions, CaptureOptions, CaptureRule, CaptureMethod, CaptureResult, CapturedResponse,
+    IdentityProvider, PluginAccess
 } from '../shared/plugin-access'
 
 export interface PluginClient extends PluginAccess {

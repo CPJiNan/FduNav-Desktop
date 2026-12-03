@@ -16,9 +16,25 @@ export interface ExternalRequest {
     auth?: IdentityProvider
 }
 
+export type CaptureMethod = 'GET' | 'POST'
+
+export interface CaptureRule {
+    name: string
+    urlPattern: string
+    method?: CaptureMethod
+}
+
+export interface CapturedResponse {
+    url: string
+    body: unknown
+}
+
+export type CaptureResult = Record<string, CapturedResponse | CapturedResponse[] | null>
+
 export interface CaptureOptions {
-    rules: Array<{ name: string; urlPattern: string; method?: string }>
+    rules: CaptureRule[]
     timeoutMs?: number
+    multiple?: boolean
 }
 
 export interface BrowserOptions {
@@ -41,7 +57,7 @@ export interface PluginAccess {
     }
     browser: {
         open(options: BrowserOptions): Promise<{ sessionId: string }>
-        captureResponses(sessionId: string, options: CaptureOptions): Promise<Record<string, unknown>>
+        captureResponses(sessionId: string, options: CaptureOptions): Promise<CaptureResult>
         close(sessionId: string): Promise<void>
     }
     auth: {

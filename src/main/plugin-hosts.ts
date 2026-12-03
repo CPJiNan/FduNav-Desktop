@@ -1,8 +1,13 @@
 import {isIP} from 'node:net'
 
+const wildcards: Record<string, (url: URL) => boolean> = {
+    'https://*.fudan.edu.cn': url => !url.port && url.hostname.endsWith('.fudan.edu.cn'),
+    'https://*.fduhole.com': url => !url.port && url.hostname.endsWith('.fduhole.com')
+}
+
 export function isHostPermission(value: unknown): value is string {
     if (typeof value !== 'string' || value.length > 300) return false
-    if (value === 'https://*.fudan.edu.cn') return true
+    if (Object.hasOwn(wildcards, value)) return true
     try {
         const url = new URL(value)
         return url.protocol === 'https:' && url.origin === value && !isIP(url.hostname) &&
@@ -13,16 +18,32 @@ export function isHostPermission(value: unknown): value is string {
     }
 }
 
+export function isFudanHost(hostname: string) {
+    return hostname.endsWith('.fudan.edu.cn')
+}
+
+export function isFduholeHost(hostname: string) {
+    return hostname.endsWith('.fduhole.com')
+}
+
 export function checkedTarget(input: string, hosts: readonly string[]) {
     const url = new URL(input)
-    if (url.username || url.password || url.protocol !== 'https:' || !hosts.some(rule => rule === url.origin ||
-        (rule === 'https://*.fudan.edu.cn' && !url.port && url.hostname.endsWith('.fudan.edu.cn')))) {
+    if (url.username || url.password || url.protocol !== 'https:' ||
+        !hosts.some(rule => rule === url.origin || wildcards[rule]?.(url))) {
         throw new Error('目标地址超出插件授权范围')
     }
     return url
 }
 
-export const balanceResource = 'https://ecard.fudan.edu.cn/epay/myepay/index'
-export const cardOrigin = new URL(balanceResource).origin
+export function cookieOriginAllowed(cookieUrl: string, cookieDomain: string | undefined, origins: Iterable<string>) {
+    const host = new URL(cookieUrl).hostname
+    const domain = cookieDomain?.replace(/^\./, '')
+    for (const origin of origins) {
+        const target = new URL(origin).hostname
+        if (target === host || domain && (target === domain || target.endsWith('.' + domain))) return true
+    }
+    return false
+}
+
 export const identityOrigins = ['https://uis.fudan.edu.cn', 'https://id.fudan.edu.cn']
 

@@ -1,7 +1,6 @@
 import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
 import {type BrowserWindow, shell} from 'electron'
 import {browserCookies} from './auth-cookies'
-import {balanceResource} from './plugin-hosts'
 import {EventEmitter} from 'node:events'
 import {CookieJar} from 'tough-cookie'
 import type {AppDatabase} from './database'
@@ -68,9 +67,9 @@ export class AccountService {
         return browserCookies(this.jar)
     }
 
-    pluginBalanceCookie() {
+    pluginCookie(url: string) {
         if (!this.jar || this.state.status !== 'signed-in') throw new Error('请先登录')
-        return this.jar.getCookieStringSync(balanceResource)
+        return this.jar.getCookieStringSync(url)
     }
 
     getState() {

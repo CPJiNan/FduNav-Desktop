@@ -5,7 +5,7 @@ import {isIPv4} from 'node:net'
 import type {ExternalRequest} from '../shared/plugin-access'
 import {checkedTarget} from './plugin-hosts'
 
-const byteLimit = 2 * 1024 * 1024
+const byteLimit = 8 * 1024 * 1024
 
 export function publicIPv4(address: string) {
     if (!isIPv4(address)) return false
@@ -21,15 +21,17 @@ export async function limitedBody(chunks: AsyncIterable<Uint8Array>) {
     let length = 0
     for await (const chunk of chunks) {
         length += chunk.length
-        if (length > byteLimit) throw new Error('响应超过 2 MiB')
+        if (length > byteLimit) throw new Error('响应超过 8 MiB')
         parts.push(Buffer.from(chunk))
     }
     return Buffer.concat(parts, length)
 }
 
-export function timeout(value: unknown, fallback = 15000) {
+export function timeout(value: unknown, fallback = 15000, max = 60000) {
     if (value === undefined) return fallback
-    if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 60000) throw new Error('超时范围为 1–60000 毫秒')
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > max) {
+        throw new Error(`超时范围为 1–${max} 毫秒`)
+    }
     return value
 }
 
@@ -96,7 +98,7 @@ export async function network(input: ExternalRequest, hosts: string[], signal: A
             if (format === 'json') result = bytes.length ? JSON.parse(bytes.toString()) : null
             if (format === 'base64') result = bytes.toString('base64')
             if (format === 'dataUrl') {
-                if (!/^image\/(png|jpeg|gif|webp|avif)$/.test(type)) throw new Error('仅支持静态图片类型')
+                if (!/^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(type)) throw new Error('仅支持静态图片类型')
                 result = 'data:' + type + ';base64,' + bytes.toString('base64')
             }
             return {status, ok: status >= 200 && status < 300, headers: {'content-type': type}, body: result}

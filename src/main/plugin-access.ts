@@ -5,8 +5,8 @@ import type {AccessPermission, BrowserOptions, CaptureOptions, ExternalRequest} 
 import type {PluginManifest} from '../shared/plugins'
 import type {AccountService} from './accounts'
 import type {CampusAuthService} from './campus-auth'
-import {protectedResource} from './plugin-resources'
-import {checkedTarget} from './plugin-hosts'
+import {forumImageExtension, isForumRead, parseResponseBody} from './plugin-resources'
+import {checkedTarget, isFduholeHost, isFudanHost} from './plugin-hosts'
 import {openBrowser} from './plugin-browser'
 import {limitedBody, network, timeout, withinDeadline} from './plugin-network'
 
@@ -119,43 +119,66 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 }
                 if (req.auth !== 'fudan-uis' && req.auth !== 'campus-forum') throw new Error('身份源无效')
                 requireAccess(manifest, req.auth)
-                if (req.auth === 'campus-forum' && url.origin === 'https://forum.fduhole.com' &&
-                    ['dataUrl', 'base64'].includes(req.responseType ?? '') && /\.(?:png|jpe?g|webp|gif|avif)$/i.test(url.pathname) &&
-                    (req.method ?? 'GET') === 'GET' && req.body === undefined && req.headers === undefined) {
-                    const result = await network({...req, responseType: 'dataUrl'}, hosts, signal)
-                    check()
-                    if (req.responseType === 'base64') result.body = String(result.body).split(',')[1]
-                    return result
-                }
-                if (!account.username || account.status !== 'signed-in' || (req.method ?? 'GET') !== 'GET' || req.body !== undefined ||
-                    req.headers !== undefined || req.responseType && req.responseType !== 'json') throw new Error('身份资源只支持已登录的只读结构化查询')
-                const resource = protectedResource(url)
-                if (resource?.provider !== req.auth) throw new Error('身份资源未获准')
-                const headers = {'content-type': 'application/json'}
-                if (req.auth === 'fudan-uis') {
-                    const read = () => network({
-                        ...req,
-                        responseType: 'text'
-                    }, hosts, signal, accounts.pluginBalanceCookie())
-                    let result = await read()
-                    if (result.status === 401) {
-                        await withinDeadline(accounts.verify(), signal)
+                if (!account.username || account.status !== 'signed-in') throw new Error('请先登录')
+                if ((req.method ?? 'GET') !== 'GET' || req.body !== undefined) throw new Error('身份资源只支持已登录的只读查询')
+                const jsonHeaders = {'content-type': 'application/json'}
+                if (req.auth === 'campus-forum') {
+                    if (req.headers !== undefined) throw new Error('身份资源不支持自定义请求头')
+                    if (['dataUrl', 'base64'].includes(req.responseType ?? '')) {
+                        if (!isFduholeHost(url.hostname) || !forumImageExtension.test(url.pathname)) throw new Error('身份资源未获准')
+                        const response = await withinDeadline(forum.getForum(account.username, url, duration, signal), signal)
                         check()
-                        result = await read()
+                        const type = (response.headers.get('content-type') ?? '').split(';')[0].toLowerCase()
+                        if (!response.ok || !response.body) {
+                            await response.body?.cancel()
+                            return {
+                                status: response.status,
+                                ok: response.ok,
+                                headers: {'content-type': type},
+                                body: null
+                            }
+                        }
+                        const bytes = await limitedBody(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]))
+                        check()
+                        if (!/^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(type)) throw new Error('仅支持静态图片类型')
+                        const encoded = bytes.toString('base64')
+                        return {
+                            status: response.status, ok: true, headers: {'content-type': type},
+                            body: req.responseType === 'base64' ? encoded : 'data:' + type + ';base64,' + encoded
+                        }
                     }
+                    if (req.responseType !== undefined && req.responseType !== 'json') throw new Error('身份资源仅支持 JSON')
+                    if (!isForumRead(url)) throw new Error('身份资源未获准')
+                    const response = await withinDeadline(forum.get(account.username, url.pathname.slice(4),
+                        Object.fromEntries(url.searchParams), duration, signal), signal)
                     check()
-                    return {...result, headers, body: result.ok ? resource.project(String(result.body)) : null}
+                    if (!response.ok || !response.body) {
+                        await response.body?.cancel()
+                        return {status: response.status, ok: response.ok, headers: jsonHeaders, body: null}
+                    }
+                    const bytes = await limitedBody(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]))
+                    check()
+                    return {
+                        status: response.status,
+                        ok: true,
+                        headers: jsonHeaders,
+                        body: parseResponseBody(bytes.toString())
+                    }
                 }
-                const response = await withinDeadline(forum.get(account.username, url.pathname.slice(4), Object.fromEntries(url.searchParams), duration, signal), signal)
-                check()
-                if (!response.ok || !response.body) {
-                    await response.body?.cancel();
-                    return {status: response.status, ok: response.ok, headers, body: null}
+                if (req.headers !== undefined) throw new Error('身份资源不支持自定义请求头')
+                if (!isFudanHost(url.hostname)) throw new Error('身份资源未获准')
+                const read = () => network({
+                    ...req,
+                    responseType: req.responseType ?? 'text'
+                }, hosts, signal, accounts.pluginCookie(url.href))
+                let result = await read()
+                if (result.status === 401) {
+                    await withinDeadline(accounts.verify(), signal)
+                    check()
+                    result = await read()
                 }
-                const bytes = await limitedBody(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]))
                 check()
-                const body = resource.project(bytes.toString())
-                return {status: response.status, ok: true, headers, body}
+                return result
             } finally {
                 clearTimeout(timer)
                 controller.abort()
