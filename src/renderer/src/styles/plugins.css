@@ -605,3 +605,17 @@
     flex: 0 0 auto;
     margin-top: var(--space-4);
 }
+
+.plugin-readme-dialog {
+    width: min(48rem, calc(100vw - 32px));
+}
+
+.plugin-readme-body {
+    max-height: 65dvh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+
+.plugin-readme-body pre {
+    white-space: pre-wrap;
+}

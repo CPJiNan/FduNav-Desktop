@@ -61,3 +61,7 @@ npm run build:win
 ```
 
 5. 修改 `plugins.json` 并提交 Pull Request。
+
+仓库根目录可以提供 UTF-8 编码的 `README.md`。市场安装时会保存默认分支上的该文件，安装成功后在桌面窗口展示，随后可从市场卡片的“文档”重新打开。直接安装 GitHub 发布包时同样读取仓库文档。其他 URL、压缩包和本地目录可将 `README.md` 与 `plugin.json` 放在同一层。
+
+插件使用后台任务时，在 `permissions` 中声明 `tasks`，在 `operations.tasks` 中列出任务类型，例如 `sync.courses`。页面通过 `client.tasks.start(type, input)`、`list()`、`get(taskId)` 和 `cancel(taskId)` 管理任务。后台工作页调用 `take()` 领取任务，用 `progress(taskId, progress)` 与 `finish(taskId, outcome)` 提交进度和结果。

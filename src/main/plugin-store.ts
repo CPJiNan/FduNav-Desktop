@@ -3,11 +3,15 @@ import {constants} from 'node:fs'
 import {copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {isAbsolute, join, relative, sep} from 'node:path'
-import type {InstalledPlugin, PluginManifest, PluginState} from '../shared/plugins'
+import type {InstalledPlugin, MarketEntry, PluginManifest, PluginReadme, PluginState} from '../shared/plugins'
 import {extractArchive, packageRoot} from './plugin-archive'
 import {isPluginAssetPath, parsePluginManifest, pluginEntries} from './plugin-manifest'
+import {readLocalReadme} from './plugin-readme'
 
-interface Package extends InstalledPlugin {
+type InstallReadme = Pick<PluginReadme, 'markdown' | 'repo'> & { market?: MarketEntry }
+
+interface Package extends Omit<InstalledPlugin, 'hasReadme' | 'readmeMarket'> {
+    readme?: { repo?: string; market?: MarketEntry }
     directory: string
 }
 
@@ -30,6 +34,7 @@ function consentSignature(manifest: PluginManifest): string {
             entry: manifest.operations.entry,
             overrides: [...(manifest.operations.overrides ?? [])].sort(),
             commands: [...(manifest.operations.commands ?? [])].sort(),
+            tasks: [...(manifest.operations.tasks ?? [])].sort(),
         } : null,
     })
 }
@@ -92,6 +97,10 @@ export class PluginStore {
                 if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(item.directory) || typeof item.enabled !== 'boolean') {
                     throw new Error('插件目录无效。')
                 }
+                if (item.readme) {
+                    const file = await lstat(this.readmePath(item.directory)).catch(() => null)
+                    if (!file?.isFile() || !file.size) delete item.readme
+                }
                 const saved = parsePluginManifest(item.manifest)
                 let manifest: PluginManifest
                 try {
@@ -131,14 +140,28 @@ export class PluginStore {
     snapshot(safeMode: boolean): PluginState {
         if (this.readError) throw new Error('无法读取已安装插件的配置。', {cause: this.readError})
         return {
-            installed: this.catalog.installed.map(({manifest, enabled}) => ({manifest, enabled})),
+            installed: this.catalog.installed.map(({manifest, enabled, readme}) => ({
+                manifest, enabled, hasReadme: !!readme, readmeMarket: readme?.market
+            })),
             application: this.catalog.application,
             safeMode,
             issues: [...this.issues.values()]
         }
     }
 
-    install(source: string, expectedId?: string, signal?: AbortSignal) {
+    async readme(id: string): Promise<PluginReadme | null> {
+        const item = this.catalog.installed.find(plugin => plugin.manifest.id === id)
+        if (!item?.readme) return null
+        const markdown = await readLocalReadme(this.readmePath(item.directory))
+        if (!markdown || !this.catalog.installed.some(plugin => plugin.directory === item.directory)) return null
+        return {name: item.manifest.name, markdown, repo: item.readme.repo}
+    }
+
+    private readmePath(directory: string) {
+        return join(this.packagesPath, directory + '.readme.md')
+    }
+
+    install(source: string, expectedId?: string, signal?: AbortSignal, document?: InstallReadme | null) {
         return this.change(async () => {
             await mkdir(this.packagesPath, {recursive: true})
             const directory = randomUUID()
@@ -152,16 +175,23 @@ export class PluginStore {
                 if (expectedId && manifest.id !== expectedId) throw new Error('插件包 id 与市场记录不一致。')
                 const existing = this.catalog.installed.find(item => item.manifest.id === manifest.id)
                 if (!existing && this.catalog.installed.length >= 64) throw new Error('最多可安装 64 个插件。')
+                const markdown = document === undefined ? await readLocalReadme(join(target, 'README.md')) : document?.markdown
+                const entry: Package = {manifest, directory, enabled: false}
+                if (markdown) {
+                    await writeFile(this.readmePath(directory), markdown, {flag: 'wx', mode: 0o600})
+                    entry.readme = {repo: document?.repo, market: document?.market}
+                }
                 const consentChanged = !!existing && consentSignature(existing.manifest) !== consentSignature(manifest)
                 const installed = existing
                     ? this.catalog.installed.map(item => item === existing
-                        ? {manifest, directory, enabled: consentChanged ? false : item.enabled} : item)
-                    : [...this.catalog.installed, {manifest, directory, enabled: false}]
+                        ? {...entry, enabled: !consentChanged && item.enabled} : item)
+                    : [...this.catalog.installed, entry]
                 const application = this.catalog.application === manifest.id && (!manifest.views?.app || consentChanged)
                     ? null : this.catalog.application
                 await this.save({installed, application}, signal)
                 this.issues.delete(manifest.id)
                 if (existing) await this.deletePackage(existing.directory)
+                return manifest.id
             } catch (error) {
                 await this.deletePackage(directory)
                 throw error
@@ -170,14 +200,14 @@ export class PluginStore {
     }
 
     async installDirectory(source: string) {
-        await this.install(await packageRoot(source))
+        return this.install(await packageRoot(source))
     }
 
-    async installArchive(archive: string, expectedId?: string, signal?: AbortSignal) {
+    async installArchive(archive: string, expectedId?: string, signal?: AbortSignal, document?: InstallReadme | null) {
         const temporary = await mkdtemp(join(tmpdir(), 'fdunav-plugin-'))
         try {
             await extractArchive(archive, temporary, signal)
-            await this.install(await packageRoot(temporary), expectedId, signal)
+            return await this.install(await packageRoot(temporary), expectedId, signal, document)
         } finally {
             await rm(temporary, {recursive: true, force: true}).catch(() => undefined)
         }
@@ -287,6 +317,7 @@ export class PluginStore {
         const target = join(this.packagesPath, directory)
         if (!inside(this.packagesPath, target)) return
         try {
+            await rm(this.readmePath(directory), {force: true})
             const stat = await lstat(target)
             if (stat.isSymbolicLink()) await rm(target)
             else if (inside(await realpath(this.packagesPath), await realpath(target))) await rm(target, {

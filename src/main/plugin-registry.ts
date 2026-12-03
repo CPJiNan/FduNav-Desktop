@@ -1,9 +1,10 @@
 import {rm} from 'node:fs/promises'
 import {net} from 'electron'
 import {awaitWithAbort} from './abortable'
-import type {MarketEntry, MarketState, PluginDownloadProgress} from '../shared/plugins'
+import type {MarketEntry, MarketState, PluginDownloadProgress, PluginReadme} from '../shared/plugins'
 import {downloadPluginArchive} from './plugin-download'
 import {isPluginId} from './plugin-manifest'
+import {repositoryReadme} from './plugin-readme'
 import type {PluginStore} from './plugin-store'
 
 export const defaultRegistryUrl = 'https://raw.githubusercontent.com/CPJiNan/FduNav-Desktop/main/plugins.json'
@@ -88,6 +89,7 @@ function parseEntry(value: unknown): MarketEntry | null {
 export class PluginRegistry {
     private cache: { url: string, at: number, state: MarketState } | null = null
     private listing: Promise<MarketState> | null = null
+    private readonly readmeChecks = new Map<string, { at: number; available: Promise<boolean> }>()
     private readonly starCache = new Map<string, { value: number | null, at: number }>()
     private readonly starRequests = new Map<string, Promise<number | null>>()
     private starWindow = {start: 0, count: 0}
@@ -154,6 +156,53 @@ export class PluginRegistry {
         return state
     }
 
+    private async marketEntry(id: string) {
+        return (await this.list()).entries.find(entry => entry.id === id)
+    }
+
+    private rememberReadme(repo: string, available: Promise<boolean>) {
+        this.readmeChecks.delete(repo)
+        if (this.readmeChecks.size >= 500) this.readmeChecks.delete(this.readmeChecks.keys().next().value!)
+        this.readmeChecks.set(repo, {at: Date.now(), available})
+    }
+
+    async hasReadme(id: string): Promise<boolean> {
+        if (this.store.snapshot(false).installed.some(item => item.manifest.id === id && item.hasReadme)) return true
+        const entry = await this.marketEntry(id)
+        if (!entry) return false
+        const cached = this.readmeChecks.get(entry.repo)
+        if (cached && Date.now() - cached.at < cacheMs) return cached.available
+        const available = repositoryReadme(entry.repo, this.request, true).then(Boolean).catch(() => {
+            if (this.readmeChecks.get(entry.repo)?.available === available) this.readmeChecks.delete(entry.repo)
+            return false
+        })
+        this.rememberReadme(entry.repo, available)
+        return available
+    }
+
+    async readme(id: string, installedOnly: boolean): Promise<PluginReadme | null> {
+        const local = await this.store.readme(id)
+        if (local || installedOnly) return local
+        const entry = await this.marketEntry(id)
+        if (!entry) return null
+        const markdown = await repositoryReadme(entry.repo, this.request, false)
+        this.rememberReadme(entry.repo, Promise.resolve(!!markdown))
+        return markdown ? {name: entry.name, markdown, repo: entry.repo} : null
+    }
+
+    async installReadme(repo: string, signal: AbortSignal) {
+        try {
+            const markdown = await repositoryReadme(repo, this.request, false, signal)
+            signal.throwIfAborted()
+            this.rememberReadme(repo, Promise.resolve(!!markdown))
+            return markdown ? {markdown, repo} : null
+        } catch {
+            signal.throwIfAborted()
+            this.readmeChecks.delete(repo)
+            return null
+        }
+    }
+
     async stars(repo: string): Promise<number | null> {
         const target = parseRepo(repo)
         if (!target) return null
@@ -175,7 +224,7 @@ export class PluginRegistry {
         return request
     }
 
-    async install(id: string, signal: AbortSignal, onProgress?: (progress: PluginDownloadProgress) => void): Promise<void> {
+    async install(id: string, signal: AbortSignal, onProgress?: (progress: PluginDownloadProgress) => void): Promise<string> {
         signal.throwIfAborted()
         const state = await awaitWithAbort(this.list(), signal)
         signal.throwIfAborted()
@@ -212,7 +261,8 @@ export class PluginRegistry {
             }
         })
         try {
-            await this.store.installArchive(downloaded.file, target.id, signal)
+            const readme = await this.installReadme(repo.url, signal)
+            return await this.store.installArchive(downloaded.file, target.id, signal, readme && {...readme, market: target})
         } finally {
             await rm(downloaded.directory, {recursive: true, force: true}).catch(() => undefined)
         }

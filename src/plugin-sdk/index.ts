@@ -1,15 +1,5 @@
-export interface PluginTaskSnapshot {
-    taskId: string
-    type: string
-    state: 'queued' | 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelling' | 'cancelled'
-    createdAt: number
-    startedAt?: number
-    finishedAt?: number
-    progress?: { step: number; total: number; label?: string; nextAt?: number }
-    result?: unknown
-    error?: string
-    events?: { at: number; text: string }[]
-}
+import type {TaskProgress, TaskSnapshot} from '../shared/plugin-tasks'
+export type {TaskSnapshot as PluginTaskSnapshot} from '../shared/plugin-tasks'
 
 import {
     pluginApiVersion,
@@ -64,6 +54,15 @@ export interface PluginClient {
         close(): Promise<void>
 
         onNavigate(callback: (route: PluginRoute) => void): Promise<() => void>
+    }
+    tasks: {
+        start(type: string, input?: unknown): Promise<{ taskId: string }>
+        list(): Promise<TaskSnapshot[]>
+        get(taskId: string): Promise<TaskSnapshot | null>
+        cancel(taskId: string): Promise<{ requested: boolean }>
+        take(): Promise<{ taskId: string; type: string; input: unknown } | null>
+        progress(taskId: string, progress: TaskProgress): Promise<void>
+        finish(taskId: string, outcome: { result?: unknown; error?: string }): Promise<void>
     }
     storage: {
         get<T = unknown>(key: string): Promise<T | null>
@@ -138,6 +137,7 @@ export function connectPlugin(options: {
             }
 
             const windowAction = <T, >(action: string, ...args: unknown[]) => connection.request('window', [action, ...args]) as Promise<T>
+            const taskAction = <T,>(action: string, input?: unknown) => connection.request('tasks', [action, input]) as Promise<T>
             const client: PluginClient = {
                 pluginId: handshake.pluginId,
                 surface: handshake.surface,
@@ -168,6 +168,15 @@ export function connectPlugin(options: {
                     setRegion: region => connection.request('page', ['region', region]) as Promise<void>,
                     close: () => connection.request('page', ['close']) as Promise<void>,
                     onNavigate: callback => subscribe('page.navigate', callback)
+                },
+                tasks: {
+                    start: (type, input) => taskAction('start', {type, input}),
+                    list: () => taskAction('list'),
+                    get: taskId => taskAction('get', {taskId}),
+                    cancel: taskId => taskAction('cancel', {taskId}),
+                    take: () => taskAction('take'),
+                    progress: (taskId, progress) => taskAction('progress', {taskId, progress}),
+                    finish: (taskId, outcome) => taskAction('finish', {...outcome, taskId})
                 },
                 storage: {
                     get: <T, >(key: string) => connection.request('storage', ['get', key]) as Promise<T | null>,

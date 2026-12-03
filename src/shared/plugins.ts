@@ -67,8 +67,8 @@ export const pluginPermissions: Record<keyof PluginServices, string> = {
 
 type ServiceMethod<T> = Extract<keyof T, string>
 type PluginMember = {
-    [S in keyof PluginServices]: `${S}.${ServiceMethod<PluginServices[S]>}`
-}[keyof PluginServices]
+    [S in Exclude<keyof PluginServices, 'tasks'>]: `${S}.${ServiceMethod<PluginServices[S]>}`
+}[Exclude<keyof PluginServices, 'tasks'>]
 export type PluginMethod<T extends PluginMember> = T extends `${infer S extends keyof PluginServices}.${infer M}`
     ? M extends keyof PluginServices[S] ? PluginServices[S][M] : never : never
 export type PluginArguments<T extends PluginMember> = Parameters<Extract<PluginMethod<T>, (...args: never[]) => unknown>>
@@ -139,7 +139,15 @@ export interface PluginManifest {
     operations?: { entry: string; overrides?: PluginOverride[]; commands?: string[]; tasks?: string[] }
 }
 
+export interface PluginReadme {
+    name: string
+    markdown: string
+    repo?: string
+}
+
 export interface InstalledPlugin {
+    hasReadme: boolean
+    readmeMarket?: MarketEntry
     manifest: PluginManifest
     enabled: boolean
 }
@@ -149,6 +157,7 @@ export interface PluginState {
     application: string | null
     safeMode: boolean
     issues: string[]
+    installedReadmes?: string[]
 }
 
 export interface MarketEntry {
@@ -188,7 +197,13 @@ export interface PluginStorageBridge {
 }
 
 export interface PluginManagerAPI {
-    get(): Promise<Result<PluginState>>
+    get(startup?: boolean): Promise<Result<PluginState>>
+
+    hasReadme(id: string): Promise<Result<boolean>>
+
+    readme(id: string, installedOnly?: boolean): Promise<Result<PluginReadme | null>>
+
+    openLink(url: string): Promise<Result<void>>
 
     market(force?: boolean): Promise<Result<MarketState>>
 
@@ -244,6 +259,16 @@ export interface PluginDragRegion {
     y: number
     width: number
     height: number
+}
+
+export function pluginWebLink(value: string, base?: string): string | null {
+    if (!value || value.length > 2048) return null
+    try {
+        const url = new URL(value, base)
+        return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password ? url.href : null
+    } catch {
+        return null
+    }
 }
 
 export function pluginOrigin(id: string) {
