@@ -13,6 +13,7 @@ import {isAbsolute, join} from 'node:path'
 import {existsSync, mkdirSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {AppDatabase} from './database'
+import {closeAllTasks} from './plugin-tasks'
 import {registerAccountHandlers} from './accounts'
 import {registerNoticeHandlers} from './notices'
 import {registerMessagePreferenceHandlers} from './message-preferences'
@@ -97,6 +98,7 @@ function ensureTray() {
 
 app.on('before-quit', () => {
     quitting = true
+    closeAllTasks('应用退出')
 })
 
 function isAppUrl(value: string) {

@@ -1,4 +1,4 @@
-import type {AccountState, Result, Theme} from '../../../shared/accounts'
+﻿import type {AccountState, Result, Theme} from '../../../shared/accounts'
 import type {MessagePreferences} from '../../../shared/message-preferences'
 import {
     type IconName,
@@ -102,6 +102,65 @@ export class PluginRuntime {
         return provider.connection.request('command', [name, args], 60_000)
     }
 
+    async tasks(manifest: PluginManifest, action: unknown, input: unknown) {
+        if (!manifest.permissions.includes('tasks')) throw new Error('插件缺少任务服务权限。')
+        const api = this.services?.tasks
+        if (!api) throw new Error('任务服务不可用。')
+        const payload = (input ?? {}) as Record<string, unknown>
+        switch (action) {
+            case 'start': {
+                if (typeof payload.type !== 'string') throw new Error('任务类型无效。')
+                const result = await api.start({pluginId: manifest.id, type: payload.type, input: payload.input})
+                if (!result.ok) throw new Error(result.error)
+                return result.data
+            }
+            case 'list': {
+                const result = await api.list(manifest.id)
+                if (!result.ok) throw new Error(result.error)
+                return result.data
+            }
+            case 'get': {
+                if (typeof payload.taskId !== 'string') throw new Error('任务编号无效。')
+                const result = await api.get({pluginId: manifest.id, taskId: payload.taskId})
+                if (!result.ok) throw new Error(result.error)
+                return result.data
+            }
+            case 'cancel': {
+                if (typeof payload.taskId !== 'string') throw new Error('任务编号无效。')
+                const result = await api.cancel({pluginId: manifest.id, taskId: payload.taskId})
+                if (!result.ok) throw new Error(result.error)
+                return result.data
+            }
+            case 'take': {
+                const result = await api.take(manifest.id)
+                if (!result.ok) throw new Error(result.error)
+                return result.data
+            }
+            case 'progress': {
+                if (typeof payload.taskId !== 'string' || !payload.progress) throw new Error('进度参数无效。')
+                const result = await api.progress({
+                    pluginId: manifest.id,
+                    taskId: payload.taskId,
+                    progress: payload.progress as {step: number; total: number}
+                })
+                if (!result.ok) throw new Error(result.error)
+                return
+            }
+            case 'finish': {
+                if (typeof payload.taskId !== 'string') throw new Error('任务编号无效。')
+                const result = await api.finish({
+                    pluginId: manifest.id,
+                    taskId: payload.taskId,
+                    result: payload.result,
+                    error: typeof payload.error === 'string' ? payload.error : undefined
+                })
+                if (!result.ok) throw new Error(result.error)
+                return
+            }
+            default:
+                throw new Error('未知的任务操作。')
+        }
+    }
     onServiceChange(listener: (change: ServiceChange) => void) {
         this.listeners.add(listener)
         return () => {
@@ -145,6 +204,7 @@ export class PluginRuntime {
     private serviceMember(manifest: PluginManifest, name: unknown, subscription: boolean): Method {
         if (typeof name !== 'string') throw new Error('插件服务无效。')
         const [service, method, extra] = name.split('.')
+        if (service === 'tasks') throw new Error('该服务必须通过专用入口调用。')
         const allowed = manifest.permissions.includes(service as keyof PluginServices)
         const api = this.services?.[service as keyof PluginServices] as Record<string, unknown> | undefined
         if (extra !== undefined || !allowed || !api || !method || method.startsWith('on') !== subscription ||
