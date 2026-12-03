@@ -517,7 +517,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
         </div>}
         {confirmation && <ConfirmDialog
             title={confirmation.action === 'enable' ? '启用插件' : '卸载插件'}
-            message={confirmation.action === 'enable' ? `是否启用${confirmation.plugin.manifest.name}？${[...(confirmation.plugin.manifest.accessPermissions ?? []).map(key => accessLabels[key]), ...confirmation.plugin.manifest.hostPermissions ?? []].join('、')}`
+            message={confirmation.action === 'enable' ? `是否启用${confirmation.plugin.manifest.name}？`
                 : `是否卸载${confirmation.plugin.manifest.name}？`}
             confirmLabel={confirmation.action === 'enable' ? '启用' : '卸载'} danger={confirmation.action === 'remove'}
             busy={busy} onCancel={() => setConfirmation(null)}
