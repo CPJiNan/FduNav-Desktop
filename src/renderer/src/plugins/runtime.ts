@@ -1,6 +1,7 @@
 ﻿import type {AccountState, Result, Theme} from '../../../shared/accounts'
 import type {MessagePreferences} from '../../../shared/message-preferences'
 import {
+    type IconName,
     type PluginManifest,
     type PluginServices,
     type PluginState,
@@ -15,6 +16,7 @@ export interface PluginFrameSpec {
     surface: PluginSurface
     entry: string
     title: string
+    icon?: IconName
 }
 
 interface Provider {
@@ -51,7 +53,8 @@ export class PluginRuntime {
                 else if (manifest.id === state.application) this.application = frame
             }
             for (const page of manifest.pages ?? []) this.pages.set(`plugin.${manifest.id}/${page.id}`, {
-                manifest, surface: `plugin.${page.id}`, entry: page.entry, title: page.title
+                manifest, surface: `plugin.${page.id}`, entry: page.entry, title: page.title,
+                icon: page.icon ?? 'puzzle'
             })
             if (manifest.operations) {
                 let settle!: () => void

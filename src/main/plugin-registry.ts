@@ -1,7 +1,7 @@
-import {mkdtemp, open, rm} from 'node:fs/promises'
-import {tmpdir} from 'node:os'
-import {join} from 'node:path'
-import type {MarketEntry, MarketState} from '../shared/plugins'
+import {rm} from 'node:fs/promises'
+import {net} from 'electron'
+import type {MarketEntry, MarketState, PluginDownloadProgress} from '../shared/plugins'
+import {type DownloadedPluginArchive, downloadPluginArchive} from './plugin-download'
 import {isPluginId} from './plugin-manifest'
 import type {PluginStore} from './plugin-store'
 
@@ -10,7 +10,11 @@ export const defaultRegistryUrl = 'https://raw.githubusercontent.com/CPJiNan/Fdu
 const cacheMs = 5 * 60 * 1000
 const registryByteLimit = 2 * 1024 * 1024
 const manifestByteLimit = 64 * 1024
-const downloadByteLimit = 256 * 1024 * 1024
+const starCacheMs = 10 * 60 * 1000
+const starFailureCacheMs = 2 * 60 * 1000
+const starRequestsPerHour = 60
+
+type Request = (url: string, init?: RequestInit) => Promise<Response>
 
 async function readLimited(response: Response, limit: number, message: string): Promise<string> {
     const length = Number(response.headers.get('content-length') ?? 0)
@@ -78,13 +82,16 @@ function parseEntry(value: unknown): MarketEntry | null {
 export class PluginRegistry {
     private cache: { url: string, at: number, state: MarketState } | null = null
     private controller: AbortController | null = null
+    private readonly starCache = new Map<string, { value: number | null, at: number }>()
+    private readonly starRequests = new Map<string, Promise<number | null>>()
+    private starWindow = {start: 0, count: 0}
 
     constructor(private store: PluginStore,
-                private options: { url?: string, request?: typeof fetch } = {}) {
+                private options: { url?: string, request?: Request } = {}) {
     }
 
-    private get request() {
-        return this.options.request ?? fetch
+    private get request(): Request {
+        return this.options.request ?? ((url, init) => net.fetch(url, init))
     }
 
     private get url() {
@@ -140,7 +147,54 @@ export class PluginRegistry {
         this.controller?.abort()
     }
 
-    async install(id: string): Promise<ReturnType<PluginStore['snapshot']>> {
+    async stars(repo: string): Promise<number | null> {
+        const target = parseRepo(repo)
+        if (!target) return null
+        const cached = this.starCache.get(target.url)
+        if (cached && Date.now() - cached.at < (cached.value === null ? starFailureCacheMs : starCacheMs)) {
+            return cached.value
+        }
+        const pending = this.starRequests.get(target.url)
+        if (pending) return pending
+        if (!this.allowStarRequest()) {
+            this.starCache.set(target.url, {value: null, at: Date.now()})
+            return null
+        }
+        const request = this.fetchStars(target).then(value => {
+            this.starCache.set(target.url, {value, at: Date.now()})
+            return value
+        }).finally(() => this.starRequests.delete(target.url))
+        this.starRequests.set(target.url, request)
+        return request
+    }
+
+    private allowStarRequest() {
+        const now = Date.now()
+        if (now - this.starWindow.start >= 60 * 60 * 1000) this.starWindow = {start: now, count: 0}
+        if (this.starWindow.count >= starRequestsPerHour) return false
+        this.starWindow.count++
+        return true
+    }
+
+    private async fetchStars(repo: Repo): Promise<number | null> {
+        try {
+            const response = await this.request(`https://api.github.com/repos/${repo.owner}/${repo.name}`, {
+                headers: {
+                    accept: 'application/vnd.github+json',
+                    'x-github-api-version': '2022-11-28'
+                },
+                signal: AbortSignal.timeout(10_000)
+            })
+            if (!response.ok) return null
+            const data = await response.json() as { stargazers_count?: unknown }
+            return typeof data.stargazers_count === 'number' && Number.isFinite(data.stargazers_count)
+                ? Math.max(0, Math.trunc(data.stargazers_count)) : null
+        } catch {
+            return null
+        }
+    }
+
+    async install(id: string, onProgress?: (progress: PluginDownloadProgress) => void): Promise<ReturnType<PluginStore['snapshot']>> {
         const state = await this.list()
         const target = state.entries.find(item => item.id === id)
         if (!target) throw new Error('市场里没有这个插件。')
@@ -166,41 +220,26 @@ export class PluginRegistry {
         const assetUrl = 'https://github.com/' + repo.owner + '/' + repo.name + '/releases/latest/download/package.zip'
         const controller = new AbortController()
         this.controller = controller
-        const timeout = AbortSignal.timeout(120_000)
-        let file = ''
-        let directory = ''
+        let downloaded: DownloadedPluginArchive | undefined
         try {
-            const response = await fetch(assetUrl, {
-                redirect: 'follow',
-                signal: AbortSignal.any([controller.signal, timeout])
-            })
-            if (!response.ok) throw new Error('下载插件失败（HTTP ' + response.status + '）。')
-            if (!response.body) throw new Error('下载插件失败。')
-            directory = await mkdtemp(join(tmpdir(), 'fdunav-market-'))
-            file = join(directory, 'package.zip')
-            const handle = await open(file, 'w')
-            try {
-                const reader = response.body.getReader()
-                let total = 0
-                for (; ;) {
-                    const {done, value} = await reader.read()
-                    if (done) break
-                    total += value.byteLength
-                    if (total > downloadByteLimit) throw new Error('插件包不能超过 256 MiB。')
-                    await handle.write(value)
+            downloaded = await downloadPluginArchive({
+                url: assetUrl,
+                source: 'market',
+                signal: controller.signal,
+                onProgress,
+                validateFinalUrl: url => {
+                    if (url.protocol !== 'https:') throw new Error('插件下载地址必须使用 HTTPS。')
                 }
-            } finally {
-                await handle.close()
-            }
+            })
             if (controller.signal.aborted) throw new Error('安装已取消。')
-            await this.store.installArchive(file, target.id)
+            await this.store.installArchive(downloaded.file, target.id)
             return this.store.snapshot(false)
         } catch (error) {
             if (controller.signal.aborted) throw new Error('安装已取消。')
             throw error
         } finally {
             if (this.controller === controller) this.controller = null
-            if (directory) await rm(directory, {recursive: true, force: true}).catch(() => undefined)
+            if (downloaded) await rm(downloaded.directory, {recursive: true, force: true}).catch(() => undefined)
         }
     }
 }

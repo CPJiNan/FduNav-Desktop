@@ -1,12 +1,13 @@
 ﻿import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
 import {app, type BrowserWindow, dialog, net, protocol, session} from 'electron'
-import {mkdtemp, open, rm} from 'node:fs/promises'
-import {dirname, extname, isAbsolute, join} from 'node:path'
+import {rm} from 'node:fs/promises'
+import {extname, isAbsolute, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import type {Result} from '../shared/accounts'
 import {type InstalledPlugin, pluginScheme} from '../shared/plugins'
 import {isPluginId} from './plugin-manifest'
 import {PluginRegistry} from './plugin-registry'
+import {PluginStorage} from './plugin-storage'
 import {PluginStore} from './plugin-store'
 import {cancelTask, closeAllTasks, finishTask, getTask, listTasks, progressTask, startTask, takeTask} from './plugin-tasks'
 
@@ -35,43 +36,19 @@ function pluginUrl(input: string) {
     return url
 }
 
-async function fetchArchive(url: URL, signal?: AbortSignal) {
-    const timeout = AbortSignal.timeout(120_000)
-    const response = await net.fetch(url.href, {
-        redirect: 'follow',
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout
-    })
-    if (!response.ok) throw new Error(`下载插件失败（HTTP ${response.status}）。`)
-    const final = response.url ? new URL(response.url) : url
-    const local = ['localhost', '127.0.0.1', '[::1]'].includes(final.hostname)
-    if (final.protocol !== 'https:' && !(final.protocol === 'http:' && local)) {
-        throw new Error('插件地址必须使用 HTTPS。')
+function finalUrlAllowed(url: URL) {
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    return url.protocol === 'https:' || (url.protocol === 'http:' && local)
+}
+
+function pluginErrorMessage(error: unknown) {
+    if (!(error instanceof Error)) return '插件操作失败。'
+    if (/[\u3400-\u9fff]/.test(error.message)) return error.message
+    if (/timeout|timed out|ERR_TIMED_OUT/i.test(error.message)) return '插件请求超时，请检查网络后重试。'
+    if (/fetch|network|ERR_|ECONN|ENOTFOUND|EAI_AGAIN|socket/i.test(error.message)) {
+        return '无法连接网络，请检查网络或代理设置后重试。'
     }
-    const length = Number(response.headers.get('content-length') ?? 0)
-    if (Number.isFinite(length) && length > archiveByteLimit) throw new Error('插件压缩包不能超过 256 MiB。')
-    if (!response.body) throw new Error('下载插件失败。')
-    const directory = await mkdtemp(join(app.getPath('temp'), 'fdunav-plugin-'))
-    const file = join(directory, 'plugin.zip')
-    try {
-        const handle = await open(file, 'w')
-        try {
-            const reader = response.body.getReader()
-            let total = 0
-            for (; ;) {
-                const {done, value} = await reader.read()
-                if (done) break
-                total += value.byteLength
-                if (total > archiveByteLimit) throw new Error('插件压缩包不能超过 256 MiB。')
-                await handle.write(value)
-            }
-        } finally {
-            await handle.close()
-        }
-        return file
-    } catch (error) {
-        await rm(directory, {recursive: true, force: true}).catch(() => undefined)
-        throw error
-    }
+    return '插件操作失败，请重试。'
 }
 
 const contentTypes: Record<string, string> = {
@@ -99,6 +76,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
     const store = new PluginStore(join(app.getPath('userData'), 'plugins'))
     await store.load()
     const registry = new PluginRegistry(store)
+    const storage = new PluginStorage(join(app.getPath('userData'), 'plugins', 'storage'))
     let safeMode = app.commandLine.hasSwitch('safe-mode')
     const renderer = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
     const hostOrigin = renderer ? new URL(renderer).origin : 'file:'
@@ -153,9 +131,13 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
             try {
                 return {ok: true, data: await action(input, event)}
             } catch (error) {
-                return {ok: false, error: error instanceof Error ? error.message : '插件操作失败。'}
+                return {ok: false, error: pluginErrorMessage(error)}
             }
         })
+    }
+
+    const sendProgress = (event: BusinessContext, progress: PluginDownloadProgress) => {
+        if (event.sender && !event.sender.isDestroyed()) event.sender.send('plugins:download-progress', progress)
     }
 
     handle('get', snapshot)
@@ -164,11 +146,12 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
         return snapshot()
     })
     handle('market', input => registry.list(input === true))
-    handle('install-market', async input => {
+    handle('stars', input => typeof input === 'string' ? registry.stars(input) : null)
+    handle('install-market', async (input, event) => {
         const value = input && typeof input === 'object' && !Array.isArray(input)
             ? input as Record<string, unknown> : null
         if (!value || !isPluginId(value.id)) throw new Error('插件 ID 无效。')
-        await registry.install(value.id)
+        await registry.install(value.id, progress => sendProgress(event, progress))
         return snapshot()
     })
     handle('install-directory', async (input, event) => {
@@ -199,26 +182,58 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
         await store.installArchive(result.filePaths[0])
         return snapshot()
     })
-    handle('install-url', async input => {
+    handle('install-url', async (input, event) => {
         if (typeof input !== 'string') throw new Error('插件地址无效。')
+        const url = pluginUrl(input)
         const controller = new AbortController()
         activeDownload = controller
-        let file: string
+        let downloaded: DownloadedPluginArchive | undefined
         try {
-            file = await fetchArchive(pluginUrl(input), controller.signal)
+            downloaded = await downloadPluginArchive({
+                url: url.href,
+                source: 'url',
+                signal: controller.signal,
+                onProgress: progress => sendProgress(event, progress),
+                validateFinalUrl: final => {
+                    if (!finalUrlAllowed(final)) throw new Error('插件地址必须使用 HTTPS。')
+                }
+            })
+            if (controller.signal.aborted) throw new Error('安装已取消。')
+            await store.installArchive(downloaded.file)
         } catch (error) {
             if (controller.signal.aborted) throw new Error('安装已取消。')
             throw error
         } finally {
             if (activeDownload === controller) activeDownload = null
-        }
-        try {
-            await store.installArchive(file)
-        } finally {
-            await rm(dirname(file), {recursive: true, force: true}).catch(() => undefined)
+            if (downloaded) await rm(downloaded.directory, {recursive: true, force: true}).catch(() => undefined)
         }
         return snapshot()
     })
+    const storageRequest = (input: unknown): Record<string, unknown> & { id: string } => {
+        const value = input && typeof input === 'object' && !Array.isArray(input)
+            ? input as Record<string, unknown> : null
+        if (!value || !isPluginId(value.id)) throw new Error('插件存储参数无效。')
+        return value as Record<string, unknown> & { id: string }
+    }
+    handle('storage-get', async input => {
+        const value = storageRequest(input)
+        if (typeof value.key !== 'string') throw new Error('插件存储参数无效。')
+        return storage.get(value.id, value.key)
+    })
+    handle('storage-set', async input => {
+        const value = storageRequest(input)
+        if (typeof value.key !== 'string') throw new Error('插件存储参数无效。')
+        await storage.set(value.id, value.key, value.value)
+    })
+    handle('storage-delete', async input => {
+        const value = storageRequest(input)
+        if (typeof value.key !== 'string') throw new Error('插件存储参数无效。')
+        await storage.delete(value.id, value.key)
+    })
+    handle('storage-clear', async input => {
+        await storage.clear(storageRequest(input).id)
+    })
+    handle('storage-keys', input => storage.keys(storageRequest(input).id))
     const changed = (event: BusinessContext) => {
         if (event.source === 'cli' && event.window && !event.window.isDestroyed()) event.window.webContents.reload()
         return snapshot()

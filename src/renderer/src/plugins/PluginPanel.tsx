@@ -3,6 +3,7 @@ import type {Result} from '../../../shared/accounts'
 import {
     type InstalledPlugin,
     type MarketState,
+    type PluginDownloadProgress,
     pluginPermissions,
     type PluginState,
     type PluginView
@@ -50,6 +51,65 @@ function pluginTags(plugin: InstalledPlugin) {
     return tags
 }
 
+function formatBytes(bytes: number) {
+    if (bytes < 1024) return `${bytes} B`
+    const units = ['KB', 'MB', 'GB']
+    let value = bytes / 1024
+    let index = 0
+    while (value >= 1024 && index < units.length - 1) {
+        value /= 1024
+        index++
+    }
+    return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[index] ?? 'GB'}`
+}
+
+function StarCount({repo}: { repo: string }) {
+    const api = window.plugins
+    const [stars, setStars] = useState<number | null | undefined>(undefined)
+
+    useEffect(() => {
+        let active = true
+        if (!api?.stars) {
+            setStars(null)
+            return
+        }
+        void api.stars(repo).then(result => {
+            if (active) setStars(result.ok ? result.data : null)
+        }).catch(() => {
+            if (active) setStars(null)
+        })
+        return () => {
+            active = false
+        }
+    }, [api, repo])
+
+    if (stars === null) return null
+    return <span className="plugin-stars"
+                 title={stars === undefined ? '正在加载 GitHub Star 数' : `GitHub Star：${stars}`}>
+        <Icon name="star"/>
+        <span>{stars === undefined ? '…' : stars.toLocaleString('zh-CN')}</span>
+    </span>
+}
+
+function DownloadStatus({progress}: { progress: PluginDownloadProgress }) {
+    const percent = progress.total !== null && progress.total > 0
+        ? Math.min(100, Math.round(progress.received / progress.total * 100))
+        : null
+    const size = progress.total
+        ? `${formatBytes(progress.received)} / ${formatBytes(progress.total)}`
+        : `已下载 ${formatBytes(progress.received)}`
+    const sourceLabel = progress.source === 'market' ? '正在从插件市场下载' : '正在从 URL 下载'
+    const label = progress.attempt > 1 ? `正在重试（${progress.attempt}/${progress.attempts}）` : sourceLabel
+    return <div className="plugins-download" role="status">
+        <div className="plugins-download-head">
+            <span>{label}</span>
+            <span>{percent === null ? size : `${percent}% · ${size}`}</span>
+        </div>
+        <progress aria-label="插件下载进度" max={progress.total ?? undefined}
+                  value={progress.total ? Math.min(progress.received, progress.total) : undefined}/>
+    </div>
+}
+
 export function PluginPanel({startupError, initialTab = 'local'}: {
     startupError?: string; initialTab?: PanelTab
 }) {
@@ -67,6 +127,13 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
     const [url, setUrl] = useState('')
     const [market, setMarket] = useState<MarketState | null>(null)
     const [marketError, setMarketError] = useState('')
+    const [marketLoading, setMarketLoading] = useState(!!api)
+    const [download, setDownload] = useState<PluginDownloadProgress | null>(null)
+
+    useEffect(() => {
+        if (!api?.onDownloadProgress) return
+        return api.onDownloadProgress(setDownload)
+    }, [api])
 
     useEffect(() => {
         if (!installer) return
@@ -113,6 +180,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
         if (busy) return
         setBusy(true)
         setError('')
+        setDownload(null)
         try {
             const result = await action()
             setConfirmation(null)
@@ -123,6 +191,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
             setError('插件操作失败，请重试。')
         } finally {
             setBusy(false)
+            setDownload(null)
         }
     }
 
@@ -152,7 +221,11 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
     const blocked = !api || loading || busy
 
     async function loadMarket(force = false) {
-        if (!api) return
+        if (!api) {
+            setMarketLoading(false)
+            return
+        }
+        setMarketLoading(true)
         setMarketError('')
         try {
             const result = await api.market(force)
@@ -160,6 +233,8 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
             else setMarket(result.data)
         } catch {
             setMarketError('无法读取插件市场，请检查网络。')
+        } finally {
+            setMarketLoading(false)
         }
     }
 
@@ -257,6 +332,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                 </div>
             </div>
         </header>
+        {download && busy && installer !== 'url' && <DownloadStatus progress={download}/>}
         {state.issues.length > 0 && <ul className="plugins-issues" role="status">
             {state.issues.map(issue => <li key={issue}>{issue}</li>)}
         </ul>}
@@ -348,7 +424,12 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                         <Icon name="search"/>
                         <h2>没有匹配的插件</h2>
                     </div>}
-                </>) : (<>
+                </>) : marketLoading ? (
+                    <div className="plugins-empty" role="status">
+                        <Icon name="refresh" className="plugins-loading-icon"/>
+                        <h2>正在加载</h2>
+                    </div>
+                ) : (<>
                     {marketError && <p className="account-error" role="alert">{marketError}</p>}
                     {market && visibleMarket.length > 0 && <ul className="plugins-grid" aria-label="插件市场">
                         {visibleMarket.map(item => {
@@ -357,8 +438,11 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                                 <div className="plugin-card-head">
                                     <span className="plugin-card-icon"><Icon name="puzzle"/></span>
                                     <div className="plugin-card-heading">
-                                        <h2>{item.name}</h2>
-                                        <span className="plugin-card-meta">{item.id}</span>
+                                        <div className="plugin-card-title">
+                                            <h2>{item.name}</h2>
+                                            <StarCount repo={item.repo}/>
+                                        </div>
+                                        <span className="plugin-card-meta">{item.author}</span>
                                     </div>
                                     {installed && <span className="plugin-state is-enabled">
                                         <span className="plugin-state-dot" aria-hidden="true"/>
@@ -369,16 +453,13 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                                 {installed && <p className="plugin-card-detail">
                                     <span>版本</span>v{installed.manifest.version}
                                 </p>}
-                                <p className="plugin-card-detail"><span>作者</span>{item.author}</p>
-                                <p className="plugin-card-detail">
-                                    <span>仓库</span>
-                                    <a className="plugin-repo-link" href={item.repo}
-                                       onClick={event => {
-                                           event.preventDefault()
-                                           void window.chat?.openSource(item.repo)
-                                       }}>{item.repo}</a>
-                                </p>
                                 <div className="plugin-card-actions">
+                                    <button type="button" className="secondary-button plugin-repo-button"
+                                            title={item.repo}
+                                            onClick={() => void window.chat?.openSource(item.repo)}>
+                                        <Icon name="github"/>
+                                        <span>仓库</span>
+                                    </button>
                                     <button type="button" className="secondary-button"
                                             disabled={!api || busy || !installedReady}
                                             onClick={() => installMarket(item.id)}>
@@ -418,6 +499,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                     <input type="url" required autoFocus disabled={busy} placeholder="https://example.com/plugin.zip"
                            aria-label="插件压缩包地址" value={url}
                            onChange={event => setUrl(event.target.value)}/>
+                    {download && busy && <DownloadStatus progress={download}/>}
                     {error && <p className="account-error" role="alert">{error}</p>}
                     <div className="plugins-install-actions">
                         <button type="button" className="secondary-button"

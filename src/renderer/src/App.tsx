@@ -255,7 +255,7 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
                                                                     title={item.title} aria-label={item.title}
                                                                     aria-current={!showSettings && page === id ? 'page' : undefined}
                                                                     onClick={() => openPage(id as `plugin.${string}`)}>
-                        <Icon name="panel"/></button>)}
+                        <Icon name={item.icon ?? 'puzzle'}/></button>)}
                 </div>}
                 <div className="rail-bottom">
                     <SummaryQueuePanel username={account?.username} onOpenNotice={async ref => {
