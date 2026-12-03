@@ -24,6 +24,10 @@ export function isPluginId(value: unknown): value is string {
 
 const isLocalId = (value: unknown): value is string => typeof value === 'string' && /^[a-z][a-z0-9-]{0,47}$/.test(value)
 
+export function isTaskType(value: unknown): value is string {
+    return typeof value === 'string' && /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/.test(value)
+}
+
 export function isPluginAssetPath(value: unknown): value is string {
     return typeof value === 'string' && value.length <= 1024 && value.split('/').every(part =>
         part.length > 0 && !/[<>:"\\|?*\u0000-\u001f]|[. ]$/.test(part) &&
@@ -82,8 +86,11 @@ export function parsePluginManifest(value: unknown): PluginManifest {
             throw new Error('覆盖操作需要声明对应的服务权限。')
         }
         const commands = uniqueList(declared.commands, isLocalId, '命令')
-        if (!overrides.length && !commands.length) throw new Error('插件需至少声明一项覆盖操作或命令。')
-        operations = {entry: entry(declared.entry), overrides, commands}
+        const taskTypes = uniqueList(declared.tasks, isTaskType, '任务类型')
+        if (!overrides.length && !commands.length && !taskTypes.length) {
+            throw new Error('插件需至少声明一项覆盖操作或命令。')
+        }
+        operations = {entry: entry(declared.entry), overrides, commands, tasks: taskTypes}
     }
     if (!Object.keys(views).length && !pages.length && !operations) throw new Error('插件需提供界面、页面或操作。')
     return {

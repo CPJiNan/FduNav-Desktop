@@ -11,6 +11,7 @@ import type {MemoryAPI} from './memory'
 import type {MessagePreferencesAPI} from './message-preferences'
 import type {Notice, NoticesAPI} from './notices'
 import type {NotificationSettingsAPI} from './notification-settings'
+import type {PluginTasksAPI} from './plugin-tasks'
 import type {ResearchAPI} from './research'
 import type {SourcesAPI} from './sources'
 import type {TimetableAPI} from './timetable'
@@ -35,6 +36,7 @@ export interface PluginServices {
     notices: NoticesAPI
     notificationSettings: NotificationSettingsAPI
     research: ResearchAPI
+    tasks: PluginTasksAPI
     sources: SourcesAPI
     timetable: TimetableAPI
     todos: TodosAPI
@@ -56,31 +58,11 @@ export const pluginPermissions: Record<keyof PluginServices, string> = {
     notices: '通知与摘要',
     notificationSettings: '通知设置',
     research: '旦挞与检索设置',
+    tasks: '后台任务',
     sources: '消息来源',
     timetable: '课表',
     todos: '待办',
     weather: '天气'
-}
-
-export const pluginPermissionDetails: Record<keyof PluginServices, string> = {
-    accounts: '读取登录状态与学号，修改界面主题',
-    appInfo: '读取应用版本号，并打开项目主页',
-    calendar: '读取并修改你的日程',
-    campusCard: '读取校园卡余额',
-    chat: '读取全部聊天记录，发起对话，删除或清空会话',
-    generalSettings: '修改通用设置（含开机启动、关闭行为）',
-    library: '读取图书馆人数',
-    llm: '读取模型配置（不含 API Key）',
-    mail: '读取全部已授权邮箱的邮件与草稿，以你的身份发信，并可修改标记或删除邮件',
-    memory: '读取、修改、导入导出或清空你的长期记忆',
-    messagePreferences: '修改消息偏好',
-    notices: '读取全部通知正文，修改已读与相关性，并触发摘要',
-    notificationSettings: '修改通知设置',
-    research: '读取或修改旦挞登录状态与检索设置',
-    sources: '修改通知来源',
-    timetable: '读取课表、设置开学日期，并打开教学大纲或课程回放',
-    todos: '读取并修改待办',
-    weather: '读取天气'
 }
 
 type ServiceMethod<T> = Extract<keyof T, string>
@@ -154,7 +136,7 @@ export interface PluginManifest {
     permissions: (keyof PluginServices)[]
     views?: Partial<Record<PluginView, string>>
     pages?: PluginPage[]
-    operations?: { entry: string; overrides?: PluginOverride[]; commands?: string[] }
+    operations?: { entry: string; overrides?: PluginOverride[]; commands?: string[]; tasks?: string[] }
 }
 
 export interface InstalledPlugin {
