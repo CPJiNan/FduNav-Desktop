@@ -2,12 +2,12 @@ import {setTimeout as delay} from 'node:timers/promises'
 import type {AppDatabase} from './database'
 import type {SecretStorage} from './llm-settings'
 import {ResearchError} from './research-error'
+import {forumPath} from './plugin-resources'
 import {type CampusAuthStatus, type CampusState, readCampusTokens} from '../shared/research'
 
 const AUTH_BASE = 'https://auth.fduhole.com/api'
 const FORUM_BASE = 'https://forum.fduhole.com/api'
 const DANKE_BASE = 'https://danke.fduhole.com/api'
-const forumPath = /^\/(?:floors\/search|holes\/[1-9][0-9]{0,18}(?:\/floors)?)$/
 const dankePath = /^\/(?:v3\/course_groups\/search|v3\/course_groups\/[1-9][0-9]{0,18}|courses\/[A-Za-z0-9_-]{1,64}\/reviews)$/
 
 interface Tokens {
@@ -79,12 +79,24 @@ export class CampusAuthService {
               timeoutMs: number, signal?: AbortSignal): Promise<Response> {
         const base = forumPath.test(path) ? FORUM_BASE : dankePath.test(path) ? DANKE_BASE : null
         if (!base) throw new ResearchError('campus_endpoint_forbidden', '不允许请求此旦挞接口。', 400)
+        const url = new URL(base + path)
+        for (const [key, value] of Object.entries(params ?? {})) url.searchParams.set(key, String(value))
+        return this.requestAuthenticated(username, url, timeoutMs, signal)
+    }
+
+    async getForum(username: string, url: URL, timeoutMs: number, signal?: AbortSignal): Promise<Response> {
+        if (url.protocol !== 'https:' || url.username || url.password ||
+            !(url.hostname === 'forum.fduhole.com' || url.hostname.endsWith('.fduhole.com'))) {
+            throw new ResearchError('campus_endpoint_forbidden', '不允许请求此旦挞接口。', 400)
+        }
+        return this.requestAuthenticated(username, url, timeoutMs, signal)
+    }
+
+    private async requestAuthenticated(username: string, url: URL, timeoutMs: number, signal?: AbortSignal): Promise<Response> {
         const generation = this.generation(username)
         let tokens = await this.load(username)
         this.assertCurrent(username, generation)
         if (!tokens) throw this.missingError(username)
-        const url = new URL(base + path)
-        for (const [key, value] of Object.entries(params ?? {})) url.searchParams.set(key, String(value))
         let response = await this.requestWithRetry(url.href, {
             method: 'GET', headers: {Authorization: `Bearer ${tokens.access}`}, signal
         }, timeoutMs)

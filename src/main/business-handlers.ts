@@ -12,13 +12,14 @@ export function reloadCliWindow({source, window}: BusinessContext) {
 }
 
 export type RegisterBusinessHandler = <T>(channel: string,
-                                          handler: (context: BusinessContext, input: unknown) => Result<T> | Promise<Result<T>>) => void
+                                          handler: (context: BusinessContext, input: unknown) => Result<T> | Promise<Result<T>>,
+                                          scope?: 'renderer' | 'shared') => void
 
 export function createBusinessHandlers(trusted: (event: IpcMainInvokeEvent) => boolean,
                                        getWindow: () => BrowserWindow | null) {
     const handlers = new Map<string, (context: BusinessContext, input: unknown) => Result<unknown> | Promise<Result<unknown>>>()
 
-    const register: RegisterBusinessHandler = (channel, handler) => {
+    const register: RegisterBusinessHandler = (channel, handler, scope = 'shared') => {
         ipcMain.handle(channel, (event, input) => {
             if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
             return handler({
@@ -27,7 +28,7 @@ export function createBusinessHandlers(trusted: (event: IpcMainInvokeEvent) => b
                 window: BrowserWindow.fromWebContents(event.sender)
             }, input)
         })
-        handlers.set(channel, handler)
+        if (scope === 'shared') handlers.set(channel, handler)
     }
 
     return {

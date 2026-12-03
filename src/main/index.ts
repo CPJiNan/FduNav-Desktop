@@ -192,7 +192,6 @@ const ready = app.whenReady().then(async () => {
         mkdirSync(app.getPath('userData'), {recursive: true})
         database = new AppDatabase(join(app.getPath('userData'), 'fdunav.sqlite'))
         const {register} = business
-        plugins = await registerPluginHandlers(register)
         registerAppInfoHandlers(register)
         registerGeneralSettingsHandlers(database, register)
         const accounts = await registerAccountHandlers(database, register)
@@ -204,6 +203,7 @@ const ready = app.whenReady().then(async () => {
         const todos = registerTodoHandlers(database, accounts, register, showMainWindow)
         const llm = registerLlmHandlers(database, register)
         const research = registerResearchHandlers(database, accounts, register)
+        plugins = await registerPluginHandlers(register, accounts, research.campus)
         const notices = registerNoticeHandlers(database, accounts, llm, register, showMainWindow)
         const mail = registerMailHandlers(database, accounts, register)
         registerChatHandlers(database, accounts, llm, notices, calendar, todos, mail, research, register)

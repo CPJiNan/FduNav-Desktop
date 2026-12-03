@@ -16,6 +16,7 @@ import {
     type PluginViewState
 } from '../shared/plugins'
 import {PluginConnection} from './connection'
+import type {PluginAccess} from '../shared/plugin-access'
 
 export type {PluginManifest, PluginViewState} from '../shared/plugins'
 
@@ -33,7 +34,12 @@ export type PluginOverrides = {
 
 type EventCallback<T extends PluginEvent> = Extract<PluginArguments<T>[0], (...args: never[]) => void>
 
-export interface PluginClient {
+export type {
+    ExternalRequest, BrowserOptions, CaptureOptions, CaptureRule, CaptureMethod, CaptureResult, CapturedResponse,
+    IdentityProvider, PluginAccess
+} from '../shared/plugin-access'
+
+export interface PluginClient extends PluginAccess {
     readonly pluginId: string
     readonly surface: PluginSurface
     readonly state: PluginViewState
@@ -137,8 +143,19 @@ export function connectPlugin(options: {
             }
 
             const windowAction = <T, >(action: string, ...args: unknown[]) => connection.request('window', [action, ...args]) as Promise<T>
+            const access = <T, >(name: string, input: unknown) => connection.request('access', [name, input]) as Promise<T>
             const taskAction = <T,>(action: string, input?: unknown) => connection.request('tasks', [action, input]) as Promise<T>
             const client: PluginClient = {
+                net: {
+                    fetch: request => access('net.fetch', request),
+                    abort: requestId => access('net.abort', requestId)
+                },
+                browser: {
+                    open: options => access('browser.open', options),
+                    captureResponses: (sessionId, options) => access('browser.capture', {sessionId, options}),
+                    close: sessionId => access('browser.close', sessionId)
+                },
+                auth: {getStatus: provider => access('auth.status', provider)},
                 pluginId: handshake.pluginId,
                 surface: handshake.surface,
                 get state() {

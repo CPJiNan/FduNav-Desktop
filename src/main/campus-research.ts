@@ -178,7 +178,7 @@ function optionalTime(value: unknown): string | null {
     return timeText(value)
 }
 
-function floorRecord(value: unknown): {
+export function floorRecord(value: unknown): {
     holeId: number;
     floorId: number;
     content: string;
@@ -200,7 +200,7 @@ function floorRecord(value: unknown): {
     return {holeId, floorId, content, timeCreated: created, timeUpdated: updated, deleted: value.deleted === true}
 }
 
-function threadRecord(value: unknown): CampusThread | null {
+export function threadRecord(value: unknown): CampusThread | null {
     if (!isRecord(value) || !positiveInteger(value.id)) return null
     const created = timeText(value.time_created)
     const updated = optionalTime(value.time_updated)

@@ -1,3 +1,4 @@
+import {accessLabels} from '../../../shared/plugin-access'
 import {type FormEvent, useEffect, useMemo, useState} from 'react'
 import type {Result} from '../../../shared/accounts'
 import {
@@ -96,15 +97,15 @@ function DownloadStatus({progress}: { progress: PluginDownloadProgress }) {
     const percent = progress.total !== null && progress.total > 0
         ? Math.min(100, Math.round(progress.received / progress.total * 100))
         : null
-    const size = progress.total
+    const size = progress.total !== null && progress.total > 0
         ? `${formatBytes(progress.received)} / ${formatBytes(progress.total)}`
-        : `已下载 ${formatBytes(progress.received)}`
+        : ''
     const sourceLabel = progress.source === 'market' ? '正在从插件市场下载' : '正在从 URL 下载'
     const label = progress.attempt > 1 ? `正在重试（${progress.attempt}/${progress.attempts}）` : sourceLabel
     return <div className="plugins-download" role="status">
         <div className="plugins-download-head">
             <span>{label}</span>
-            <span>{percent === null ? size : `${percent}% · ${size}`}</span>
+            <span>{percent === null ? '' : `${percent}% ${size}`}</span>
         </div>
         <progress aria-label="插件下载进度" max={progress.total ?? undefined}
                   value={progress.total ? Math.min(progress.received, progress.total) : undefined}/>
@@ -380,7 +381,9 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                             const current = state.application === manifest.id
                             const tags = pluginTags(plugin)
                             const capabilities = tags.map(tag => tag.value ? `${tag.label} ${tag.value}` : tag.label).join('、')
-                            const permissions = manifest.permissions.map(permission => pluginPermissions[permission])
+                            const permissions = [...manifest.permissions.map(permission => pluginPermissions[permission]),
+                                ...(manifest.accessPermissions ?? []).map(permission => accessLabels[permission]),
+                                ...manifest.hostPermissions ?? []]
                             return <li className={`plugin-card ${enabled ? 'is-enabled' : ''}`} key={manifest.id}>
                                 <div className="plugin-card-head">
                                     <span className="plugin-card-icon"><Icon name="puzzle"/></span>

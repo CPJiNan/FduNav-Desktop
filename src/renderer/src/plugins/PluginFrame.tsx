@@ -144,6 +144,12 @@ export function PluginFrame({
             switch (request) {
                 case 'call':
                     return runtime.call(manifest, name, input)
+                case 'access': {
+                    if (!window.plugins || typeof name !== 'string') throw new Error('插件访问接口不可用')
+                    const result = await window.plugins.access(manifest.id, name, input)
+                    if (!result.ok) throw new Error(result.error)
+                    return result.data
+                }
                 case 'tasks': {
                     const workerAction = name === 'take' || name === 'progress' || name === 'finish'
                     const id = (input as { taskId?: string } | null)?.taskId

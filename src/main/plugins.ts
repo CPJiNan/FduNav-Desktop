@@ -13,11 +13,22 @@ import {PluginStorage} from './plugin-storage'
 import {PluginStore} from './plugin-store'
 import {cancelTask, closeAllTasks, closePluginTasks, finishTask, getTask, listTasks, progressTask, reconcilePluginTasks, startTask, takeTask} from './plugin-tasks'
 
-function requireTaskPlugin(store: PluginStore, safeMode: boolean, input: unknown): InstalledPlugin {
+import type {AccountService} from './accounts'
+import type {CampusAuthService} from './campus-auth'
+import {createPluginAccess} from './plugin-access'
+
+function requirePlugin(store: PluginStore, input: unknown): InstalledPlugin {
     if (typeof input !== 'string' || !isPluginId(input)) throw new Error('插件标识无效。')
     const installed = store.snapshot(false).installed.find(item => item.manifest.id === input)
     if (!installed) throw new Error('插件未安装。')
-    if (safeMode || !installed.enabled || !installed.manifest.permissions.includes('tasks')) throw new Error('插件任务服务未启用。')
+    if (!installed.enabled) throw new Error('插件未启用。')
+    return installed
+}
+
+function requireTaskPlugin(store: PluginStore, safeMode: boolean, input: unknown): InstalledPlugin {
+    if (safeMode) throw new Error('安全模式已启用')
+    const installed = requirePlugin(store, input)
+    if (!installed.manifest.permissions.includes('tasks')) throw new Error('插件任务服务未启用。')
     return installed
 }
 
@@ -71,7 +82,7 @@ export function registerPluginScheme() {
     }])
 }
 
-export async function registerPluginHandlers(register: RegisterBusinessHandler) {
+export async function registerPluginHandlers(register: RegisterBusinessHandler, accounts: AccountService, forum: CampusAuthService) {
     const store = new PluginStore(join(app.getPath('userData'), 'plugins'))
     await store.load()
     let activeDownload: AbortController | null = null
@@ -117,10 +128,18 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
         reply({cancel: isPluginUrl(details.initiatorOrigin) || isPluginUrl(details.frame?.url)})
     })
 
-    const snapshot = () => store.snapshot(safeMode)
+    const access = createPluginAccess(accounts, forum, id => {
+        if (safeMode) throw new Error('安全模式已启用')
+        return requirePlugin(store, id).manifest
+    })
+    const snapshot = () => {
+        access.invalidate()
+        return store.snapshot(safeMode)
+    }
     const enterSafeMode = (window: BrowserWindow | null) => {
         safeMode = true
         closeAllTasks('已进入插件安全模式。')
+        access.invalidate()
         if (window && !window.isDestroyed()) window.webContents.reload()
     }
     const requirePath = (input: unknown) => {
@@ -128,20 +147,26 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
         return input
     }
 
-    function handle<T>(channel: string, action: (input: unknown, event: BusinessContext) => T | Promise<T>) {
+    function handle<T>(channel: string, action: (input: unknown, event: BusinessContext) => T | Promise<T>,
+                       scope: 'renderer' | 'shared' = 'shared') {
         register(`plugins:${channel}`, async (event, input): Promise<Result<T>> => {
             try {
                 return {ok: true, data: await action(input, event)}
             } catch (error) {
                 return {ok: false, error: pluginErrorMessage(error)}
             }
-        })
+        }, scope)
     }
 
     const sendProgress = (event: BusinessContext, progress: PluginDownloadProgress) => {
         if (event.sender && !event.sender.isDestroyed()) event.sender.send('plugins:download-progress', progress)
     }
 
+    handle('access', (input, event) => {
+        if (event.source !== 'renderer' || !event.window) throw new Error('插件调用来源无效')
+        const {pluginId, action, input: payload} = input as { pluginId: string; action: string; input: unknown }
+        return access.invoke(pluginId, action, payload, event.window)
+    }, 'renderer')
     const changed = (event: BusinessContext) => {
         reloadCliWindow(event)
         return snapshot()
@@ -200,6 +225,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler) 
             await store.reload()
             reconcilePluginTasks(new Map(snapshot().installed.map(item => [item.manifest.id, item.enabled])))
         } catch (error) {
+            access.invalidate()
             closeAllTasks('无法重新加载插件。')
             throw error
         } finally {

@@ -11,6 +11,9 @@ import {
     pluginViews
 } from '../shared/plugins'
 
+import {accessLabels, type AccessPermission} from '../shared/plugin-access'
+import {isHostPermission} from './plugin-hosts'
+
 function record(value: unknown): Record<string, unknown> | undefined {
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
 }
@@ -101,6 +104,9 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         version: version.trim(),
         description,
         permissions,
+        hostPermissions: uniqueList(input.hostPermissions, isHostPermission, '外部域名'),
+        accessPermissions: uniqueList(input.accessPermissions, (item): item is AccessPermission =>
+            typeof item === 'string' && Object.hasOwn(accessLabels, item), '外部访问权限'),
         views,
         pages,
         operations
