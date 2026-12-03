@@ -138,6 +138,8 @@ export function PluginFrame({
             switch (request) {
                 case 'call':
                     return runtime.call(manifest, name, input)
+                case 'tasks':
+                    return runtime.tasks(manifest, name, input)
                 case 'command':
                     return runtime.runCommand(manifest, name, input)
                 case 'navigate': {
