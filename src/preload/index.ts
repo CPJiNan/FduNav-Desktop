@@ -229,6 +229,7 @@ const services: PluginServices = {
 contextBridge.exposeInMainWorld('fdunavServices', services)
 
 const plugins: PluginManagerAPI = {
+    access: (pluginId, action, input) => ipcRenderer.invoke('plugins:access', {pluginId, action, input}),
     get: () => ipcRenderer.invoke('plugins:get'),
     reload: () => ipcRenderer.invoke('plugins:reload'),
     market: force => ipcRenderer.invoke('plugins:market', force === true),

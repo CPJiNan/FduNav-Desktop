@@ -1,5 +1,8 @@
 import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
 import {type BrowserWindow, shell} from 'electron'
+import {browserCookies} from './auth-cookies'
+import {balanceResource} from './plugin-hosts'
+import {EventEmitter} from 'node:events'
 import {CookieJar} from 'tough-cookie'
 import type {AppDatabase} from './database'
 import {
@@ -30,6 +33,7 @@ import {syncMyFudanPreferences} from './my-fudan-preferences'
 const signedOut = (): AccountState => ({username: null, status: 'signed-out', lastLogin: null, message: ''})
 
 export class AccountService {
+    readonly sessionEvents = new EventEmitter()
     private state = signedOut()
     private jar: CookieJar | null = null
     private target = ''
@@ -57,6 +61,16 @@ export class AccountService {
                 this.state.message = '本地会话无法解密，请重新登录。'
             }
         }
+    }
+
+    pluginBrowserCookies() {
+        if (!this.jar || this.state.status !== 'signed-in') throw new Error('请先登录')
+        return browserCookies(this.jar)
+    }
+
+    pluginBalanceCookie() {
+        if (!this.jar || this.state.status !== 'signed-in') throw new Error('请先登录')
+        return this.jar.getCookieStringSync(balanceResource)
     }
 
     getState() {
@@ -271,6 +285,7 @@ export class AccountService {
             return await work()
         } finally {
             release()
+            this.sessionEvents.emit('change')
         }
     }
 }

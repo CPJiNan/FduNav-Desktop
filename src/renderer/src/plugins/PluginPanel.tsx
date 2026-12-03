@@ -1,3 +1,4 @@
+import {accessLabels} from '../../../shared/plugin-access'
 import {type FormEvent, useEffect, useMemo, useState} from 'react'
 import type {Result} from '../../../shared/accounts'
 import {
@@ -376,7 +377,9 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                             const current = state.application === manifest.id
                             const tags = pluginTags(plugin)
                             const capabilities = tags.map(tag => tag.value ? `${tag.label} ${tag.value}` : tag.label).join('、')
-                            const permissions = manifest.permissions.map(permission => pluginPermissions[permission])
+                            const permissions = [...manifest.permissions.map(permission => pluginPermissions[permission]),
+                                ...(manifest.accessPermissions ?? []).map(permission => accessLabels[permission]),
+                                ...manifest.hostPermissions ?? []]
                             return <li className={`plugin-card ${enabled ? 'is-enabled' : ''}`} key={manifest.id}>
                                 <div className="plugin-card-head">
                                     <span className="plugin-card-icon"><Icon name="puzzle"/></span>
@@ -514,7 +517,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
         </div>}
         {confirmation && <ConfirmDialog
             title={confirmation.action === 'enable' ? '启用插件' : '卸载插件'}
-            message={confirmation.action === 'enable' ? `是否启用${confirmation.plugin.manifest.name}？`
+            message={confirmation.action === 'enable' ? `是否启用${confirmation.plugin.manifest.name}？${[...(confirmation.plugin.manifest.accessPermissions ?? []).map(key => accessLabels[key]), ...confirmation.plugin.manifest.hostPermissions ?? []].join('、')}`
                 : `是否卸载${confirmation.plugin.manifest.name}？`}
             confirmLabel={confirmation.action === 'enable' ? '启用' : '卸载'} danger={confirmation.action === 'remove'}
             busy={busy} onCancel={() => setConfirmation(null)}

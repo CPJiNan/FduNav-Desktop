@@ -1,0 +1,72 @@
+import {createServer} from 'node:http'
+import {connect, type Socket} from 'node:net'
+import {lookup} from 'node:dns/promises'
+import type {Session} from 'electron'
+import {publicIPv4} from './plugin-network'
+
+export async function bindBrowserNetwork(session: Session, origins: Set<string>, check: () => void) {
+    const sockets = new Set<Socket>()
+    let closed = false
+    const server = createServer((_request, response) => {
+        response.writeHead(403).end()
+    })
+    const close = () => {
+        closed = true
+        for (const socket of sockets) socket.destroy()
+        server.close()
+    }
+    server.on('connection', socket => {
+        if (sockets.size >= 64) {
+            socket.destroy();
+            return
+        }
+        sockets.add(socket)
+        socket.on('error', () => socket.destroy())
+        socket.once('close', () => sockets.delete(socket))
+        socket.setTimeout(60000, () => socket.destroy())
+    })
+    server.on('connect', async (request, client, head) => {
+        try {
+            check()
+            const authority = request.url ?? ''
+            if (!/^[a-z0-9.-]+:[0-9]{1,5}$/.test(authority)) throw new Error()
+            const url = new URL('https://' + authority)
+            if (!origins.has(url.origin)) throw new Error()
+            const addresses = await lookup(url.hostname, {all: true, family: 4})
+            if (closed || client.destroyed || !addresses.length || !addresses.every(item => publicIPv4(item.address))) throw new Error()
+            check()
+            const remote = connect(Number(url.port || 443), addresses[0].address)
+            client.once('close', () => remote.destroy())
+            remote.once('close', () => client.destroy())
+            remote.once('error', () => client.destroy())
+            remote.once('connect', () => {
+                if (client.destroyed || closed) {
+                    remote.destroy();
+                    return
+                }
+                client.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+                if (head.length) remote.write(head)
+                client.pipe(remote).pipe(client)
+            })
+        } catch {
+            client.destroy()
+        }
+    })
+    try {
+        await new Promise<void>((resolve, reject) => {
+            server.once('error', reject)
+            server.listen(0, '127.0.0.1', resolve)
+        })
+        const address = server.address()
+        if (!address || typeof address === 'string') throw new Error('浏览器代理启动失败')
+        await session.setProxy({
+            mode: 'fixed_servers',
+            proxyRules: 'http://127.0.0.1:' + address.port,
+            proxyBypassRules: '<-loopback>'
+        })
+        return close
+    } catch (error) {
+        close();
+        throw error
+    }
+}

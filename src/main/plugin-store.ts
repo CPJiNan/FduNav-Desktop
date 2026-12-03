@@ -24,6 +24,8 @@ const text = (value: string) => value.replace(/^\uFEFF/, '')
 function consentSignature(manifest: PluginManifest): string {
     return JSON.stringify({
         permissions: [...manifest.permissions].sort(),
+        hostPermissions: [...manifest.hostPermissions ?? []].sort(),
+        accessPermissions: [...manifest.accessPermissions ?? []].sort(),
         views: Object.entries(manifest.views ?? {}).sort(([left], [right]) => left.localeCompare(right)),
         pages: (manifest.pages ?? []).map(page => [page.id, page.entry]).sort(([left], [right]) => left.localeCompare(right)),
         operations: manifest.operations ? {

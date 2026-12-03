@@ -128,6 +128,8 @@ export interface PluginPageLink {
 }
 
 export interface PluginManifest {
+    hostPermissions?: string[]
+    accessPermissions?: import('./plugin-access').AccessPermission[]
     apiVersion: typeof pluginApiVersion
     id: string
     name: string
@@ -188,6 +190,8 @@ export interface PluginStorageBridge {
 }
 
 export interface PluginManagerAPI {
+    access(pluginId: string, action: string, input: unknown): Promise<Result<unknown>>
+
     get(): Promise<Result<PluginState>>
 
     market(force?: boolean): Promise<Result<MarketState>>
