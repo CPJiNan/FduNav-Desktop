@@ -2,6 +2,7 @@ import type {Debugger} from 'electron'
 import {EventEmitter} from 'node:events'
 import type {CapturedResponse, CaptureMethod, CaptureOptions, CaptureResult} from '../shared/plugin-access'
 import {parseResponseBody} from './plugin-resources'
+import {pickResponseHeaders, responseHeaderNames} from './plugin-headers'
 import {timeout} from './plugin-network'
 
 const maxResponseBytes = 8 * 1024 * 1024
@@ -18,6 +19,8 @@ interface Rule {
 interface Pending {
     url: string
     rules: string[]
+    status: number
+    headers: Record<string, string>
 }
 
 export function captureRules(options: CaptureOptions, origins: Set<string>) {
@@ -68,6 +71,7 @@ export class ResponseCollector {
     private waiting = false
     private closed = false
     private multiple = false
+    private responseHeaders = responseHeaderNames(undefined)
     private totalBytes = 0
     private generation = 0
 
@@ -78,6 +82,7 @@ export class ResponseCollector {
         if (initial) {
             this.rules = captureRules(initial, this.origins)
             this.multiple = initial.multiple === true
+            this.responseHeaders = responseHeaderNames(initial.responseHeaders)
         }
         this.api.attach()
         this.api.on('message', this.message)
@@ -94,6 +99,7 @@ export class ResponseCollector {
         const multiple = options.multiple === true
         this.rules = rules
         this.multiple = multiple
+        this.responseHeaders = responseHeaderNames(options.responseHeaders)
         const ready = () => rules.every(rule => (this.results.get(rule.name)?.length ?? 0) > 0)
         this.waiting = true
         try {
@@ -150,7 +156,9 @@ export class ResponseCollector {
             if (!request || typeof request.url !== 'string' || typeof request.method !== 'string') return
             const names = this.rules.filter(rule => rule.method === request.method.toUpperCase() && rule.match(request.url))
                 .map(rule => rule.name)
-            if (names.length && this.pending.size < maxPending) this.pending.set(id, {url: request.url, rules: names})
+            if (names.length && this.pending.size < maxPending) {
+                this.pending.set(id, {url: request.url, rules: names, status: 0, headers: {}})
+            }
             return
         }
         const pending = this.pending.get(id)
@@ -161,14 +169,21 @@ export class ResponseCollector {
         }
         if (method === 'Network.responseReceived') {
             const response = data.response
-            if (!response || response.url !== pending.url || response.status < 200 || response.status >= 300) {
+            const status = Number(response?.status)
+            if (!response || response.url !== pending.url || !Number.isSafeInteger(status) || status < 200 || status >= 300) {
                 this.pending.delete(id)
+                return
             }
+            pending.status = status
+            pending.headers = pickResponseHeaders(
+                response.headers && typeof response.headers === 'object' ? response.headers : {},
+                this.responseHeaders
+            )
             return
         }
         if (method !== 'Network.loadingFinished') return
         this.pending.delete(id)
-        if (data.encodedDataLength > maxResponseBytes) return
+        if (!pending.status || data.encodedDataLength > maxResponseBytes) return
         const names = pending.rules.filter(name => this.rules.some(rule => rule.name === name))
         if (!names.length) return
         const generation = this.generation
@@ -180,7 +195,12 @@ export class ResponseCollector {
             if (bytes.length > maxResponseBytes || this.totalBytes + bytes.length > maxTotalBytes) return
             this.check()
             this.totalBytes += bytes.length
-            const hit = {url: pending.url, body: parseResponseBody(bytes.toString())}
+            const hit = {
+                url: pending.url,
+                status: pending.status,
+                headers: pending.headers,
+                body: parseResponseBody(bytes.toString())
+            }
             for (const name of names) this.add(name, hit)
         } catch {
             return
@@ -199,6 +219,7 @@ export class ResponseCollector {
         this.pending.clear()
         this.results.clear()
         this.multiple = false
+        this.responseHeaders = responseHeaderNames(undefined)
         this.totalBytes = 0
     }
 }

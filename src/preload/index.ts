@@ -21,6 +21,7 @@ import type {ResearchAPI} from '../shared/research'
 import type {
     PluginDownloadProgress,
     PluginManagerAPI,
+    PluginSecretsBridge,
     PluginServices,
     PluginStorageBridge,
     WindowControlsAPI
@@ -265,6 +266,15 @@ const pluginStorage: PluginStorageBridge = {
     keys: pluginId => ipcRenderer.invoke('plugins:storage-keys', {id: pluginId})
 }
 contextBridge.exposeInMainWorld('pluginStorage', pluginStorage)
+
+const pluginSecrets: PluginSecretsBridge = {
+    get: (pluginId, key) => ipcRenderer.invoke('plugins:secret-get', {id: pluginId, key}),
+    set: (pluginId, key, value) => ipcRenderer.invoke('plugins:secret-set', {id: pluginId, key, value}),
+    delete: (pluginId, key) => ipcRenderer.invoke('plugins:secret-delete', {id: pluginId, key}),
+    clear: pluginId => ipcRenderer.invoke('plugins:secret-clear', {id: pluginId}),
+    keys: pluginId => ipcRenderer.invoke('plugins:secret-keys', {id: pluginId})
+}
+contextBridge.exposeInMainWorld('pluginSecrets', pluginSecrets)
 
 const windowControls: WindowControlsAPI = {
     minimize: () => ipcRenderer.send('window:minimize'),

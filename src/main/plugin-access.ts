@@ -7,6 +7,7 @@ import type {AccountService} from './accounts'
 import type {CampusAuthService} from './campus-auth'
 import {forumImageExtension, isForumRead, parseResponseBody} from './plugin-resources'
 import {checkedTarget, isFduholeHost, isFudanHost} from './plugin-hosts'
+import {pickResponseHeaders, responseHeaderNames} from './plugin-headers'
 import {openBrowser} from './plugin-browser'
 import {limitedBody, network, timeout, withinDeadline} from './plugin-network'
 
@@ -121,7 +122,7 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 requireAccess(manifest, req.auth)
                 if (!account.username || account.status !== 'signed-in') throw new Error('请先登录')
                 if ((req.method ?? 'GET') !== 'GET' || req.body !== undefined) throw new Error('身份资源只支持已登录的只读查询')
-                const jsonHeaders = {'content-type': 'application/json'}
+                const names = responseHeaderNames(req.responseHeaders)
                 if (req.auth === 'campus-forum') {
                     if (req.headers !== undefined) throw new Error('身份资源不支持自定义请求头')
                     if (['dataUrl', 'base64'].includes(req.responseType ?? '')) {
@@ -129,12 +130,14 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                         const response = await withinDeadline(forum.getForum(account.username, url, duration, signal), signal)
                         check()
                         const type = (response.headers.get('content-type') ?? '').split(';')[0].toLowerCase()
+                        const headers = pickResponseHeaders(Object.fromEntries(response.headers), names)
+                        headers['content-type'] = type
                         if (!response.ok || !response.body) {
                             await response.body?.cancel()
                             return {
                                 status: response.status,
                                 ok: response.ok,
-                                headers: {'content-type': type},
+                                headers,
                                 body: null
                             }
                         }
@@ -143,7 +146,7 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                         if (!/^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(type)) throw new Error('仅支持静态图片类型')
                         const encoded = bytes.toString('base64')
                         return {
-                            status: response.status, ok: true, headers: {'content-type': type},
+                            status: response.status, ok: true, headers,
                             body: req.responseType === 'base64' ? encoded : 'data:' + type + ';base64,' + encoded
                         }
                     }
@@ -152,16 +155,18 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                     const response = await withinDeadline(forum.get(account.username, url.pathname.slice(4),
                         Object.fromEntries(url.searchParams), duration, signal), signal)
                     check()
+                    const headers = pickResponseHeaders(Object.fromEntries(response.headers), names)
+                    headers['content-type'] = 'application/json'
                     if (!response.ok || !response.body) {
                         await response.body?.cancel()
-                        return {status: response.status, ok: response.ok, headers: jsonHeaders, body: null}
+                        return {status: response.status, ok: response.ok, headers, body: null}
                     }
                     const bytes = await limitedBody(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]))
                     check()
                     return {
                         status: response.status,
                         ok: true,
-                        headers: jsonHeaders,
+                        headers,
                         body: parseResponseBody(bytes.toString())
                     }
                 }

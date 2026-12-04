@@ -8,9 +8,11 @@ import {type InstalledPlugin, type PluginDownloadProgress, pluginScheme} from '.
 import {isPluginId} from './plugin-manifest'
 import {type DownloadedPluginArchive, downloadPluginArchive} from './plugin-download'
 import {PluginRegistry} from './plugin-registry'
+import {PluginSecrets} from './plugin-secrets'
 import {PluginStorage} from './plugin-storage'
 import {PluginStore} from './plugin-store'
 import {cancelTask, finishTask, getTask, listTasks, progressTask, startTask, takeTask} from './plugin-tasks'
+import {secureStorage} from './secure-storage'
 
 import type {AccountService} from './accounts'
 import type {CampusAuthService} from './campus-auth'
@@ -83,6 +85,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     await store.load()
     const registry = new PluginRegistry(store)
     const storage = new PluginStorage(join(app.getPath('userData'), 'plugins', 'storage'))
+    const secrets = new PluginSecrets(join(app.getPath('userData'), 'plugins', 'secrets'), secureStorage)
     let safeMode = app.commandLine.hasSwitch('safe-mode')
     const renderer = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
     const hostOrigin = renderer ? new URL(renderer).origin : 'file:'
@@ -253,6 +256,27 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         await storage.clear(storageRequest(input).id)
     })
     handle('storage-keys', input => storage.keys(storageRequest(input).id))
+    const secretRequest = (input: unknown): Record<string, unknown> & { id: string; key: string } => {
+        const value = storageRequest(input)
+        if (typeof value.key !== 'string') throw new Error('插件密钥参数无效。')
+        return value as Record<string, unknown> & { id: string; key: string }
+    }
+    handle('secret-get', async input => {
+        const value = secretRequest(input)
+        return secrets.get(value.id, value.key)
+    })
+    handle('secret-set', async input => {
+        const value = secretRequest(input)
+        await secrets.set(value.id, value.key, value.value as string)
+    })
+    handle('secret-delete', async input => {
+        const value = secretRequest(input)
+        await secrets.delete(value.id, value.key)
+    })
+    handle('secret-clear', async input => {
+        await secrets.clear(storageRequest(input).id)
+    })
+    handle('secret-keys', input => secrets.keys(storageRequest(input).id))
     const changed = (event: BusinessContext) => {
         if (event.source === 'cli' && event.window && !event.window.isDestroyed()) event.window.webContents.reload()
         return snapshot()

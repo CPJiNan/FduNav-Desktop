@@ -177,6 +177,40 @@ export function PluginFrame({
                     }
                     return
                 }
+                case 'secrets': {
+                    const secrets = window.pluginSecrets
+                    if (!secrets) throw new Error('插件密钥存储不可用。')
+                    if (name === 'get') {
+                        if (typeof input !== 'string') throw new Error('插件密钥名无效。')
+                        const result = await secrets.get(manifest.id, input)
+                        if (!result.ok) throw new Error(result.error)
+                        return result.data
+                    }
+                    if (name === 'set') {
+                        const value = input as { key?: unknown; value?: unknown } | null
+                        if (!value || typeof value.key !== 'string' || typeof value.value !== 'string') throw new Error('插件密钥参数无效。')
+                        const result = await secrets.set(manifest.id, value.key, value.value)
+                        if (!result.ok) throw new Error(result.error)
+                        return
+                    }
+                    if (name === 'delete') {
+                        if (typeof input !== 'string') throw new Error('插件密钥名无效。')
+                        const result = await secrets.delete(manifest.id, input)
+                        if (!result.ok) throw new Error(result.error)
+                        return
+                    }
+                    if (name === 'clear') {
+                        const result = await secrets.clear(manifest.id)
+                        if (!result.ok) throw new Error(result.error)
+                        return
+                    }
+                    if (name === 'keys') {
+                        const result = await secrets.keys(manifest.id)
+                        if (!result.ok) throw new Error(result.error)
+                        return result.data
+                    }
+                    break
+                }
                 case 'storage': {
                     const storage = window.pluginStorage
                     if (!storage) throw new Error('插件存储不可用。')

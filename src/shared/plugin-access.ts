@@ -12,6 +12,7 @@ export interface ExternalRequest {
     headers?: Record<string, string>
     body?: string | Record<string, unknown>
     responseType?: 'text' | 'json' | 'base64' | 'dataUrl'
+    responseHeaders?: string[]
     timeoutMs?: number
     auth?: IdentityProvider
 }
@@ -26,6 +27,8 @@ export interface CaptureRule {
 
 export interface CapturedResponse {
     url: string
+    status: number
+    headers: Record<string, string>
     body: unknown
 }
 
@@ -33,6 +36,7 @@ export type CaptureResult = Record<string, CapturedResponse | CapturedResponse[]
 
 export interface CaptureOptions {
     rules: CaptureRule[]
+    responseHeaders?: string[]
     timeoutMs?: number
     multiple?: boolean
 }

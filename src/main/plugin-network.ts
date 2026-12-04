@@ -1,11 +1,15 @@
 import {lookup} from 'node:dns/promises'
 import {addAbortListener} from 'node:events'
+import type {IncomingMessage} from 'node:http'
 import {request} from 'node:https'
 import {isIPv4} from 'node:net'
+import {createBrotliDecompress, createGunzip, createInflate} from 'node:zlib'
 import type {ExternalRequest} from '../shared/plugin-access'
+import {pickResponseHeaders, responseHeaderNames} from './plugin-headers'
 import {checkedTarget} from './plugin-hosts'
 
 const byteLimit = 8 * 1024 * 1024
+const requestHeaders = new Set(['accept', 'accept-language', 'access-token', 'content-type'])
 
 export function publicIPv4(address: string) {
     if (!isIPv4(address)) return false
@@ -25,6 +29,22 @@ export async function limitedBody(chunks: AsyncIterable<Uint8Array>) {
         parts.push(Buffer.from(chunk))
     }
     return Buffer.concat(parts, length)
+}
+
+async function responseBody(response: IncomingMessage) {
+    const encoding = String(response.headers['content-encoding'] ?? 'identity').toLowerCase()
+    if (encoding === 'identity') return limitedBody(response)
+    const decoder = encoding === 'gzip' ? createGunzip()
+        : encoding === 'deflate' ? createInflate()
+            : encoding === 'br' ? createBrotliDecompress() : null
+    if (!decoder) throw new Error('响应编码不支持')
+    response.on('error', error => decoder.destroy(error))
+    response.pipe(decoder)
+    try {
+        return await limitedBody(decoder)
+    } finally {
+        decoder.destroy()
+    }
 }
 
 export function timeout(value: unknown, fallback = 15000, max = 60000) {
@@ -59,9 +79,10 @@ export async function network(input: ExternalRequest, hosts: string[], signal: A
     if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(method)) throw new Error('请求方法无效')
     const format = input.responseType ?? 'text'
     if (!['text', 'json', 'base64', 'dataUrl'].includes(format)) throw new Error('响应格式无效')
-    const headers: Record<string, string> = {'accept-encoding': 'identity'}
+    const requestedHeaders = responseHeaderNames(input.responseHeaders)
+    const headers: Record<string, string> = {'accept-encoding': 'gzip, deflate, br'}
     for (const [key, value] of Object.entries(input.headers ?? {})) {
-        if (!['accept', 'accept-language', 'content-type'].includes(key.toLowerCase()) || typeof value !== 'string' || value.length > 1024) throw new Error('请求头未获准')
+        if (!requestHeaders.has(key.toLowerCase()) || typeof value !== 'string' || value.length > 4096) throw new Error('请求头未获准')
         headers[key.toLowerCase()] = value
     }
     let body = input.body
@@ -91,8 +112,8 @@ export async function network(input: ExternalRequest, hosts: string[], signal: A
                 url = redirectTarget(url, response.headers.location, hosts, method)
                 continue
             }
-            if (Number(response.headers['content-length']) > byteLimit || (response.headers['content-encoding'] ?? 'identity') !== 'identity') throw new Error('响应过大或编码不支持')
-            const bytes = await limitedBody(response)
+            if (Number(response.headers['content-length']) > byteLimit) throw new Error('响应过大')
+            const bytes = await responseBody(response)
             const type = (response.headers['content-type'] ?? '').split(';')[0].toLowerCase()
             let result: unknown = bytes.toString()
             if (format === 'json') result = bytes.length ? JSON.parse(bytes.toString()) : null
@@ -101,7 +122,9 @@ export async function network(input: ExternalRequest, hosts: string[], signal: A
                 if (!/^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(type)) throw new Error('仅支持静态图片类型')
                 result = 'data:' + type + ';base64,' + bytes.toString('base64')
             }
-            return {status, ok: status >= 200 && status < 300, headers: {'content-type': type}, body: result}
+            const responseHeaders = pickResponseHeaders(response.headers, requestedHeaders)
+            responseHeaders['content-type'] = type
+            return {status, ok: status >= 200 && status < 300, headers: responseHeaders, body: result}
         } finally {
             response.destroy()
         }

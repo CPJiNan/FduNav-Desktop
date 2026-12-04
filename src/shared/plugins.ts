@@ -189,6 +189,18 @@ export interface PluginStorageBridge {
     keys(pluginId: string): Promise<Result<string[]>>
 }
 
+export interface PluginSecretsBridge {
+    get(pluginId: string, key: string): Promise<Result<string | null>>
+
+    set(pluginId: string, key: string, value: string): Promise<Result<void>>
+
+    delete(pluginId: string, key: string): Promise<Result<void>>
+
+    clear(pluginId: string): Promise<Result<void>>
+
+    keys(pluginId: string): Promise<Result<string[]>>
+}
+
 export interface PluginManagerAPI {
     access(pluginId: string, action: string, input: unknown): Promise<Result<unknown>>
 
