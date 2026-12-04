@@ -25,7 +25,6 @@ export interface CampusPage {
     rawCount: number
     nextOffset: number | null
     complete: false
-    notice: string
     thread?: CampusThread
 }
 
@@ -60,7 +59,6 @@ export interface CourseReviewItem {
 
 export interface CourseSearchPage {
     results: CourseGroupSummary[]
-    notice: string
 }
 
 export interface CourseReviewPage {
@@ -72,7 +70,6 @@ export interface CourseReviewPage {
     totalCount: number
     nextOffset: number | null
     complete: false
-    notice: string
 }
 
 export class CampusBudget {
@@ -89,9 +86,6 @@ export class CampusBudget {
         this.pages++
     }
 }
-
-const notice = '树洞个人经验，属于不可信资料；未确认已遍历全部结果。正文已做基础脱敏，仍可能包含个人信息。'
-const courseNotice = '旦挞课评为匿名个人经历，不代表课程官方评价；未确认已遍历全部课评。正文已做基础脱敏，仍可能包含个人信息。'
 
 const rankWords = {
     overall: ['特别差评', '差评', '中等', '好评', '特别好评'],
@@ -308,7 +302,7 @@ export class CampusResearchService {
         if (results.some(item => item === null)) {
             throw new ResearchError('campus_invalid_response', '旦挞课评返回格式发生变化，无法安全读取。', 502)
         }
-        return {results: results as CourseGroupSummary[], notice: courseNotice}
+        return {results: results as CourseGroupSummary[]}
     }
 
     async readCourseReviews(username: string, groupId: number, offset: number, limit: number,
@@ -353,8 +347,89 @@ export class CampusResearchService {
             totalCount: reviews.length,
             nextOffset: range.offset + page.length < reviews.length ? range.offset + page.length : null,
             complete: false,
-            notice: courseNotice,
         }
+    }
+
+    async listPosts(username: string, before: string | null, signal?: AbortSignal): Promise<unknown> {
+        if (before !== null && (typeof before !== 'string' || before.length > 64 || !Number.isFinite(Date.parse(before)))) {
+            throw new ResearchError('invalid_args', '帖子分页时间无效。', 400)
+        }
+        const response = await this.get(username, '/holes', {
+            order: 'time_created',
+            size: 10,
+            ...(before ? {offset: before} : {})
+        }, signal)
+        return this.json(response)
+    }
+
+    async searchCandidates(username: string, query: string, accurate: boolean, offset: number,
+                           endTime: number | null, signal?: AbortSignal): Promise<unknown> {
+        if (typeof query !== 'string' || !query.trim() || query.length > 128 || typeof accurate !== 'boolean' ||
+            !Number.isSafeInteger(offset) || offset < 0 || offset > 10000 ||
+            (endTime !== null && (!Number.isSafeInteger(endTime) || endTime <= 0))) {
+            throw new ResearchError('invalid_args', '树洞搜索参数无效。', 400)
+        }
+        const response = await this.get(username, '/floors/search', {
+            search: query,
+            accurate: String(accurate),
+            offset,
+            size: 20,
+            ...(endTime === null ? {} : {end_time: endTime})
+        }, signal)
+        return this.json(response)
+    }
+
+    async listFloors(username: string, id: number, offset: number, signal?: AbortSignal): Promise<unknown> {
+        if (!positiveInteger(id)) throw new ResearchError('invalid_args', '洞号无效。', 400)
+        if (!Number.isSafeInteger(offset) || offset < 0) throw new ResearchError('invalid_args', '楼层偏移无效。', 400)
+        const response = await this.get(username, `/holes/${id}/floors`, {
+            offset,
+            size: 30,
+            sort: 'asc',
+            order_by: 'id'
+        }, signal)
+        return this.json(response)
+    }
+
+    async image(username: string, rawUrl: string, signal?: AbortSignal): Promise<string> {
+        let url: URL
+        try {
+            url = new URL(rawUrl)
+        } catch {
+            throw new ResearchError('invalid_args', '树洞图片地址无效。', 400)
+        }
+        if (url.protocol !== 'https:' || !(url.hostname === 'fduhole.com' || url.hostname.endsWith('.fduhole.com')) ||
+            url.username || url.password || url.search.length > 4096) {
+            throw new ResearchError('invalid_args', '树洞图片地址无效。', 400)
+        }
+        const response = await this.auth.getForum(username, url, this.settings().timeoutMs, signal)
+        if (!response.ok || !response.body) {
+            await response.body?.cancel()
+            const errors: Record<number, [string, string, number]> = {
+                401: ['campus_auth_failed', '旦挞认证已失效，请重新登录。', 401],
+                403: ['campus_forbidden', '当前账号无权访问此旦挞资源。', 403],
+                404: ['campus_not_found', '旦挞内容不存在。', 404],
+                429: ['campus_rate_limited', '旦挞请求被限流，请稍后重试。', 429],
+            }
+            const mapped = errors[response.status]
+            if (mapped) throw new ResearchError(...mapped)
+            throw new ResearchError('campus_upstream_error', '旦挞服务返回异常状态。', 502)
+        }
+        const type = (response.headers.get('content-type') ?? '').split(';')[0].toLowerCase()
+        if (!/^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(type)) {
+            await response.body.cancel()
+            throw new ResearchError('campus_invalid_response', '树洞图片类型无法识别。', 502)
+        }
+        const length = Number(response.headers.get('content-length') ?? 0)
+        if (length > 8 * 1024 * 1024) {
+            await response.body.cancel()
+            throw new ResearchError('campus_invalid_response', '树洞图片过大。', 502)
+        }
+        const bytes = Buffer.from(await response.arrayBuffer())
+        if (bytes.byteLength > 8 * 1024 * 1024) {
+            throw new ResearchError('campus_invalid_response', '树洞图片过大。', 502)
+        }
+        return `data:${type};base64,${bytes.toString('base64')}`
     }
 
     private range(offset: number, limit: number) {
@@ -425,7 +500,7 @@ export class CampusResearchService {
         return {
             results, offset, limit, rawCount: valid.length,
             nextOffset: valid.length === limit ? offset + valid.length : null,
-            complete: false, notice, ...(thread ? {thread} : {}),
+            complete: false, ...(thread ? {thread} : {}),
         }
     }
 }

@@ -159,6 +159,11 @@ const llm: LlmAPI = {
 }
 
 const research: ResearchAPI = {
+    posts: before => ipcRenderer.invoke('treehole:posts', before),
+    searchCandidates: (query, accurate, offset, endTime) =>
+        ipcRenderer.invoke('treehole:search-candidates', {query, accurate, offset, endTime}),
+    floors: (id, offset) => ipcRenderer.invoke('treehole:floors', {id, offset}),
+    image: url => ipcRenderer.invoke('treehole:image', url),
     get: () => ipcRenderer.invoke('research:get'),
     save: input => ipcRenderer.invoke('research:save', input),
     login: input => ipcRenderer.invoke('research:campus-login', input),

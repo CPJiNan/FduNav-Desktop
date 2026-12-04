@@ -10,6 +10,7 @@ import {
     validateCampusLogin
 } from '../shared/research'
 import {CampusAuthService} from './campus-auth'
+import {CampusResearchService} from './campus-research'
 import {ResearchSettingsService} from './research-settings'
 import {secureStorage} from './secure-storage'
 
@@ -22,6 +23,7 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
                                          register: RegisterBusinessHandler): ResearchServices {
     const settings = new ResearchSettingsService(db, secureStorage)
     const campus = new CampusAuthService(db, secureStorage)
+    const forum = new CampusResearchService(campus, () => ({timeoutMs: 20_000, maxContentChars: 4000}))
 
     function username() {
         const account = accounts.getState()
@@ -32,6 +34,36 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
     async function state(): Promise<CampusState> {
         return campus.state(username())
     }
+
+    async function readForum<T>(read: (owner: string) => Promise<T>): Promise<Result<T>> {
+        try {
+            const owner = username()
+            const data = await read(owner)
+            if (owner !== username()) throw new Error('账号已变化，请刷新。')
+            return {ok: true, data}
+        } catch (error) {
+            return {ok: false, error: error instanceof Error ? error.message : '树洞加载失败。'}
+        }
+    }
+
+    function args(input: unknown) {
+        if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('树洞请求无效。')
+        return input as Record<string, unknown>
+    }
+
+    register('treehole:posts', (_event, before) => readForum(owner => forum.listPosts(owner, before as string | null)))
+    register('treehole:search-candidates', (_event, input) => readForum(owner => {
+        const {query, accurate, offset, endTime} = args(input)
+        return forum.searchCandidates(owner, query as string, accurate as boolean, offset as number, endTime as number | null)
+    }))
+    register('treehole:floors', (_event, input) => readForum(owner => {
+        const {id, offset} = args(input)
+        return forum.listFloors(owner, id as number, offset as number)
+    }))
+    register('treehole:image', (_event, input) => readForum(owner => {
+        if (typeof input !== 'string') throw new Error('树洞图片地址无效。')
+        return forum.image(owner, input)
+    }))
 
     register('research:get', async (_event): Promise<Result<ResearchSettings>> => {
         try {
