@@ -61,6 +61,7 @@ interface Entry {
 }
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+const sourceLabels = new Map<string, string>(Object.entries(dailySources))
 const problem = (e: unknown) => e instanceof Error ? e.message : '操作失败，请重试。'
 
 function publicationDay(value: string) {
@@ -120,7 +121,7 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                         .map(p => [p.manifest.id, p.manifest.name])))
                 }
             } catch (error) {
-                errors?.push(dailySources[source] + '  ' + problem(error))
+                errors?.push((sourceLabels.get(source) ?? source) + '  ' + problem(error))
             }
             check()
         }
@@ -143,8 +144,10 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
     }
 
     function scopeKey(options: DailySettings, groups: SourceGroups) {
-        return hash([...options.sources].sort().map(source =>
-            [source, groups.has(source) ? [...groups.get(source)!.entries()].sort() : null]))
+        return hash([...options.sources].sort().map(source => {
+            const selected = groups.get(source)
+            return [source, selected ? [...selected].sort() : null]
+        }))
     }
 
     function headline(d: Document): Catalog {
@@ -230,9 +233,11 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
 
     handle('settings', settings)
     handle('configure', (user, input) => {
-        const v = input as DailySettings
-        if (!v || !Array.isArray(v.sources) || !v.sources.every(k => typeof k === 'string' && Object.hasOwn(dailySources, k))) throw new Error('日报设置无效。')
-        const next = {sources: [...new Set(v.sources)]}
+        const list = (input as { sources?: unknown } | null)?.sources
+        if (!Array.isArray(list) || !list.every((k: unknown): k is DailySource => typeof k === 'string' && sourceLabels.has(k))) {
+            throw new Error('日报设置无效。')
+        }
+        const next = {sources: [...new Set(list)]}
         const current = settings(user)
         if (scopeKey(next, new Map()) === scopeKey(current, new Map())) return null
         jobs.get(user)?.controller.abort()
@@ -299,8 +304,11 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
         return null
     })
     handle('confirm', async (user, input) => {
-        const v = input as { ids: string[]; kind: string; draft: { id?: string } }
-        if (!v || !['todo', 'event'].includes(v.kind) || !v.draft || v.draft.id) throw new Error('请重新选择待确认事项。')
+        const v = input as { ids: string[]; kind?: string; draft?: unknown } | null
+        const draft = v?.draft
+        if (!v || (v.kind !== 'todo' && v.kind !== 'event') || !draft || typeof draft !== 'object' || ('id' in draft && draft.id)) {
+            throw new Error('请重新选择待确认事项。')
+        }
         const opts = settings(user)
         const check = sessionCheck(user, opts)
         const groups = await sourceGroups(opts.sources, check)
@@ -314,7 +322,7 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
             const selected = new Set(v.ids)
             if (!rows.some(row => row.kind === v.kind && row.candidateIds.length === selected.size &&
                 row.candidateIds.every(id => selected.has(id)))) throw new Error('事项已变化，请刷新。')
-            const target = (v.kind === 'todo' ? saveTodo : saveEvent)(user, v.draft)
+            const target = (v.kind === 'todo' ? saveTodo : saveEvent)(user, draft)
             for (const i of items) db.dailyWrite(user, 'decision', i.id, {state: 'confirmed', target: target.id})
         })
         return null
@@ -352,17 +360,17 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
             const previous = catalog(user)
             const activeGroups = await awaitWithAbort(sourceGroups(options.sources, check, statuses), signal)
             if (old && statuses.length) throw new Error('已保留上次日报。' + statuses.join(' '))
-            const docs = new Map(previous.filter(d => !activeGroups.has(d.source) || activeGroups.get(d.source)!.has(d.group)).map(d => [d.id, d]))
+            const docs = new Map(previous.filter(d => activeGroups.get(d.source)?.has(d.group) ?? true).map(d => [d.id, d]))
             const extracts = new Map<string, Extract>()
             const checkpoints = new Set<string>()
             const initialCursors = new Map(db.dailyEntries<string>(user, 'cursor'))
             const since = (group: string) => initialCursors.get(group) ?? last
             const verifySources = async (sources: DailySource[]) => {
-                const expected = sources.filter(s => activeGroups.has(s))
-                const latest = await awaitWithAbort(sourceGroups(expected, check), signal)
+                const expected = new Map([...activeGroups].filter(([key]) => sources.includes(key)))
+                const latest = await awaitWithAbort(sourceGroups([...expected.keys()], check), signal)
                 check()
-                for (const key of expected) {
-                    const current = latest.get(key), initial = activeGroups.get(key)!
+                for (const [key, initial] of expected) {
+                    const current = latest.get(key)
                     if (!current || current.size !== initial.size || [...initial].some(([id, label]) => current.get(id) !== label)) {
                         job.controller.abort(new Error('日报来源授权已变化，请重新生成。'))
                         check()
@@ -370,7 +378,7 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                 }
             }
 
-            async function source(label: string, work: () => Promise<void>, success = '已同步') {
+            const source = async (label: string, work: () => Promise<void>, success = '已同步') => {
                 check();
                 job.progress = '正在刷新 ' + label
                 try {
@@ -421,8 +429,9 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                     })
                 }
             }, '来源列表已同步')
-            if (activeGroups.has('mail')) {
-                for (const [group, address] of activeGroups.get('mail')!) await source(address, async () => {
+            const mailGroups = activeGroups.get('mail')
+            if (mailGroups) {
+                for (const [group, address] of mailGroups) await source(address, async () => {
                     for (let from = since(group); from <= date; from = dateAfter(from, 365)) {
                         const end = dateAfter(from, 364)
                         let cursor: string | null = null
@@ -464,8 +473,9 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                     checkpoints.add(group)
                 })
             }
-            if (activeGroups.has('plugins')) {
-                for (const [id, name] of activeGroups.get('plugins')!) await source(name, async () => {
+            const plugins = activeGroups.get('plugins')
+            if (plugins) {
+                for (const [id, name] of plugins) await source(name, async () => {
                     const value = await read<unknown>('plugins:storage-get', {id, key: 'daily-report:' + user})
                     check()
                     const documentId = hash(['plugin', id])

@@ -65,7 +65,7 @@ export function takeTask(pluginId: string): { taskId: string; type: string; inpu
     return {taskId: task.taskId, type: task.type, input}
 }
 
-export function progressTask(pluginId: string, taskId: string, progress: TaskProgress): void {
+export function progressTask(pluginId: string, taskId: string, progress: TaskProgress | null | undefined): void {
     const task = ownedTask(pluginId, taskId)
     if (task.state !== 'running') throw new Error('只能更新已领取并正在运行的任务。')
     if (!progress || !Number.isFinite(progress.step) || !Number.isFinite(progress.total) ||
@@ -104,7 +104,7 @@ export function cancelTask(pluginId: string, taskId: string): { requested: boole
     else if (task.state !== 'cancelling') {
         task.state = 'cancelling'
         pushEvent(task, '收到取消请求')
-        task.cancelTimer = setTimeout(() => settle(task, 'cancelled'), 5_000)
+        task.cancelTimer = setTimeout(() => { settle(task, 'cancelled') }, 5_000)
         task.cancelTimer.unref()
     }
     return {requested: true}

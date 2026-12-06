@@ -45,7 +45,10 @@ export function registerGeneralSettingsHandlers(db: AppDatabase, register: Regis
     handle('settings:set-sidebar', input => {
         if (!Array.isArray(input) || input.length > sidebarItemIds.length) throw new Error('侧边栏图标设置无效。')
         const items = normalizeSidebarItems(input)
-        if (input.some((item, index) => item?.id !== items[index].id || item.enabled !== items[index].enabled)) {
+        if (input.some((item, index) => {
+            const normalized = items.at(index)
+            return !normalized || item?.id !== normalized.id || item.enabled !== normalized.enabled
+        })) {
             throw new Error('侧边栏图标设置无效。')
         }
         db.setSidebarItems(items)
