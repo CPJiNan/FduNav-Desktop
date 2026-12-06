@@ -6,7 +6,7 @@ export function isCloseAction(value: unknown): value is CloseAction {
     return value === 'tray' || value === 'quit'
 }
 
-export const sidebarItemIds = ['dashboard', 'notices', 'chat', 'mail', 'calendar', 'todos'] as const
+export const sidebarItemIds = ['dashboard', 'daily', 'notices', 'chat', 'mail', 'calendar', 'todos'] as const
 export type SidebarItemId = typeof sidebarItemIds[number]
 
 export interface SidebarItem {

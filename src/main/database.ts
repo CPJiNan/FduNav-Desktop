@@ -64,12 +64,22 @@ export class AppDatabase {
     private transactionDepth = 0
     private commitCallbacks: (() => void)[] = []
 
+    onAgendaChanged?: (username: string) => void
+
+    private agendaChanged(username: string) {
+        this.afterCommit(() => this.onAgendaChanged?.(username))
+    }
+
     constructor(path: string) {
         this.db = new DatabaseSync(path)
         this.db.exec(`
             PRAGMA journal_mode = WAL;
             PRAGMA busy_timeout = 5000;
             PRAGMA secure_delete = ON;
+            CREATE TABLE IF NOT EXISTS daily_records (
+                username TEXT NOT NULL, category TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL,
+                PRIMARY KEY(username, category, id)
+            );
             CREATE TABLE IF NOT EXISTS memories (
                 username TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL,
                 PRIMARY KEY (username, id)
@@ -468,6 +478,25 @@ export class AppDatabase {
         else action()
     }
 
+    dailyRead<T>(username: string, category: string, id: string): T | null {
+        const row = this.db.prepare('SELECT data FROM daily_records WHERE username=? AND category=? AND id=?').get(username, category, id)
+        return row ? JSON.parse(String(row.data)) as T : null
+    }
+
+    dailyEntries<T>(username: string, category: string): [string,T][] {
+        return this.db.prepare('SELECT id,data FROM daily_records WHERE username=? AND category=?')
+            .all(username, category).map(row => [String(row.id), JSON.parse(String(row.data)) as T])
+    }
+
+    dailyKeys(username: string, category: string): string[] {
+        return this.db.prepare('SELECT id FROM daily_records WHERE username=? AND category=? ORDER BY id DESC')
+            .all(username, category).map(row => String(row.id))
+    }
+
+    dailyWrite(username: string, category: string, id: string, value: unknown) {
+        this.db.prepare('INSERT OR REPLACE INTO daily_records VALUES (?,?,?,?)').run(username, category, id, JSON.stringify(value))
+    }
+
     transaction<T>(action: () => T): T {
         const start = this.commitCallbacks.length
         this.db.exec('SAVEPOINT agent_write')
@@ -597,10 +626,12 @@ export class AppDatabase {
         this.db.prepare(`INSERT INTO todos (username, id, data)
                          VALUES (?, ?, ?) ON CONFLICT(username, id) DO
         UPDATE SET data = excluded.data`).run(username, todo.id, JSON.stringify(todo))
+        this.agendaChanged(username)
     }
 
     removeTodo(username: string, id: string) {
         this.db.prepare('DELETE FROM todos WHERE username = ? AND id = ?').run(username, id)
+        this.agendaChanged(username)
     }
 
     hasElearningImport(username: string, courseId: string, assignmentId: string): boolean {
@@ -856,6 +887,7 @@ export class AppDatabase {
     saveTimetable(username: string, timetable: Timetable) {
         this.db.prepare('INSERT INTO timetable_cache (username, kind, data) VALUES (?, ?, ?) ON CONFLICT(username, kind) DO UPDATE SET data = excluded.data')
             .run(username, timetable.kind, JSON.stringify(timetable))
+        this.agendaChanged(username)
     }
 
     getTheme(): Theme | null {
@@ -976,6 +1008,7 @@ export class AppDatabase {
     saveCalendarEvent(username: string, event: CalendarEvent) {
         this.db.prepare('INSERT INTO calendar_events (username, id, data) VALUES (?, ?, ?) ON CONFLICT(username, id) DO UPDATE SET data = excluded.data')
             .run(username, event.id, JSON.stringify(event))
+        this.agendaChanged(username)
     }
 
     getCalendarEvent(username: string, id: string): CalendarEvent | null {
@@ -985,6 +1018,7 @@ export class AppDatabase {
 
     removeCalendarEvent(username: string, id: string) {
         this.db.prepare('DELETE FROM calendar_events WHERE username = ? AND id = ?').run(username, id)
+        this.agendaChanged(username)
     }
 
     setTheme(theme: Theme) {

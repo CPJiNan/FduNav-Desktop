@@ -16,6 +16,7 @@ const themes = [
 type IconName = ComponentProps<typeof Icon>['name']
 
 const sidebarLabels: Record<SidebarItemId, { label: string; icon: IconName }> = {
+    daily: {label: '日报', icon: 'book'},
     dashboard: {label: '仪表盘', icon: 'dashboard'},
     notices: {label: '通知', icon: 'notices'},
     chat: {label: '聊天', icon: 'chat'},

@@ -25,7 +25,7 @@ const filters: { id: Filter; label: string }[] = [
 ]
 
 const viewLabels: Record<PluginView, string> = {
-    app: '整窗界面', titlebar: '标题栏', 'page.dashboard': '仪表盘', 'page.notices': '通知', 'page.chat': '聊天',
+    app: '整窗界面', titlebar: '标题栏', 'page.daily': '日报', 'settings.daily': '日报设置', 'page.dashboard': '仪表盘', 'page.notices': '通知', 'page.chat': '聊天',
     'page.mail': '邮箱', 'page.calendar': '日历', 'page.todos': '待办', 'settings.general': '通用设置',
     'settings.notifications': '通知设置', 'settings.account': '账号设置', 'settings.messages': '消息偏好',
     'settings.sources': '消息来源', 'settings.llm': 'LLM 设置', 'settings.research': '旦挞设置',

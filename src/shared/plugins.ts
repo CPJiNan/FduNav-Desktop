@@ -84,9 +84,9 @@ export const pluginOverrides = [
 ] as const satisfies readonly PluginOperation[]
 export type PluginOverride = typeof pluginOverrides[number]
 
-export const pluginBuiltinPages = ['dashboard', 'notices', 'chat', 'mail', 'calendar', 'todos'] as const
+export const pluginBuiltinPages = ['dashboard', 'daily', 'notices', 'chat', 'mail', 'calendar', 'todos'] as const
 export const pluginBuiltinSettings = [
-    'general', 'notifications', 'account', 'messages', 'sources', 'llm', 'research', 'mail', 'about'
+    'general', 'daily', 'notifications', 'account', 'messages', 'sources', 'llm', 'research', 'mail', 'about'
 ] as const
 export type BuiltinPage = typeof pluginBuiltinPages[number]
 export type BuiltinSetting = typeof pluginBuiltinSettings[number]

@@ -17,6 +17,7 @@ import {closeAllTasks} from './plugin-tasks'
 import {registerAccountHandlers} from './accounts'
 import {registerNoticeHandlers} from './notices'
 import {registerMessagePreferenceHandlers} from './message-preferences'
+import {registerDailyReport} from './daily-report'
 import {registerLlmHandlers} from './llm'
 import {registerTimetableHandlers} from './timetable'
 import {registerCalendarHandlers} from './calendar'
@@ -195,6 +196,14 @@ const ready = app.whenReady().then(async () => {
         registerAppInfoHandlers(register)
         registerGeneralSettingsHandlers(database, register)
         const accounts = await registerAccountHandlers(database, register)
+        let agendaNotification: ReturnType<typeof setImmediate> | undefined
+        database.onAgendaChanged = username => {
+            if (agendaNotification || accounts.getState().username !== username) return
+            agendaNotification = setImmediate(() => {
+                agendaNotification = undefined
+                if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('daily:changed')
+            })
+        }
         registerTimetableHandlers(database, accounts, register)
         registerCampusCardHandlers(accounts, register)
         registerLibraryHandlers(register)
@@ -206,6 +215,7 @@ const ready = app.whenReady().then(async () => {
         plugins = await registerPluginHandlers(register, accounts, research.campus)
         const notices = registerNoticeHandlers(database, accounts, llm, register, showMainWindow)
         const mail = registerMailHandlers(database, accounts, register)
+        registerDailyReport(database, accounts, llm, mail, business.call, register, calendar.save, todos.save)
         registerChatHandlers(database, accounts, llm, notices, calendar, todos, mail, research, register)
         registerMessagePreferenceHandlers(database, register)
     } catch (error) {

@@ -12,15 +12,17 @@ import {eventTime} from './CalendarViews'
 import {Icon} from './Icon'
 import {type CalendarReminderMinutes, calendarReminderOptions} from '../../shared/calendar-reminders'
 
-export function CalendarEventDialog({date, startMinute = 9 * 60, item, create, onClose, onSaved, onRemoved}: {
+export function CalendarEventDialog({date, startMinute = 9 * 60, item, create, initial, confirmDraft, onClose, onSaved, onRemoved}: {
     date: string; startMinute?: number; item: CalendarOccurrence | null; create: boolean; onClose: () => void;
+    initial?: CalendarEventInput; confirmDraft?: (draft: CalendarEventInput) => Promise<import('../../shared/accounts').Result<null>>;
     onSaved: (event: CalendarEvent) => void; onRemoved: (id: string) => void
 }) {
     const dialog = useRef<HTMLDialogElement>(null)
     const reminderEdited = useRef(false)
     const [loadingDefaultReminder, setLoadingDefaultReminder] = useState(create && !!window.notificationSettings)
-    const [editing, setEditing] = useState(create)
+    const [editing, setEditing] = useState(create || !!initial)
     const [draft, setDraft] = useState<CalendarEventInput>(() => {
+        if (initial) return initial
         if (item?.event) return item.event
         const nextDay = dateAfter(date, 1)
         const crossesMidnight = startMinute + 60 >= 1440
@@ -89,6 +91,12 @@ export function CalendarEventDialog({date, startMinute = 9 * 60, item, create, o
         setBusy(true)
         setError('')
         try {
+            if (confirmDraft) {
+                const result = await confirmDraft(validated.data)
+                if (result.ok) onClose()
+                else setError(result.error)
+                return
+            }
             const result = await window.calendar.save(validated.data)
             if (!result.ok) setError(result.error)
             else {

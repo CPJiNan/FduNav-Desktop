@@ -27,6 +27,22 @@ import type {
     WindowControlsAPI
 } from '../shared/plugins'
 
+const daily: import('../shared/daily-report').DailyAPI = {
+    view: date => ipcRenderer.invoke('daily:view', date),
+    onChanged: callback => {
+        const listener = () => callback()
+        ipcRenderer.on('daily:changed', listener)
+        return () => ipcRenderer.removeListener('daily:changed', listener)
+    },
+    settings: () => ipcRenderer.invoke('daily:settings'),
+    configure: value => ipcRenderer.invoke('daily:configure', value),
+    generate: () => ipcRenderer.invoke('daily:generate'),
+    cancel: () => ipcRenderer.invoke('daily:cancel'),
+    decide: input => ipcRenderer.invoke('daily:decide', input),
+    confirm: input => ipcRenderer.invoke('daily:confirm', input)
+}
+contextBridge.exposeInMainWorld('dailyReport', daily)
+
 const mail: MailAPI = {
     accounts: () => ipcRenderer.invoke('mail:accounts'),
     saveAccount: input => ipcRenderer.invoke('mail:save-account', input),
