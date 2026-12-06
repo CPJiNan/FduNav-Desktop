@@ -171,7 +171,7 @@
 | `plugins install-market`     | `{id: string}`                                                 | `PluginState`                    |
 | `plugins cancel-install`     | —                                                              | `null`                           |
 | `plugins has-readme`         | `string`（插件 ID）                                            | `boolean`                        |
-| `plugins readme`             | `{id: string, installedOnly?: boolean}`                        | `{name, markdown, repo?} / null` |
+| `plugins readme`             | `{id: string}`                                                 | `{name, markdown, repo?} / null` |
 | `plugins open-link`          | `string`（HTTP 或 HTTPS 链接）                                 | `null`                           |
 | `plugins tasks.start`        | `{pluginId, type, input?}`                                     | `{taskId: string}`               |
 | `plugins tasks.list`         | `string`（插件 ID）                                            | `TaskSnapshot[]`                 |

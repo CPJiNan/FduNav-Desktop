@@ -311,7 +311,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
     return <div className="plugins-panel" aria-busy={loading || busy}>
         <header className="plugins-header">
             <div className="plugins-heading">
-                <h1>插件</h1>
+                <h2 className="settings-panel-title">插件</h2>
             </div>
             <div className="plugins-header-actions">
                 <div className="plugins-tabs" role="group" aria-label="插件视图">

@@ -128,6 +128,7 @@ export function MessagePreferencesPanel({requiredProfile = false, onChange, onSa
         ? <p className="preference-error" id={`preference-${field}-error`} role="alert">{fieldError.error}</p> : null
 
     return <div className="message-preferences">
+        <h3 className="settings-panel-title">消息偏好</h3>
         {!api && <p className="account-error" role="alert">消息偏好服务不可用。</p>}
         {loading && <p className="preference-feedback" role="status">正在读取消息偏好…</p>}
         {loadError && <div className="preference-load-error">

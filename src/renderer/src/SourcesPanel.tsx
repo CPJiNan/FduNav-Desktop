@@ -101,6 +101,7 @@ export function SourcesPanel({active}: { active: boolean }) {
         `${source.name} ${source.url}`.toLocaleLowerCase().includes(search))
 
     return <div className="sources-panel" aria-busy={busy}>
+        <h3 className="settings-panel-title">消息来源</h3>
         <div className="source-search">
             <Icon name="search"/>
             <input type="search" aria-label="搜索消息来源" placeholder="搜索名称或网址"

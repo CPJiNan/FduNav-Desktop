@@ -37,6 +37,7 @@ export function AboutPanel() {
     }
 
     return <div className="about-panel">
+        <h3 className="settings-panel-title">关于</h3>
         <dl className="about-meta">
             <dt>版本</dt>
             <dd>{info?.version ?? '读取中…'}</dd>

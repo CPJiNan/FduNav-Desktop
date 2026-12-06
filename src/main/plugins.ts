@@ -225,9 +225,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     })
     handle('has-readme', id => isPluginId(id) ? registry.hasReadme(id) : false)
     handle('readme', input => {
-        const value = input as { id?: unknown; installedOnly?: unknown } | null
+        const value = input as { id?: unknown } | null
         if (!isPluginId(value?.id)) throw new Error('插件 ID 无效。')
-        return registry.readme(value.id, value.installedOnly === true)
+        return registry.readme(value.id)
     })
     handle('open-link', async input => {
         const url = typeof input === 'string' && pluginWebLink(input)

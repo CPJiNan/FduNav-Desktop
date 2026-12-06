@@ -264,7 +264,7 @@ const plugins: PluginManagerAPI = {
     access: (pluginId, action, input) => ipcRenderer.invoke('plugins:access', {pluginId, action, input}),
     get: startup => ipcRenderer.invoke('plugins:get', startup),
     hasReadme: id => ipcRenderer.invoke('plugins:has-readme', id),
-    readme: (id, installedOnly) => ipcRenderer.invoke('plugins:readme', {id, installedOnly}),
+    readme: id => ipcRenderer.invoke('plugins:readme', {id}),
     openLink: url => ipcRenderer.invoke('plugins:open-link', url),
     reload: () => ipcRenderer.invoke('plugins:reload'),
     market: force => ipcRenderer.invoke('plugins:market', force === true),

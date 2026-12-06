@@ -313,16 +313,12 @@
     color: var(--color-text-primary);
     text-align: left;
     transition: border-color var(--duration-fast) var(--ease-standard),
-        background-color var(--duration-fast) var(--ease-standard);
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 .daily-stat-card:hover {
     border-color: var(--color-border-default);
     background: var(--panel-bg);
-}
-
-.daily-stat-card.is-active {
-    border-color: var(--color-accent);
 }
 
 .daily-stat-head {
@@ -340,8 +336,7 @@
     color: var(--color-icon);
 }
 
-.daily-stat-card.has-pending .daily-stat-head > .icon,
-.daily-stat-card.is-active .daily-stat-head > .icon {
+.daily-stat-card.has-pending .daily-stat-head > .icon {
     color: var(--color-accent);
 }
 
@@ -383,7 +378,6 @@
 .daily-overview-body {
     padding: var(--space-3) var(--space-4);
     border: var(--border-width) solid var(--color-border-subtle);
-    border-inline-start: 3px solid var(--color-accent);
     border-radius: var(--radius-md);
     background: var(--panel-bg);
 }
@@ -449,6 +443,7 @@
     display: inline-flex;
     align-items: center;
     padding: 1px var(--space-2);
+    border: var(--border-width) solid transparent;
     border-radius: var(--radius-full);
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-semibold);
@@ -456,12 +451,14 @@
 }
 
 .daily-sync-pill.is-ok {
-    background: var(--color-success-subtle);
+    border-color: color-mix(in srgb, var(--color-success) 45%, var(--color-border-subtle));
+    background: var(--panel-bg);
     color: var(--color-success);
 }
 
 .daily-sync-pill.is-attention {
-    background: var(--color-warning-subtle);
+    border-color: color-mix(in srgb, var(--color-warning) 45%, var(--color-border-subtle));
+    background: var(--panel-bg);
     color: var(--color-warning);
 }
 
@@ -550,8 +547,8 @@
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-medium);
     transition: border-color var(--duration-fast) var(--ease-standard),
-        color var(--duration-fast) var(--ease-standard),
-        background-color var(--duration-fast) var(--ease-standard);
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 .daily-filter:hover {
@@ -560,9 +557,9 @@
 }
 
 .daily-filter.is-active {
-    border-color: var(--color-accent);
-    background: var(--color-accent);
-    color: var(--color-on-accent);
+    border-color: var(--color-border-default);
+    background: var(--color-bg-selected);
+    color: var(--color-text-primary);
     font-weight: var(--font-weight-semibold);
 }
 
@@ -595,23 +592,11 @@
     border-radius: var(--radius-md);
     background: var(--panel-bg);
     transition: border-color var(--duration-fast) var(--ease-standard),
-        box-shadow var(--duration-normal) var(--ease-standard);
+    box-shadow var(--duration-normal) var(--ease-standard);
 }
 
 .daily-row:hover {
     border-color: var(--color-border-default);
-}
-
-.daily-row.is-overdue {
-    border-inline-start: 3px solid var(--color-danger);
-}
-
-.daily-row.is-pending {
-    border-inline-start: 3px solid var(--color-info);
-}
-
-.daily-row.is-overdue.is-pending {
-    border-inline-start: 3px solid var(--color-danger);
 }
 
 .daily-row.is-highlighted {
@@ -686,8 +671,8 @@
     background: var(--panel-bg);
     color: transparent;
     transition: border-color var(--duration-fast) var(--ease-standard),
-        background-color var(--duration-fast) var(--ease-standard),
-        color var(--duration-fast) var(--ease-standard);
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .daily-todo-check .icon {
@@ -739,20 +724,20 @@
 
 .daily-badge.is-pending {
     color: var(--color-info);
-    background: color-mix(in srgb, var(--color-info) 10%, var(--panel-bg));
-    border-color: color-mix(in srgb, var(--color-info) 28%, transparent);
+    background: var(--panel-bg);
+    border-color: color-mix(in srgb, var(--color-info) 45%, var(--color-border-subtle));
 }
 
 .daily-badge.is-warning {
     color: var(--color-warning);
-    background: var(--color-warning-subtle);
-    border-color: color-mix(in srgb, var(--color-warning) 30%, transparent);
+    background: var(--panel-bg);
+    border-color: color-mix(in srgb, var(--color-warning) 45%, var(--color-border-subtle));
 }
 
 .daily-badge.is-overdue {
     color: var(--color-danger);
-    background: var(--color-danger-subtle);
-    border-color: color-mix(in srgb, var(--color-danger) 30%, transparent);
+    background: var(--panel-bg);
+    border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-border-subtle));
 }
 
 /* Metadata Line */
@@ -809,7 +794,6 @@
     gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
     border: var(--border-width) solid var(--color-border-subtle);
-    border-inline-start: 3px solid var(--color-accent);
     border-radius: var(--radius-sm);
     background: var(--panel-bg);
     color: var(--color-text-primary);
@@ -824,16 +808,8 @@
     color: var(--color-accent);
 }
 
-.daily-row-advice.is-warning {
-    border-inline-start-color: var(--color-warning);
-}
-
 .daily-row-advice.is-warning > .icon {
     color: var(--color-warning);
-}
-
-.daily-row-advice.is-overdue {
-    border-inline-start-color: var(--color-danger);
 }
 
 .daily-row-advice.is-overdue > .icon {
@@ -921,8 +897,8 @@
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-medium);
     transition: border-color var(--duration-fast) var(--ease-standard),
-        background-color var(--duration-fast) var(--ease-standard),
-        color var(--duration-fast) var(--ease-standard);
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .daily-action-btn .icon {
@@ -933,17 +909,6 @@
 .daily-action-btn:hover:not(:disabled) {
     border-color: var(--color-border-default);
     background: var(--color-bg-hover);
-}
-
-.daily-action-btn.is-accent {
-    border-color: color-mix(in srgb, var(--color-accent) 42%, var(--color-border-subtle));
-    color: var(--color-accent);
-    font-weight: var(--font-weight-semibold);
-}
-
-.daily-action-btn.is-accent:hover:not(:disabled) {
-    border-color: var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 8%, var(--panel-bg));
 }
 
 .daily-action-btn.is-ghost {
@@ -1162,8 +1127,8 @@
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-medium);
     transition: border-color var(--duration-fast) var(--ease-standard),
-        color var(--duration-fast) var(--ease-standard),
-        background-color var(--duration-fast) var(--ease-standard);
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 .daily-subtle-action:hover:not(:disabled) {
@@ -1196,14 +1161,6 @@
 
 .daily-source-card:hover {
     border-color: var(--color-border-default);
-}
-
-.daily-source-card.is-selected {
-    border-color: color-mix(in srgb, var(--color-accent) 48%, var(--color-border-subtle));
-}
-
-.daily-source-card.is-selected:hover {
-    border-color: var(--color-accent);
 }
 
 .daily-source-card:has(input:focus-visible) {
@@ -1256,7 +1213,7 @@
     background: var(--palette-white);
     box-shadow: var(--shadow-sm);
     transition: transform var(--duration-fast) var(--ease-standard),
-        background-color var(--duration-fast) var(--ease-standard);
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 .daily-source-card.is-selected .daily-switch-track {

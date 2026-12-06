@@ -58,6 +58,7 @@ export function MailPanel({active, campusUsername}: { active: boolean; campusUse
 
     if (!active) return null
     return <div className="mail-panel">
+        <h3 className="settings-panel-title">邮箱</h3>
         {loading ? <p role="status">正在加载邮箱账号…</p> : accounts.length ? <div className="mail-settings-accounts">
             {accounts.map(account => <section className="mail-settings-account" key={account.id}
                                               aria-label={account.label}>

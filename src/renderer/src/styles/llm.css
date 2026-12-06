@@ -45,7 +45,7 @@
     background: var(--palette-white);
     box-shadow: var(--shadow-sm);
     transition: transform var(--duration-fast) var(--ease-standard),
-        background-color var(--duration-fast) var(--ease-standard);
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 .llm-switch[aria-checked="true"] .llm-switch-track {

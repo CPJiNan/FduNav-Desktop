@@ -91,9 +91,9 @@ export function DailySettingsPanel() {
             }
         }}>
             <fieldset className="general-setting-group daily-sources-group" disabled={saving}>
-                <legend className="sr-only">分析来源</legend>
+                <legend className="sr-only">来源</legend>
                 <div className="daily-settings-head">
-                    <h2>分析来源</h2>
+                    <h2>来源</h2>
                     <div className="daily-settings-tools">
                         <span className="daily-count-pill">已选 {selectedCount} / {sourceKeys.length}</span>
                         {!allSelected && <button type="button" className="daily-subtle-action" onClick={() => {
@@ -363,18 +363,20 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                         {sources.map(label => <span key={label} className="daily-source-tag">{label}</span>)}
                     </span>}
                 </div>
-                {inlineAdvice && <p className={`daily-row-advice ${overdue ? 'is-overdue' : i.conflict ? 'is-warning' : ''}`}>
-                    <Icon name="sparkles"/>
-                    <span>{inlineAdvice}</span>
-                </p>}
+                {inlineAdvice &&
+                    <p className={`daily-row-advice ${overdue ? 'is-overdue' : i.conflict ? 'is-warning' : ''}`}>
+                        <Icon name="sparkles"/>
+                        <span>{inlineAdvice}</span>
+                    </p>}
                 {i.citations.some(c => c.evidence) && <details className="daily-evidence">
                     <summary><Icon name="chevron"/><span>查看依据</span></summary>
                     <div className="daily-evidence-body">
-                        {i.citations.filter(c => c.evidence).map((c, n) => <blockquote key={n}>{c.evidence}</blockquote>)}
+                        {i.citations.filter(c => c.evidence).map((c, n) => <blockquote
+                            key={n}>{c.evidence}</blockquote>)}
                     </div>
                 </details>}
                 <div className="daily-actions">
-                    {!history && pending && <button type="button" className="daily-action-btn is-accent"
+                    {!history && pending && <button type="button" className="daily-action-btn"
                                                     onClick={() => edit(i)}>
                         <Icon name="plus"/>{i.kind === 'event' ? '加入日历' : '加入待办'}
                     </button>}
@@ -413,11 +415,12 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     return <section className="daily-page" aria-label="日报">
         <header className="daily-header">
             <div className="daily-heading">
-                <Icon name="book" className="daily-heading-icon"/>
+                <Icon name="news" className="daily-heading-icon"/>
                 <div className="daily-heading-text">
                     <div className="daily-title-line">
                         <h1>{history ? '历史日报' : '日报'}</h1>
-                        {busy && <span className="daily-live"><Icon name="refresh" className="is-spinning"/>生成中</span>}
+                        {busy &&
+                            <span className="daily-live"><Icon name="refresh" className="is-spinning"/>生成中</span>}
                     </div>
                     <time dateTime={today}>{new Date(today + 'T12:00:00').toLocaleDateString('zh-CN', {
                         year: 'numeric',
@@ -464,7 +467,8 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             <span className="daily-progress-text">{view?.progress || '正在生成日报'}</span>
             <button type="button" className="secondary-button daily-cancel-btn" onClick={() => void act(async () => {
                 unwrap(await api?.cancel())
-            })}>取消生成</button>
+            })}>取消生成
+            </button>
         </div>}
 
         {view && !report && !busy && <div className="daily-empty">
@@ -480,7 +484,10 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                 <div className="daily-card-head">
                     <h2><Icon name="dashboard"/>今日概览</h2>
                     <time className="daily-generated-time" dateTime={report.generated}>
-                        {new Date(report.generated).toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'})} 生成
+                        {new Date(report.generated).toLocaleTimeString('zh-CN', {
+                            hour: '2-digit',
+                            minute: '2-digit'
+                        })} 生成
                     </time>
                 </div>
 
@@ -537,7 +544,8 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                         <span>来源同步状态</span>
                         <span className="daily-sync-pills">
                             {okStatuses > 0 && <span className="daily-sync-pill is-ok">{okStatuses} 已同步</span>}
-                            {attentionStatuses > 0 && <span className="daily-sync-pill is-attention">{attentionStatuses} 需注意</span>}
+                            {attentionStatuses > 0 &&
+                                <span className="daily-sync-pill is-attention">{attentionStatuses} 需注意</span>}
                         </span>
                     </summary>
                     <div className="daily-sync-list">
@@ -582,7 +590,9 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                             {[...futureByDate].map(([date, entries]) =>
                                 <section className="daily-day-group" key={date}>
                                     <header className="daily-day-heading">
-                                        <h3><time dateTime={date}>{dayText(date)}</time></h3>
+                                        <h3>
+                                            <time dateTime={date}>{dayText(date)}</time>
+                                        </h3>
                                         <span className="daily-count-pill">{entries.length} 项</span>
                                     </header>
                                     <div className="daily-day-rows">
@@ -612,31 +622,33 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                                         }}>
                                             <Icon name="search"/>查看关联事项
                                         </button>}
-                                    {!history && advice.action && <button type="button" className="daily-action-btn is-accent"
-                                                                          onClick={() => {
-                                                                              select(null)
-                                                                              setDialogError('')
-                                                                              setDraft({
-                                                                                  title: advice.action, notes: advice.text,
-                                                                                  dueDate: '', dueTime: '',
-                                                                                  reminderMinutes: -1, completed: false
-                                                                              })
-                                                                          }}>
-                                        <Icon name="todo"/>创建待办
-                                    </button>}
-                                    {!history && advice.action && <button type="button" className="daily-action-btn is-accent"
-                                                                          onClick={() => {
-                                                                              select(null)
-                                                                              setEvent({
-                                                                                  title: advice.action, notes: advice.text,
-                                                                                  startDate: today, endDate: today,
-                                                                                  startTime: '', endTime: '',
-                                                                                  location: '', allDay: false,
-                                                                                  reminderMinutes: -1
-                                                                              })
-                                                                          }}>
-                                        <Icon name="calendar"/>安排日程
-                                    </button>}
+                                    {!history && advice.action &&
+                                        <button type="button" className="daily-action-btn"
+                                                onClick={() => {
+                                                    select(null)
+                                                    setDialogError('')
+                                                    setDraft({
+                                                        title: advice.action, notes: advice.text,
+                                                        dueDate: '', dueTime: '',
+                                                        reminderMinutes: -1, completed: false
+                                                    })
+                                                }}>
+                                            <Icon name="todo"/>创建待办
+                                        </button>}
+                                    {!history && advice.action &&
+                                        <button type="button" className="daily-action-btn"
+                                                onClick={() => {
+                                                    select(null)
+                                                    setEvent({
+                                                        title: advice.action, notes: advice.text,
+                                                        startDate: today, endDate: today,
+                                                        startTime: '', endTime: '',
+                                                        location: '', allDay: false,
+                                                        reminderMinutes: -1
+                                                    })
+                                                }}>
+                                            <Icon name="calendar"/>安排日程
+                                        </button>}
                                 </div>
                             </article>)}
                         </div>

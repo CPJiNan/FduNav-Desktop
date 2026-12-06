@@ -138,8 +138,8 @@ button, a, input {
 
 button {
     transition: background-color var(--duration-fast) var(--ease-standard),
-        color var(--duration-fast) var(--ease-standard),
-        border-color var(--duration-fast) var(--ease-standard);
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
 }
 
 h1, h2, p {
@@ -440,6 +440,14 @@ h2 {
     border: var(--panel-border);
 }
 
+.settings-panel-title {
+    margin: 0 0 var(--space-4);
+    font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-tight);
+    letter-spacing: -.015em;
+}
+
 .section-description {
     margin-top: var(--space-2);
     color: var(--color-text-muted);
@@ -473,12 +481,6 @@ h2 {
 
 .theme-option:hover {
     border-color: var(--color-border-default);
-}
-
-.theme-option.is-selected {
-    border-color: var(--color-accent);
-    box-shadow: none;
-    background: var(--panel-bg);
 }
 
 .theme-option:has(input:focus-visible) {

@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm'
 import {type PluginReadme, pluginWebLink} from '../../../shared/plugins'
 import {Icon} from '../Icon'
 
-type OpenRequest = { id: string; installedOnly: boolean; unavailable?: (error?: string) => void }
+type OpenRequest = { id: string; unavailable?: (error?: string) => void }
 const OpenReadme = createContext<(id: string, unavailable: (error?: string) => void) => void>(() => {
 })
 const InsideReadmeLink = createContext(false)
@@ -59,14 +59,14 @@ function ReadmeDialog({document, close}: { document: PluginReadme; close: () => 
 }
 
 export function PluginReadmes({initialIds, children}: { initialIds: string[]; children: ReactNode }) {
-    const [queue, setQueue] = useState<OpenRequest[]>(() => initialIds.map(id => ({id, installedOnly: true})))
+    const [queue, setQueue] = useState<OpenRequest[]>(() => initialIds.map(id => ({id})))
     const [document, setDocument] = useState<PluginReadme | null>(null)
     const next = queue[0]
     useEffect(() => {
         const api = window.plugins
         if (!next || !api) return
         let active = true
-        void api.readme(next.id, next.installedOnly).then(result => {
+        void api.readme(next.id).then(result => {
             if (!active) return
             if (result.ok && result.data) setDocument(result.data)
             else {
@@ -85,7 +85,7 @@ export function PluginReadmes({initialIds, children}: { initialIds: string[]; ch
     }, [next])
 
     return <OpenReadme.Provider value={(id, unavailable) => setQueue(items =>
-        items.some(item => item.id === id) ? items : [...items, {id, installedOnly: false, unavailable}])}>
+        items.some(item => item.id === id) ? items : [...items, {id, unavailable}])}>
         {children}
         {document && <ReadmeDialog document={document} close={() => {
             setDocument(null)
@@ -97,35 +97,14 @@ export function PluginReadmes({initialIds, children}: { initialIds: string[]; ch
 export function MarketActions({id, installedReadme, busy, onError, children}: {
     id: string; installedReadme: boolean; busy: boolean; onError: (message: string) => void; children: ReactNode
 }) {
-    const ref = useRef<HTMLDivElement>(null)
     const open = useContext(OpenReadme)
-    const [available, setAvailable] = useState(installedReadme)
-    useEffect(() => {
-        const api = window.plugins
-        setAvailable(installedReadme)
-        if (installedReadme || !api || !ref.current) return
-        let active = true
-        const observer = new IntersectionObserver(entries => {
-            if (!entries.some(entry => entry.isIntersecting)) return
-            observer.disconnect()
-            void api.hasReadme(id).then(result => {
-                if (active) setAvailable(result.ok && result.data)
-            }).catch(() => {
-                if (active) setAvailable(false)
-            })
-        })
-        observer.observe(ref.current)
-        return () => {
-            active = false;
-            observer.disconnect()
-        }
-    }, [id, installedReadme])
-    return <div className="plugin-card-actions" ref={ref}>
+    const [hidden, setHidden] = useState(false)
+    return <div className="plugin-card-actions">
         {children}
-        {available &&
+        {installedReadme && !hidden &&
             <button type="button" className="secondary-button" disabled={busy} onClick={() => open(id, error => {
                 if (error) onError(error)
-                else setAvailable(false)
+                else setHidden(true)
             })}>文档</button>}
     </div>
 }

@@ -25,9 +25,9 @@
     border: var(--panel-border);
     white-space: nowrap;
     transition: transform var(--duration-fast) var(--ease-standard),
-        border-color var(--duration-fast) var(--ease-standard),
-        background-color var(--duration-fast) var(--ease-standard),
-        color var(--duration-fast) var(--ease-standard);
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
     padding-inline: var(--space-4);
 }
 
@@ -59,8 +59,8 @@
     border: 1.5px solid var(--color-border-control);
     border-radius: var(--radius-full);
     transition: border-color var(--duration-fast) var(--ease-standard),
-        background-color var(--duration-fast) var(--ease-standard),
-        color var(--duration-fast) var(--ease-standard);
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .todo-check:not([aria-pressed=true]):hover:not(:disabled, [aria-disabled="true"]) > .icon {

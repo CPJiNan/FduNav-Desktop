@@ -7,7 +7,7 @@ export const dailyGenerationPromptMaxLength = 8000
 export const dailyInstructionsMaxLength = 2000
 
 export const defaultDailyExtractPrompt = '从邮件或通知中提取用户相关的活动、待办和动态。只返回 JSON 数组，字段 kind(event/todo/news)、title、date(YYYY-MM-DD)、time/end(HH:mm)、place、evidence、expiresAtDeadline。其中 evidence 必须引用原文，缺失时使用空字符串。'
-export const defaultDailyGenerationPrompt = '根据给出的事项和数据生成日报。只返回 JSON 对象，字段 overview、advice，advice（元素包含 text、itemId、action）。'
+export const defaultDailyGenerationPrompt = '根据给出的事项和数据生成日报。只返回 JSON 对象，字段 overview（摘要，1 ~ 3 句话）、advice，advice（元素包含 text、itemId、action）。'
 export const defaultDailyInstructions = ''
 
 export const defaultToolDescriptions = {

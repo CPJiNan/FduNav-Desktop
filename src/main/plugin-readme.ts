@@ -13,7 +13,7 @@ export function repositoryForArchive(url: URL): string | undefined {
     return `https://github.com/${parts[0]}/${parts[1]}`
 }
 
-export async function repositoryReadme(repo: string, request: ReadmeRequest, probe: boolean, signal?: AbortSignal): Promise<string | null> {
+export async function repositoryReadme(repo: string, request: ReadmeRequest, signal?: AbortSignal): Promise<string | null> {
     const timeout = AbortSignal.timeout(10_000)
     const path = new URL(repo).pathname
     const response = await request(`https://raw.githubusercontent.com${path}/HEAD/README.md`, {
@@ -35,8 +35,7 @@ export async function repositoryReadme(repo: string, request: ReadmeRequest, pro
             bytes += value.byteLength
             if (bytes > pluginArchiveByteLimit) throw new Error('插件文档超过大小上限。')
             const part = decoder.decode(value, {stream: true})
-            if (probe && part.trim()) return part
-            if (!probe) parts.push(part)
+            parts.push(part)
         }
         parts.push(decoder.decode())
         const markdown = parts.join('')

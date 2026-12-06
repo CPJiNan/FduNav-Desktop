@@ -63,6 +63,7 @@ export function AccountPanel({account, onChange}: {
     const signedIn = account?.status === 'signed-in'
     const unverified = account?.status === 'unverified'
     return <div className="account-panel">
+        <h3 className="settings-panel-title">账号</h3>
         {account?.username && <div className="account-summary">
             <div className="account-symbol"><Icon name="user"/></div>
             <div><strong>{account.username}</strong><p className="account-status">{statusLabels[account.status]}</p>

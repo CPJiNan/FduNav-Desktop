@@ -89,7 +89,6 @@ function parseEntry(value: unknown): MarketEntry | null {
 export class PluginRegistry {
     private cache: { url: string, at: number, state: MarketState } | null = null
     private listing: Promise<MarketState> | null = null
-    private readonly readmeChecks = new Map<string, { at: number; available: Promise<boolean> }>()
     private readonly starCache = new Map<string, { value: number | null, at: number }>()
     private readonly starRequests = new Map<string, Promise<number | null>>()
     private starWindow = {start: 0, count: 0}
@@ -118,38 +117,20 @@ export class PluginRegistry {
     }
 
     async hasReadme(id: string): Promise<boolean> {
-        if (this.store.snapshot(false).installed.some(item => item.manifest.id === id && item.hasReadme)) return true
-        const entry = await this.marketEntry(id)
-        if (!entry) return false
-        const cached = this.readmeChecks.get(entry.repo)
-        if (cached && Date.now() - cached.at < cacheMs) return cached.available
-        const available = repositoryReadme(entry.repo, this.request, true).then(Boolean).catch(() => {
-            if (this.readmeChecks.get(entry.repo)?.available === available) this.readmeChecks.delete(entry.repo)
-            return false
-        })
-        this.rememberReadme(entry.repo, available)
-        return available
+        return this.store.snapshot(false).installed.some(item => item.manifest.id === id && item.hasReadme)
     }
 
-    async readme(id: string, installedOnly: boolean): Promise<PluginReadme | null> {
-        const local = await this.store.readme(id)
-        if (local || installedOnly) return local
-        const entry = await this.marketEntry(id)
-        if (!entry) return null
-        const markdown = await repositoryReadme(entry.repo, this.request, false)
-        this.rememberReadme(entry.repo, Promise.resolve(!!markdown))
-        return markdown ? {name: entry.name, markdown, repo: entry.repo} : null
+    async readme(id: string): Promise<PluginReadme | null> {
+        return this.store.readme(id)
     }
 
     async installReadme(repo: string, signal: AbortSignal) {
         try {
-            const markdown = await repositoryReadme(repo, this.request, false, signal)
+            const markdown = await repositoryReadme(repo, this.request, signal)
             signal.throwIfAborted()
-            this.rememberReadme(repo, Promise.resolve(!!markdown))
             return markdown ? {markdown, repo} : null
         } catch {
             signal.throwIfAborted()
-            this.readmeChecks.delete(repo)
             return null
         }
     }
@@ -261,16 +242,6 @@ export class PluginRegistry {
         }
         this.cache = {url, at: Date.now(), state}
         return state
-    }
-
-    private async marketEntry(id: string) {
-        return (await this.list()).entries.find(entry => entry.id === id)
-    }
-
-    private rememberReadme(repo: string, available: Promise<boolean>) {
-        this.readmeChecks.delete(repo)
-        if (this.readmeChecks.size >= 500) this.readmeChecks.delete(this.readmeChecks.keys().next().value!)
-        this.readmeChecks.set(repo, {at: Date.now(), available})
     }
 
     private allowStarRequest() {
