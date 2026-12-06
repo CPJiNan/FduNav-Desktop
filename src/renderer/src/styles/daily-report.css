@@ -231,8 +231,8 @@
 }
 
 .daily-banner.is-warning {
-    border-color: color-mix(in srgb, var(--color-warning) 35%, var(--color-border-subtle));
-    background: var(--color-warning-subtle);
+    border-color: color-mix(in srgb, var(--color-warning) 45%, var(--color-border-subtle));
+    background: var(--panel-bg);
     color: var(--color-warning);
 }
 
@@ -492,10 +492,6 @@
     margin-top: .5em;
     border-radius: var(--radius-full);
     background: var(--color-success);
-}
-
-.daily-sync-list p.is-attention {
-    border-color: color-mix(in srgb, var(--color-warning) 35%, var(--color-border-subtle));
 }
 
 .daily-sync-list p.is-attention::before {

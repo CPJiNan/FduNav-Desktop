@@ -472,8 +472,8 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         </div>}
 
         {view && !report && !busy && <div className="daily-empty">
-            <Icon name="book"/>
-            <h2>{history ? '这一天没有日报' : '今天还没有日报'}</h2>
+            <Icon name="news"/>
+            <h2>暂无日报</h2>
             {!history && <button type="button" className="primary-button" onClick={() => void generate()}>
                 <Icon name="sparkles"/>生成日报
             </button>}
