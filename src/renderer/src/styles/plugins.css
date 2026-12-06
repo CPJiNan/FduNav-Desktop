@@ -48,6 +48,7 @@
     color: var(--color-text-secondary);
     font: inherit;
     font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
 }
 
 .plugins-tab:hover {
@@ -56,8 +57,8 @@
 }
 
 .plugins-tab[aria-pressed="true"] {
-    background: var(--nav-item-active-bg);
-    color: var(--nav-item-active-text);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
     font-weight: var(--font-weight-semibold);
 }
 
@@ -144,6 +145,7 @@
     color: var(--color-text-secondary);
     font: inherit;
     font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
     text-align: left;
 }
 
@@ -228,11 +230,16 @@
     gap: var(--space-3);
     min-width: 0;
     padding: var(--space-4);
-    border: var(--panel-border);
-    border-radius: var(--radius-lg);
+    border: var(--border-width) solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
     background: var(--panel-bg);
     color: var(--color-text-primary);
     overflow-wrap: anywhere;
+    transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.plugin-card:hover {
+    border-color: var(--color-border-default);
 }
 
 .plugin-card-head {
@@ -242,15 +249,13 @@
 }
 
 .plugin-card-icon {
-    display: grid;
+    display: inline-grid;
     place-items: center;
     flex: none;
-    width: 2.75rem;
-    height: 2.75rem;
-    border: var(--panel-border);
-    border-radius: var(--radius-md);
-    background: var(--panel-bg);
-    color: var(--color-text-secondary);
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-top: 2px;
+    color: var(--color-icon);
 }
 
 .plugin-card-heading {
@@ -305,18 +310,25 @@
     align-items: center;
     gap: var(--space-1);
     flex: none;
-    color: var(--color-text-muted);
+    padding: 2px var(--space-2);
+    border: var(--border-width) solid var(--color-border-subtle);
+    border-radius: var(--radius-full);
+    background: var(--panel-bg);
+    color: var(--color-text-secondary);
     font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
 }
 
 .plugin-state-dot {
-    width: .5rem;
-    height: .5rem;
+    width: .4375rem;
+    height: .4375rem;
     border-radius: var(--radius-full);
     background: var(--color-text-disabled);
 }
 
 .plugin-state.is-enabled {
+    border-color: color-mix(in srgb, var(--color-success) 28%, transparent);
+    background: var(--color-success-subtle);
     color: var(--color-success);
 }
 
@@ -368,15 +380,18 @@
     justify-items: center;
     gap: var(--space-3);
     padding: clamp(2.5rem, 12vh, 5rem) var(--space-4);
-    border: 1px dashed var(--color-border-subtle);
-    border-radius: var(--radius-lg);
-    color: var(--color-text-muted);
+    border: var(--border-width) solid var(--color-border-subtle);
+    border-radius: var(--panel-radius);
+    background: var(--panel-bg);
+    color: var(--color-text-secondary);
     text-align: center;
 }
 
 .plugins-empty > .icon {
-    width: 2rem;
-    height: 2rem;
+    width: 2.5rem;
+    height: 2.5rem;
+    color: var(--color-icon);
+    stroke-width: 1.5;
 }
 
 .plugins-loading-icon {
@@ -392,7 +407,7 @@
 .plugins-empty h2 {
     color: var(--color-text-primary);
     font-size: var(--font-size-md);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold);
 }
 
 .plugins-empty p {
@@ -582,11 +597,12 @@
 .plugins-issues {
     margin: 0 0 var(--space-4);
     padding: var(--space-3) var(--space-4);
-    border-radius: var(--panel-radius);
+    border: var(--border-width) solid color-mix(in srgb, var(--color-warning) 35%, var(--color-border-subtle));
+    border-radius: var(--radius-md);
     background: var(--color-warning-subtle);
-    color: var(--color-text-primary);
+    color: var(--color-warning);
     font-size: var(--font-size-sm);
-    line-height: 1.6;
+    line-height: var(--line-height-normal);
 }
 
 .confirm-dialog.has-details {

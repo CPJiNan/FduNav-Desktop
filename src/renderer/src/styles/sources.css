@@ -8,10 +8,15 @@
     gap: var(--space-2);
     min-height: var(--size-touch-target);
     padding: 0 var(--space-4);
-    border: 1px solid var(--input-border);
+    border: var(--border-width) solid var(--input-border);
     border-radius: var(--radius-full);
     background: var(--panel-bg);
-    color: var(--color-text-muted);
+    color: var(--color-text-secondary);
+    transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.source-search:hover {
+    border-color: var(--color-border-control);
 }
 
 .source-search input {
@@ -48,7 +53,7 @@
     padding: 0;
     list-style: none;
     display: grid;
-    gap: 0;
+    gap: var(--space-2);
 }
 
 .source-list > li {
@@ -57,9 +62,15 @@
     justify-content: space-between;
     position: relative;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-1);
-    background: transparent;
-    border-radius: var(--radius-sm);
+    padding: var(--space-3);
+    border: var(--border-width) solid var(--color-border-subtle);
+    background: var(--panel-bg);
+    border-radius: var(--radius-md);
+    transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.source-list > li:hover {
+    border-color: var(--color-border-default);
 }
 
 .source-sort-announcement {
@@ -116,13 +127,13 @@
 }
 
 .source-info strong {
-    font-size: .9375rem;
+    font-size: var(--font-size-sm);
     color: var(--color-text-primary);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold);
 }
 
 .source-url, .source-status {
-    color: var(--color-text-muted);
+    color: var(--color-text-secondary);
     font-size: var(--font-size-xs);
     overflow-wrap: anywhere;
 }

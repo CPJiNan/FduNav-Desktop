@@ -221,9 +221,15 @@ html:has(.mail-connection-dialog[open]) {
 
 .mail-settings-account {
     padding: var(--space-4);
-    border: 1px solid var(--color-border-subtle);
+    border: var(--border-width) solid var(--color-border-subtle);
     border-radius: var(--radius-md);
-    margin-bottom: var(--space-2);
+    background: var(--panel-bg);
+    margin-bottom: var(--space-3);
+    transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.mail-settings-account:hover {
+    border-color: var(--color-border-default);
 }
 
 .mail-settings-account-top {
@@ -239,7 +245,8 @@ html:has(.mail-connection-dialog[open]) {
     width: 2.5rem;
     height: 2.5rem;
     flex: 0 0 2.5rem;
-    background: var(--color-bg-subtle);
+    border: var(--border-width) solid var(--color-border-default);
+    background: var(--panel-bg);
     color: var(--color-text-primary);
     border-radius: var(--radius-full);
     font-size: var(--font-size-sm);
@@ -254,6 +261,7 @@ html:has(.mail-connection-dialog[open]) {
 .mail-settings-account-name h3 {
     margin: 0;
     font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
 }
 
 .mail-settings-account-name p {
@@ -542,21 +550,25 @@ html:has(.mail-connection-dialog[open]) {
 
 .mailbox-filter {
     padding: var(--space-1) var(--space-3);
-    min-height: 28px;
-    background: transparent;
-    border: 0;
+    min-height: var(--size-control-sm);
+    background: var(--panel-bg);
+    border: var(--border-width) solid var(--color-border-subtle);
     border-radius: var(--radius-full);
-    color: var(--color-text-muted);
+    color: var(--color-text-secondary);
     font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
 }
 
 .mailbox-filter:hover {
-    background: var(--color-bg-hover);
+    border-color: var(--color-border-default);
+    color: var(--color-text-primary);
 }
 
 .mailbox-filter.is-active {
-    background: var(--color-bg-selected);
-    color: var(--color-action);
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    font-weight: var(--font-weight-semibold);
 }
 
 .mailbox-message-list {
@@ -848,12 +860,12 @@ html:has(.mail-connection-dialog[open]) {
 
 .mail-message-sender strong {
     font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold);
     overflow-wrap: anywhere;
 }
 
 .mail-message-sender p, .mail-message-sender time, .mail-message-cc {
-    color: var(--color-text-muted);
+    color: var(--color-text-secondary);
     font-size: var(--font-size-xs);
     margin: var(--space-1) 0;
     overflow-wrap: anywhere;
@@ -861,6 +873,7 @@ html:has(.mail-connection-dialog[open]) {
 
 .mail-message-sender time {
     margin-left: auto;
+    font-variant-numeric: tabular-nums;
 }
 
 .mail-message-note {
@@ -905,10 +918,15 @@ html:has(.mail-connection-dialog[open]) {
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--color-border-subtle);
+    border: var(--border-width) solid var(--color-border-subtle);
     background: var(--panel-bg);
     border-radius: var(--radius-md);
     margin-top: var(--space-2);
+    transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.mail-attachment-row:hover {
+    border-color: var(--color-border-default);
 }
 
 .mail-attachment-row > span {
@@ -960,19 +978,18 @@ html:has(.mail-connection-dialog[open]) {
 }
 
 .mailbox-reader-empty > .icon {
-    width: 3.25rem;
-    height: 3.25rem;
+    width: 2.5rem;
+    height: 2.5rem;
     flex: 0 0 auto;
-    color: var(--color-icon-muted);
-    padding: .8125rem;
-    border-radius: var(--radius-full);
+    color: var(--color-icon);
+    stroke-width: 1.5;
 }
 
 .mailbox-reader-empty h3 {
-    margin: var(--space-3) 0 0;
-    color: var(--color-text-secondary);
+    margin: var(--space-2) 0 0;
+    color: var(--color-text-primary);
     font-size: var(--font-size-md);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold);
 }
 
 .mailbox-reader-empty p {
@@ -996,12 +1013,11 @@ html:has(.mail-connection-dialog[open]) {
 }
 
 .mailbox-initial > .icon {
-    width: 3.75rem;
-    height: 3.75rem;
+    width: 2.5rem;
+    height: 2.5rem;
     flex: 0 0 auto;
-    color: var(--color-icon-muted);
-    padding: 1rem;
-    border-radius: var(--radius-full);
+    color: var(--color-icon);
+    stroke-width: 1.5;
 }
 
 .mailbox-initial h2 {
@@ -1440,28 +1456,32 @@ html:has(.mail-connection-dialog[open]) {
 }
 
 .mailbox-draft-sources > button {
-    min-height: 2rem;
+    min-height: var(--size-control-sm);
     padding: var(--space-1) var(--space-3);
-    border: 0;
-    background: transparent;
-    color: var(--color-text-muted);
+    border: var(--border-width) solid var(--color-border-subtle);
+    background: var(--panel-bg);
+    color: var(--color-text-secondary);
     font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
     border-radius: var(--radius-full);
 }
 
 .mailbox-draft-sources > button[aria-pressed="true"] {
-    color: var(--color-text-primary);
-    background: var(--color-bg-subtle);
+    border-color: var(--color-accent);
+    color: var(--color-on-accent);
+    background: var(--color-accent);
     font-weight: var(--font-weight-semibold);
 }
 
-.mailbox-draft-sources > button:hover {
-    color: var(--color-action);
+.mailbox-draft-sources > button:hover:not([aria-pressed="true"]) {
+    border-color: var(--color-border-default);
+    color: var(--color-text-primary);
 }
 
 .mailbox-draft-sources > button > span {
-    margin-left: var(--space-2);
-    color: var(--color-text-muted);
+    margin-left: var(--space-1);
+    color: inherit;
+    opacity: .85;
     font-variant-numeric: tabular-nums;
 }
 

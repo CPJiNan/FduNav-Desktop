@@ -18,11 +18,13 @@
     width: 2.5rem;
     height: 2.5rem;
     background: var(--panel-bg);
+    border: var(--panel-border);
 }
 
 .notice-actions .icon-button.is-active {
-    color: var(--color-text-primary);
-    background: var(--color-bg-pressed);
+    color: var(--color-accent);
+    border-color: var(--color-accent);
+    background: var(--panel-bg);
 }
 
 .notice-settings {
@@ -111,13 +113,18 @@
     gap: var(--space-2);
     max-width: 28rem;
     flex: 1;
-    color: var(--color-icon-muted);
+    color: var(--color-icon);
     min-width: 0;
     padding: 0 var(--space-4);
     min-height: var(--size-touch-target);
-    border: 1px solid var(--input-border);
+    border: var(--panel-border);
     border-radius: var(--radius-full);
     background: var(--panel-bg);
+    transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.notice-search:hover {
+    border-color: var(--color-border-default);
 }
 
 .notice-search input {
@@ -174,7 +181,7 @@
 }
 
 .notice-row:hover {
-    background: var(--color-bg-subtle);
+    background: var(--color-bg-hover);
 }
 
 .notice-open > time {
@@ -250,14 +257,16 @@
 }
 
 .notice-empty > .icon {
-    width: 32px;
-    height: 32px;
+    width: 2.5rem;
+    height: 2.5rem;
+    color: var(--color-icon);
+    stroke-width: 1.5;
 }
 
 .notice-empty h2 {
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
     font-size: var(--font-size-md);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold);
 }
 
 .notice-empty p {
@@ -345,7 +354,8 @@
 .notice-summary {
     margin: 0 0 var(--space-6);
     padding: var(--space-4);
-    border: 1px solid var(--color-border-subtle);
+    border: var(--border-width) solid var(--color-border-subtle);
+    border-inline-start: 3px solid var(--color-accent);
     border-radius: var(--radius-md);
     background: var(--panel-bg);
 }
@@ -624,7 +634,8 @@
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-sm);
+    border: var(--border-width) solid color-mix(in srgb, var(--color-danger) 35%, var(--color-border-subtle));
+    border-radius: var(--radius-md);
     background: var(--color-danger-subtle);
     color: var(--color-danger);
     font-size: var(--font-size-sm);
@@ -642,6 +653,7 @@
 }
 
 .notice-alert--neutral {
+    border-color: var(--color-border-subtle);
     background: var(--panel-bg);
     color: var(--color-text-primary);
 }
@@ -684,8 +696,9 @@
 }
 
 .notice-actions .icon-button[aria-expanded=true] {
-    color: var(--color-text-primary);
-    background: var(--color-bg-pressed);
+    color: var(--color-accent);
+    border-color: var(--color-accent);
+    background: var(--panel-bg);
 }
 
 .notices-page.notice-detail {
@@ -696,7 +709,7 @@
 }
 
 .notice-list:has(> .notice-row) {
-    padding: var(--space-2);
+    padding: var(--space-3);
     border-radius: var(--panel-radius);
     background: var(--panel-bg);
     border: var(--panel-border);
@@ -707,6 +720,7 @@
 }
 
 .notice-actions .icon-button:hover:not(:disabled) {
+    border-color: var(--color-border-default);
     background: var(--color-bg-hover);
 }
 

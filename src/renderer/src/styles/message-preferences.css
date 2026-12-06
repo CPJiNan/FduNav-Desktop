@@ -18,6 +18,8 @@
     padding: 0;
     font-size: var(--font-size-lg);
     font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-tight);
+    letter-spacing: -.015em;
 }
 
 .preference-grid {
@@ -64,6 +66,12 @@
     background: var(--panel-bg);
     color: var(--color-text-primary);
     font-size: var(--font-size-sm);
+    transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.preference-field input:hover:not(:disabled),
+.preference-field textarea:hover:not(:disabled) {
+    border-color: var(--color-border-control);
 }
 
 .preference-field select:not(:disabled):is(:hover, :active) {
@@ -109,7 +117,9 @@
 
 .preference-save-row {
     justify-content: flex-end;
-    margin: var(--space-5) 0 0;
+    margin: var(--space-6) 0 0;
+    padding-top: var(--space-4);
+    border-top: var(--border-width) solid var(--color-border-subtle);
 }
 
 @media (max-width: 760px) {

@@ -22,9 +22,12 @@
 
 .todos-action.secondary-button {
     background: var(--panel-bg);
-    border-color: transparent;
+    border: var(--panel-border);
     white-space: nowrap;
-    transition: transform var(--duration-fast) var(--ease-standard);
+    transition: transform var(--duration-fast) var(--ease-standard),
+        border-color var(--duration-fast) var(--ease-standard),
+        background-color var(--duration-fast) var(--ease-standard),
+        color var(--duration-fast) var(--ease-standard);
     padding-inline: var(--space-4);
 }
 
@@ -43,7 +46,7 @@
 }
 
 .todo-list:not(:empty) {
-    padding: var(--space-2);
+    padding: var(--space-3);
     background: var(--panel-bg);
     border-radius: var(--panel-radius);
     border: var(--panel-border);
@@ -54,7 +57,15 @@
     height: 1.5rem;
     padding: 3px;
     border: 1.5px solid var(--color-border-control);
-    border-radius: 50%;
+    border-radius: var(--radius-full);
+    transition: border-color var(--duration-fast) var(--ease-standard),
+        background-color var(--duration-fast) var(--ease-standard),
+        color var(--duration-fast) var(--ease-standard);
+}
+
+.todo-check:not([aria-pressed=true]):hover:not(:disabled, [aria-disabled="true"]) > .icon {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
 }
 
 .todo-check[aria-pressed=true] > .icon, .is-completing .todo-check > .icon {
@@ -227,8 +238,9 @@
 }
 
 .todo-title {
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold);
     font-size: .9375rem;
+    line-height: 1.45;
 }
 
 .is-completed .todo-title {
@@ -315,7 +327,9 @@
     align-items: center;
     gap: var(--space-2);
     font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
+    font-weight: var(--font-weight-medium);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-secondary);
 }
 
 .todo-due .icon {
@@ -325,6 +339,7 @@
 
 .todo-due.is-overdue {
     color: var(--color-danger);
+    font-weight: var(--font-weight-semibold);
 }
 
 .todo-delete {
@@ -341,12 +356,11 @@
 }
 
 .todos-empty > .icon {
-    width: 3.5rem;
-    height: 3.5rem;
+    width: 2.5rem;
+    height: 2.5rem;
     margin-bottom: var(--space-3);
-    padding: .675rem;
-    border-radius: var(--radius-full);
-    color: var(--color-icon-muted);
+    color: var(--color-icon);
+    stroke-width: 1.5;
 }
 
 @media (max-width: 640px) {
@@ -371,11 +385,14 @@
 }
 
 .todos-filter-toggle[aria-expanded=true], .todos-filter-toggle.is-active {
-    background: var(--color-bg-selected);
-    color: var(--color-action);
+    background: var(--panel-bg);
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+    font-weight: var(--font-weight-semibold);
 }
 
 .todos-action.secondary-button:hover:not(:disabled) {
+    border-color: var(--color-border-default);
     background: var(--color-bg-hover);
 }
 

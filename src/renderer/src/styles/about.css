@@ -18,13 +18,15 @@
 }
 
 .about-meta dt {
-    color: var(--color-text-muted);
+    color: var(--color-text-secondary);
+    font-weight: var(--font-weight-medium);
 }
 
 .about-meta dd {
     min-width: 0;
     margin: 0;
     overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
 }
 
 .about-link {

@@ -22,11 +22,14 @@ button:disabled {
     display: grid;
     place-items: center;
     flex: none;
-    width: 3rem;
-    height: 3rem;
-    border-radius: var(--radius-full);
-    background: var(--color-bg-subtle);
+    width: 2.25rem;
+    height: 2.25rem;
     color: var(--color-icon);
+}
+
+.account-symbol .icon {
+    width: 1.75rem;
+    height: 1.75rem;
 }
 
 .account-summary > div:last-child {
@@ -35,14 +38,16 @@ button:disabled {
 }
 
 .account-status {
-    color: var(--color-text-muted);
+    color: var(--color-text-secondary);
     font-size: var(--font-size-xs);
-    margin-top: var(--space-2);
+    font-weight: var(--font-weight-medium);
+    margin-top: var(--space-1);
 }
 
 .account-time {
-    color: var(--color-text-muted);
+    color: var(--color-text-secondary);
     font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
     margin-top: var(--space-4);
 }
 
@@ -68,11 +73,16 @@ button:disabled {
     min-width: 0;
     width: 100%;
     padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--input-border);
+    border: var(--border-width) solid var(--input-border);
     border-radius: var(--input-radius);
     background: var(--panel-bg);
     color: var(--color-text-primary);
     min-height: var(--size-touch-target);
+    transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.account-form input:hover:not(:disabled) {
+    border-color: var(--color-border-control);
 }
 
 .account-form input::placeholder {
@@ -105,17 +115,21 @@ button:disabled {
 .account-error {
     color: var(--color-danger);
     background: var(--color-danger-subtle);
-    padding: var(--space-3);
-    border-radius: var(--radius-sm);
+    border: var(--border-width) solid color-mix(in srgb, var(--color-danger) 35%, var(--color-border-subtle));
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
     font-size: var(--font-size-sm);
+    line-height: var(--line-height-normal);
 }
 
 .account-notice {
     color: var(--color-text-primary);
     background: var(--panel-bg);
+    border: var(--border-width) solid var(--color-border-subtle);
     padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     font-size: var(--font-size-sm);
+    line-height: var(--line-height-normal);
 }
 
 button, a, input {
@@ -123,7 +137,9 @@ button, a, input {
 }
 
 button {
-    transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+    transition: background-color var(--duration-fast) var(--ease-standard),
+        color var(--duration-fast) var(--ease-standard),
+        border-color var(--duration-fast) var(--ease-standard);
 }
 
 h1, h2, p {
@@ -193,7 +209,7 @@ h2 {
 
 .window-close:hover:not(:disabled) {
     background: var(--color-danger);
-    color: var(--color-danger-subtle);
+    color: var(--color-on-action);
 }
 
 .window-button:focus-visible {
@@ -349,12 +365,13 @@ h2 {
 }
 
 .secondary-button {
-    background: var(--color-bg-surface);
-    border: 1px solid var(--color-border-subtle);
+    background: var(--panel-bg);
+    border: var(--border-width) solid var(--color-border-subtle);
     color: var(--color-text-primary);
 }
 
-.secondary-button:hover {
+.secondary-button:hover:not(:disabled) {
+    border-color: var(--color-border-default);
     background: var(--color-bg-hover);
 }
 
@@ -397,14 +414,16 @@ h2 {
     display: flex;
     gap: var(--space-2);
     align-items: center;
-    min-height: 2.875rem;
+    min-height: 2.75rem;
     padding: var(--space-2) var(--space-3);
     text-align: left;
-    font-size: .9375rem;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
 }
 
 .settings-tab:hover {
     background: var(--color-bg-hover);
+    color: var(--color-text-primary);
 }
 
 .settings-tab.is-active {
@@ -444,13 +463,12 @@ h2 {
 .theme-option {
     position: relative;
     padding: var(--space-2);
-    border: 1px solid var(--color-border-subtle);
+    border: var(--border-width) solid var(--color-border-subtle);
     border-radius: var(--radius-md);
     cursor: pointer;
     min-width: 0;
     transition: border-color var(--duration-fast) var(--ease-standard);
-    background: transparent;
-    border-color: transparent;
+    background: var(--panel-bg);
 }
 
 .theme-option:hover {
@@ -458,9 +476,9 @@ h2 {
 }
 
 .theme-option.is-selected {
-    border-color: var(--color-border-default);
+    border-color: var(--color-accent);
     box-shadow: none;
-    background: transparent;
+    background: var(--panel-bg);
 }
 
 .theme-option:has(input:focus-visible) {
@@ -578,10 +596,11 @@ h2 {
     display: flex;
     align-items: flex-start;
     gap: var(--space-2);
-    padding: var(--space-4);
-    border-radius: var(--radius-sm);
+    padding: var(--space-3) var(--space-4);
+    border: var(--border-width) solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
     margin-top: var(--space-6);
-    background: var(--color-bg-subtle);
+    background: var(--panel-bg);
     color: var(--color-text-secondary);
     font-size: var(--font-size-xs);
     line-height: var(--line-height-relaxed);

@@ -5,7 +5,9 @@
 .llm-section-heading {
     margin: 0 0 var(--space-4);
     font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-tight);
+    letter-spacing: -.015em;
 }
 
 .llm-enable-field {
@@ -28,19 +30,22 @@
 .llm-switch-track {
     display: flex;
     align-items: center;
-    width: 2.625rem;
-    height: 1.5rem;
+    width: 2.5rem;
+    height: 1.375rem;
     padding: 3px;
     border-radius: var(--radius-full);
     background: var(--color-border-control);
+    transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .llm-switch-track > span {
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
+    width: 16px;
+    height: 16px;
+    border-radius: var(--radius-full);
     background: var(--palette-white);
     box-shadow: var(--shadow-sm);
+    transition: transform var(--duration-fast) var(--ease-standard),
+        background-color var(--duration-fast) var(--ease-standard);
 }
 
 .llm-switch[aria-checked="true"] .llm-switch-track {
@@ -48,7 +53,7 @@
 }
 
 .llm-switch[aria-checked="true"] .llm-switch-track > span {
-    margin-left: auto;
+    transform: translateX(1.125rem);
     background: var(--color-on-accent);
 }
 
@@ -71,9 +76,14 @@
 
 .llm-prompt-section {
     margin-top: var(--space-3);
-    border: 1px solid var(--color-border-subtle);
+    border: var(--border-width) solid var(--color-border-subtle);
     border-radius: var(--radius-md);
     background: var(--panel-bg);
+    transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.llm-prompt-section:hover {
+    border-color: var(--color-border-default);
 }
 
 .llm-prompt-heading {
@@ -115,7 +125,8 @@
     width: 16px;
     height: 16px;
     flex-shrink: 0;
-    color: var(--color-text-muted);
+    color: var(--color-text-secondary);
+    transition: transform var(--duration-fast) var(--ease-standard);
 }
 
 .llm-prompt-toggle[aria-expanded="true"] > .icon {
@@ -232,6 +243,14 @@
     background: var(--panel-bg);
     color: var(--color-text-primary);
     font-size: var(--font-size-sm);
+    transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.llm-field > input:hover:not(:disabled),
+.llm-key-control > input:hover:not(:disabled),
+.llm-limit-control > input:hover:not(:disabled),
+.llm-prompt-control textarea:hover:not(:disabled) {
+    border-color: var(--color-border-control);
 }
 
 .llm-prompt-control {
@@ -314,17 +333,23 @@
 }
 
 .memory-list {
+    display: grid;
+    gap: var(--space-2);
     list-style: none;
     padding: 0;
-    margin: 16px 0;
+    margin: var(--space-4) 0;
 }
 
 .memory-list > li {
     padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--color-border-subtle);
+    border: var(--border-width) solid var(--color-border-subtle);
     border-radius: var(--radius-md);
     background: var(--panel-bg);
-    margin-block: var(--space-2);
+    transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.memory-list > li:hover {
+    border-color: var(--color-border-default);
 }
 
 .memory-actions {
@@ -374,11 +399,7 @@ html:has(.memory-list-dialog[open]) {
 }
 
 .memory-list-body .memory-list {
-    margin: 0;
-}
-
-.memory-list > li:last-child {
-    border-bottom: 0;
+    margin: var(--space-2) 0;
 }
 
 .memory-row-heading {
@@ -446,24 +467,25 @@ html:has(.memory-list-dialog[open]) {
 .usage-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2);
-    margin: 16px 0;
+    gap: var(--space-3);
+    margin: var(--space-4) 0;
 }
 
 .usage-grid > div {
     display: grid;
-    gap: 6px;
+    gap: var(--space-2);
     align-content: start;
-    padding: 16px;
-    border: 1px solid var(--color-border-subtle);
+    padding: var(--space-4);
+    border: var(--border-width) solid var(--color-border-subtle);
     border-radius: var(--radius-md);
-    background: transparent;
+    background: var(--panel-bg);
+    font-variant-numeric: tabular-nums;
 }
 
 .usage-grid h4 {
     margin: 0;
     font-size: var(--font-size-sm);
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
 }
 
 .usage-grid p {
@@ -489,4 +511,14 @@ html:has(.memory-list-dialog[open]) {
 .memory-diff-new {
     color: var(--color-text-primary);
     font-weight: var(--font-weight-medium);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .llm-switch-track,
+    .llm-switch-track > span,
+    .llm-prompt-toggle > .icon,
+    .llm-prompt-section,
+    .memory-list > li {
+        transition: none;
+    }
 }
