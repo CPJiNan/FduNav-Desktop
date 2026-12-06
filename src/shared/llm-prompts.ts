@@ -2,6 +2,14 @@ export const defaultChatPrompt = '你是 FduNav 校园助手。'
 
 export const defaultConnectionTestPrompt = 'Reply with only OK.'
 
+export const dailyExtractPromptMaxLength = 8000
+export const dailyGenerationPromptMaxLength = 8000
+export const dailyInstructionsMaxLength = 2000
+
+export const defaultDailyExtractPrompt = '从邮件或通知中提取用户相关的活动、待办和动态。只返回 JSON 数组，字段 kind(event/todo/news)、title、date(YYYY-MM-DD)、time/end(HH:mm)、place、evidence、expiresAtDeadline。其中 evidence 必须引用原文，缺失时使用空字符串。'
+export const defaultDailyGenerationPrompt = '根据给出的事项和数据生成日报。只返回 JSON 对象，字段 overview、advice，advice（元素包含 text、itemId、action）。'
+export const defaultDailyInstructions = ''
+
 export const defaultToolDescriptions = {
     "remember": "请求保存记忆。",
     "recall": "查询已保存且有效的记忆。",
@@ -33,12 +41,18 @@ export type ChatToolName = keyof typeof defaultToolDescriptions
 
 export interface AdditionalLlmPrompts {
     chatPrompt: string
+    dailyExtractPrompt: string
+    dailyGenerationPrompt: string
+    dailyInstructions: string
     connectionTestPrompt: string
     toolDescriptions: Record<ChatToolName, string>
 }
 
 export const defaultAdditionalLlmPrompts = (): AdditionalLlmPrompts => ({
     chatPrompt: defaultChatPrompt,
+    dailyExtractPrompt: defaultDailyExtractPrompt,
+    dailyGenerationPrompt: defaultDailyGenerationPrompt,
+    dailyInstructions: defaultDailyInstructions,
     connectionTestPrompt: defaultConnectionTestPrompt, toolDescriptions: {...defaultToolDescriptions},
 })
 
@@ -46,8 +60,16 @@ export function readAdditionalLlmPrompts(value: unknown): AdditionalLlmPrompts {
     const defaults = defaultAdditionalLlmPrompts()
     if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults
     const input = value as Record<string, unknown>
-    for (const field of ['chatPrompt', 'connectionTestPrompt'] as const) {
-        if (typeof input[field] === 'string' && input[field].trim() && input[field].length <= 8000) defaults[field] = input[field]
+    for (const [field, max] of [
+        ['chatPrompt', 8000],
+        ['connectionTestPrompt', 8000],
+        ['dailyExtractPrompt', dailyExtractPromptMaxLength],
+        ['dailyGenerationPrompt', dailyGenerationPromptMaxLength],
+    ] as const) {
+        if (typeof input[field] === 'string' && input[field].trim() && input[field].length <= max) defaults[field] = input[field]
+    }
+    if (typeof input.dailyInstructions === 'string' && input.dailyInstructions.length <= dailyInstructionsMaxLength) {
+        defaults.dailyInstructions = input.dailyInstructions
     }
     if (input.toolDescriptions && typeof input.toolDescriptions === 'object' && !Array.isArray(input.toolDescriptions)) {
         const descriptions = input.toolDescriptions as Record<string, unknown>

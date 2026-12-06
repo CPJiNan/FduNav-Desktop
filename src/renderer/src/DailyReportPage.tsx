@@ -20,7 +20,9 @@ function unwrap<T>(r: Result<T> | undefined): T {
     if (!r.ok) throw new Error(r.error)
     return r.data
 }
+
 const message = (e: unknown) => e instanceof Error ? e.message : '操作失败，请重试。'
+
 export function DailySettingsPanel() {
     const [value, set] = useState<DailySettings | null>(null), [status, feedback] = useState('')
     const [saving, setSaving] = useState(false)
@@ -72,16 +74,6 @@ export function DailySettingsPanel() {
                             }}/>
                             <span>{dailySources[key]}</span>
                         </label>)}
-                </div>
-            </fieldset>
-            <fieldset className="general-setting-group">
-                <legend><label htmlFor="daily-instructions">生成要求</label></legend>
-                <div className="daily-instructions">
-                    <textarea id="daily-instructions" rows={5} maxLength={2000} value={value.instructions}
-                              onChange={event => {
-                                  feedback('')
-                                  set({...value, instructions: event.target.value})
-                              }}/>
                 </div>
             </fieldset>
             <div className="daily-settings-footer">
@@ -151,6 +143,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         else futureByDate.set(item.date, [item])
     }
     const news = items.filter(i => i.kind === 'news')
+
     async function act(fn: () => Promise<void>) {
         setError('')
         try {
@@ -160,6 +153,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             setError(message(e))
         }
     }
+
     async function generate() {
         setWorking(true)
         try {
@@ -170,6 +164,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             setWorking(false)
         }
     }
+
     function edit(i: DailyItem) {
         select(i)
         setDialogError('')
@@ -189,6 +184,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             reminderMinutes: -1
         })
     }
+
     const close = () => {
         setEvent(null)
         setDraft(null)
@@ -199,6 +195,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         unwrap(await api?.decide({ids: i.candidateIds, state}))
     })
     const related = (id: string) => document.getElementById('daily-' + id)?.scrollIntoView({block: 'center'})
+
     function row(i: DailyItem) {
         const pending = !!i.candidateIds.length
         const overdue = i.kind === 'todo' && !i.todo?.completed && i.date &&
@@ -322,9 +319,13 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                 {report.overview && <p className="daily-overview-text">{report.overview}</p>}
                 {report.aiError && <p className="daily-alert"><Icon name="info"/>基础日报：{report.aiError}</p>}
                 <details className="daily-sync">
-                    <summary>来源同步状态<span>{new Date(report.generated).toLocaleTimeString('zh-CN')} 生成</span>
+                    <summary className="daily-sync-summary">
+                        <Icon name="chevron"/><span>来源同步状态</span>
+                        <small>{new Date(report.generated).toLocaleTimeString('zh-CN')} 生成</small>
                     </summary>
-                    <div>{report.statuses.map((status, index) => <p key={index}>{status}</p>)}</div>
+                    <div className="daily-sync-list">{report.statuses.map((status, index) =>
+                        <p key={index}
+                           className={status.includes('已同步') ? 'is-ok' : 'is-attention'}>{status}</p>)}</div>
                 </details>
             </section>
             <section className="daily-card">
@@ -352,7 +353,9 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     {[...futureByDate].map(([date, entries]) =>
                         <section className="daily-day-group" key={date}>
                             <header className="daily-day-heading">
-                                <h3><time dateTime={date}>{dayText(date)}</time></h3>
+                                <h3>
+                                    <time dateTime={date}>{dayText(date)}</time>
+                                </h3>
                                 <span>{entries.length} 项</span>
                             </header>
                             {entries.map(row)}
@@ -402,7 +405,8 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             </section>}
         </>}
         {!history && !!view?.ignored.length && <section className="daily-card daily-ignored">
-            <button className="daily-ignored-toggle" aria-expanded={showIgnored} onClick={() => setIgnored(!showIgnored)}>
+            <button className="daily-ignored-toggle" aria-expanded={showIgnored}
+                    onClick={() => setIgnored(!showIgnored)}>
                 <Icon name="chevron"/><span>已忽略事项</span><b>{view.ignored.length}</b>
             </button>
             {showIgnored && <div className="daily-ignored-list">

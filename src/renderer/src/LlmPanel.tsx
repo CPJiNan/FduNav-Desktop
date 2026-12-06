@@ -7,7 +7,13 @@ import {
     summaryPromptMaxLength,
     validateLlmSettings
 } from '../../shared/llm'
-import {type ChatToolName, defaultToolDescriptions} from '../../shared/llm-prompts'
+import {
+    type ChatToolName,
+    dailyExtractPromptMaxLength,
+    dailyGenerationPromptMaxLength,
+    dailyInstructionsMaxLength,
+    defaultToolDescriptions
+} from '../../shared/llm-prompts'
 import {Icon} from './Icon'
 import {MemoryPanel} from './MemoryPanel'
 import {UsagePanel} from './UsagePanel'
@@ -71,7 +77,7 @@ export function LlmPanel({active}: { active: boolean }) {
             if (cancelled) return
             setBusy(false)
             if (result.ok) {
-                setSettings(result.data);
+                setSettings({...emptyLlmSettings(), ...result.data});
                 setLoaded(true)
             } else setError(result.error)
         }).catch(() => {
@@ -205,6 +211,26 @@ export function LlmPanel({active}: { active: boolean }) {
         }
     }
 
+    function promptField({key, label}: typeof promptFields[number]) {
+        return <PromptSection key={key} id={`llm-${key}`} label={label}
+                              onReset={() => {
+                                  setSettings(value => ({
+                                      ...value,
+                                      [key]: emptyLlmSettings()[key]
+                                  }));
+                                  edited()
+                              }}>
+            <div className="llm-prompt-control">
+                <textarea aria-labelledby={`llm-${key}-label`} value={settings[key]}
+                          maxLength={summaryPromptMaxLength} spellCheck={false}
+                          onChange={event => {
+                              setSettings({...settings, [key]: event.target.value});
+                              edited()
+                          }}/>
+            </div>
+        </PromptSection>
+    }
+
     return <div className="llm-settings">
         <form className="llm-panel" onSubmit={save} aria-busy={busy || toggling}>
             <h3 className="llm-section-heading">常规</h3>
@@ -280,23 +306,66 @@ export function LlmPanel({active}: { active: boolean }) {
                 </div>
                 <section className="llm-prompts" aria-labelledby="llm-prompts-heading">
                     <h3 id="llm-prompts-heading">提示词</h3>
-                    {promptFields.map(({key, label}) => <PromptSection key={key} id={`llm-${key}`} label={label}
-                                                                       onReset={() => {
-                                                                           setSettings(value => ({
-                                                                               ...value,
-                                                                               [key]: emptyLlmSettings()[key]
-                                                                           }));
-                                                                           edited()
-                                                                       }}>
-                        <div className="llm-prompt-control">
-                        <textarea aria-labelledby={`llm-${key}-label`} value={settings[key]}
-                                  maxLength={summaryPromptMaxLength} spellCheck={false}
-                                  onChange={event => {
-                                      setSettings({...settings, [key]: event.target.value});
-                                      edited()
-                                  }}/>
+                    {promptField(promptFields[0])}
+                    <PromptSection id="llm-daily" label="日报提示词">
+                        <div className="llm-tool-prompts">
+                            <div className="llm-prompt-control llm-tool-prompt">
+                                <div className="llm-prompt-toolbar">
+                                    <label htmlFor="llm-daily-extract">事项提取提示词</label>
+                                    <ResetPromptButton label="事项提取提示词" onReset={() => {
+                                        setSettings(value => ({
+                                            ...value,
+                                            dailyExtractPrompt: emptyLlmSettings().dailyExtractPrompt
+                                        }))
+                                        edited()
+                                    }}/>
+                                </div>
+                                <textarea id="llm-daily-extract" value={settings.dailyExtractPrompt}
+                                          maxLength={dailyExtractPromptMaxLength} spellCheck={false}
+                                          onChange={event => {
+                                              setSettings({...settings, dailyExtractPrompt: event.target.value});
+                                              edited()
+                                          }}/>
+                            </div>
+                            <div className="llm-prompt-control llm-tool-prompt">
+                                <div className="llm-prompt-toolbar">
+                                    <label htmlFor="llm-daily-generation">日报生成提示词</label>
+                                    <ResetPromptButton label="日报生成提示词" onReset={() => {
+                                        setSettings(value => ({
+                                            ...value,
+                                            dailyGenerationPrompt: emptyLlmSettings().dailyGenerationPrompt
+                                        }))
+                                        edited()
+                                    }}/>
+                                </div>
+                                <textarea id="llm-daily-generation" value={settings.dailyGenerationPrompt}
+                                          maxLength={dailyGenerationPromptMaxLength} spellCheck={false}
+                                          onChange={event => {
+                                              setSettings({...settings, dailyGenerationPrompt: event.target.value});
+                                              edited()
+                                          }}/>
+                            </div>
+                            <div className="llm-prompt-control llm-tool-prompt">
+                                <div className="llm-prompt-toolbar">
+                                    <label htmlFor="llm-daily-instructions">生成要求</label>
+                                    <ResetPromptButton label="生成要求" onReset={() => {
+                                        setSettings(value => ({
+                                            ...value,
+                                            dailyInstructions: emptyLlmSettings().dailyInstructions
+                                        }))
+                                        edited()
+                                    }}/>
+                                </div>
+                                <textarea id="llm-daily-instructions" value={settings.dailyInstructions}
+                                          rows={3} maxLength={dailyInstructionsMaxLength} spellCheck={false}
+                                          onChange={event => {
+                                              setSettings({...settings, dailyInstructions: event.target.value});
+                                              edited()
+                                          }}/>
+                            </div>
                         </div>
-                    </PromptSection>)}
+                    </PromptSection>
+                    {promptFields.slice(1).map(field => promptField(field))}
                     <PromptSection id="llm-tools" label="工具提示词">
                         <div className="llm-tool-prompts">
                             {(Object.keys(defaultToolDescriptions) as ChatToolName[]).map(name => <div

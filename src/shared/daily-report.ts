@@ -5,19 +5,17 @@ import type {NoticeRef} from './notices'
 import {validDate} from './timetable.ts'
 
 export const dailySources = {
-    calendar: '课表及日历', todos: '待办及 eLearning', notices: '校园通知', mail: '已授权邮箱',
-    weather: '天气', card: '校园卡', library: '图书馆', plugins: '插件提供的日报内容'
+    calendar: '课表及日历', todos: '待办及 eLearning', notices: '校园通知', mail: '邮箱',
+    weather: '天气', card: '校园卡', library: '图书馆', plugins: '插件'
 } as const
 export type DailySource = keyof typeof dailySources
 
 export interface DailySettings {
-    sources: DailySource[];
-    instructions: string
+    sources: DailySource[]
 }
 
 export const defaultDailySettings: DailySettings = {
-    sources: ['calendar', 'todos', 'notices', 'mail', 'weather', 'card', 'library'],
-    instructions: ''
+    sources: ['calendar', 'todos', 'notices', 'mail', 'weather', 'card', 'library']
 }
 
 export interface Citation {

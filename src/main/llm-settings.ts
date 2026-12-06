@@ -29,6 +29,9 @@ export class LlmSettingsService {
                 responseLimitMiB: saved.responseLimitMiB,
                 summaryPrompt: saved.summaryPrompt,
                 chatPrompt: saved.chatPrompt,
+                dailyExtractPrompt: saved.dailyExtractPrompt,
+                dailyGenerationPrompt: saved.dailyGenerationPrompt,
+                dailyInstructions: saved.dailyInstructions,
                 connectionTestPrompt: saved.connectionTestPrompt,
                 toolDescriptions: saved.toolDescriptions,
                 hasApiKey: !!saved.encryptedApiKey?.length
@@ -141,6 +144,9 @@ export class LlmSettingsService {
             summaryPrompt: value.summaryPrompt,
             responseLimitMiB: value.responseLimitMiB ?? saved?.responseLimitMiB ?? defaultLlmResponseLimitMiB,
             chatPrompt: value.chatPrompt,
+            dailyExtractPrompt: value.dailyExtractPrompt,
+            dailyGenerationPrompt: value.dailyGenerationPrompt,
+            dailyInstructions: value.dailyInstructions,
             connectionTestPrompt: value.connectionTestPrompt,
             toolDescriptions: value.toolDescriptions,
         })

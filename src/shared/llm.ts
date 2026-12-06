@@ -2,6 +2,9 @@ import type {Result} from './accounts'
 import {
     type AdditionalLlmPrompts,
     type ChatToolName,
+    dailyExtractPromptMaxLength,
+    dailyGenerationPromptMaxLength,
+    dailyInstructionsMaxLength,
     defaultAdditionalLlmPrompts,
     defaultToolDescriptions
 } from './llm-prompts'
@@ -72,10 +75,18 @@ export const emptyLlmSettings = (): LlmSettings => ({
 export function validateLlmSettings(input: unknown, requireModel = true): Result<LlmSettingsInput> {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return {ok: false, error: 'LLM 设置格式无效。'}
     const value = input as Record<string, unknown>
-    for (const [key, label] of [['chatPrompt', '聊天提示词'], ['connectionTestPrompt', '测试连接提示词']] as const) {
-        if (typeof value[key] !== 'string' || !value[key].trim() || value[key].length > 8000) {
-            return {ok: false, error: `请输入${label}（最多 8000 个字符）。`}
+    for (const [key, label, max] of [
+        ['chatPrompt', '聊天提示词', 8000],
+        ['connectionTestPrompt', '测试连接提示词', 8000],
+        ['dailyExtractPrompt', '日报提取提示词', dailyExtractPromptMaxLength],
+        ['dailyGenerationPrompt', '日报生成提示词', dailyGenerationPromptMaxLength],
+    ] as const) {
+        if (typeof value[key] !== 'string' || !value[key].trim() || value[key].length > max) {
+            return {ok: false, error: `请输入${label}（最多 ${max} 个字符）。`}
         }
+    }
+    if (typeof value.dailyInstructions !== 'string' || value.dailyInstructions.length > dailyInstructionsMaxLength) {
+        return {ok: false, error: `日报生成要求最多 ${dailyInstructionsMaxLength} 个字符。`}
     }
     if (!value.toolDescriptions || typeof value.toolDescriptions !== 'object' || Array.isArray(value.toolDescriptions)) {
         return {ok: false, error: '工具提示词格式无效。'}
@@ -131,6 +142,9 @@ export function validateLlmSettings(input: unknown, requireModel = true): Result
             ...(responseLimitMiB === undefined ? {} : {responseLimitMiB}),
             apiKey: value.apiKey.trim(), clearApiKey: value.clearApiKey,
             summaryPrompt: value.summaryPrompt.trim(), chatPrompt: (value.chatPrompt as string).trim(),
+            dailyExtractPrompt: (value.dailyExtractPrompt as string).trim(),
+            dailyGenerationPrompt: (value.dailyGenerationPrompt as string).trim(),
+            dailyInstructions: (value.dailyInstructions as string).trim(),
             connectionTestPrompt: (value.connectionTestPrompt as string).trim(), toolDescriptions,
         }
     }

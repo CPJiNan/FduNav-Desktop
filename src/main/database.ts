@@ -691,9 +691,23 @@ export class AppDatabase {
             UPDATE SET base_url = excluded.base_url, model = excluded.model, api_key = excluded.api_key,
                 summary_prompt = excluded.summary_prompt`)
                 .run(value.baseUrl, value.model, value.encryptedApiKey, value.summaryPrompt)
-            const {chatPrompt, connectionTestPrompt, toolDescriptions} = value
+            const {
+                chatPrompt,
+                connectionTestPrompt,
+                dailyExtractPrompt,
+                dailyGenerationPrompt,
+                dailyInstructions,
+                toolDescriptions
+            } = value
             this.db.prepare("INSERT INTO preferences (key, value) VALUES ('llm_prompts', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-                .run(JSON.stringify({chatPrompt, connectionTestPrompt, toolDescriptions}))
+                .run(JSON.stringify({
+                    chatPrompt,
+                    connectionTestPrompt,
+                    dailyExtractPrompt,
+                    dailyGenerationPrompt,
+                    dailyInstructions,
+                    toolDescriptions
+                }))
             this.db.prepare("INSERT INTO preferences (key, value) VALUES ('llm_response_limit_mib', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
                 .run(String(value.responseLimitMiB))
             this.db.exec('RELEASE save_llm_settings')
