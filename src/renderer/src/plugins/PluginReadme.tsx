@@ -94,17 +94,14 @@ export function PluginReadmes({initialIds, children}: { initialIds: string[]; ch
     </OpenReadme.Provider>
 }
 
-export function MarketActions({id, installedReadme, busy, onError, children}: {
-    id: string; installedReadme: boolean; busy: boolean; onError: (message: string) => void; children: ReactNode
+export function PluginDocsButton({id, installedReadme, busy, onError}: {
+    id: string; installedReadme: boolean; busy: boolean; onError: (message: string) => void
 }) {
     const open = useContext(OpenReadme)
     const [hidden, setHidden] = useState(false)
-    return <div className="plugin-card-actions">
-        {children}
-        {installedReadme && !hidden &&
-            <button type="button" className="secondary-button" disabled={busy} onClick={() => open(id, error => {
-                if (error) onError(error)
-                else setHidden(true)
-            })}>文档</button>}
-    </div>
+    if (!installedReadme || hidden) return null
+    return <button type="button" className="secondary-button" disabled={busy} onClick={() => open(id, error => {
+        if (error) onError(error)
+        else setHidden(true)
+    })}>文档</button>
 }

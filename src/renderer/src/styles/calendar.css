@@ -60,12 +60,6 @@
     cursor: pointer;
 }
 
-.calendar-date-picker:focus-within {
-    outline: 2px solid var(--color-focus);
-    outline-offset: 3px;
-    border-radius: var(--radius-xs);
-}
-
 .calendar-actions {
     margin-left: auto;
     padding: var(--space-1);
@@ -218,7 +212,7 @@
 }
 
 .calendar-date-button.is-selected > span {
-    outline: 1px solid var(--color-accent);
+    outline: 1px solid var(--color-border-control);
     outline-offset: 2px;
 }
 
@@ -303,7 +297,7 @@
 }
 
 .calendar-mini-day.is-selected {
-    box-shadow: inset 0 0 0 1px var(--color-accent);
+    box-shadow: inset 0 0 0 1px var(--color-border-control);
 }
 
 .calendar-mini-day.has-events::after {
@@ -975,8 +969,8 @@
 
 .calendar-actions .icon-button[aria-expanded=true] {
     background: var(--panel-bg);
-    color: var(--color-accent);
-    box-shadow: inset 0 0 0 1px var(--color-accent);
+    color: var(--color-text-primary);
+    box-shadow: inset 0 0 0 1px var(--color-border-control);
 }
 
 .calendar-month {

@@ -685,9 +685,9 @@
 }
 
 .dashboard-header [aria-pressed=true] {
-    background: var(--panel-bg);
-    color: var(--color-accent);
-    border-color: var(--color-accent);
+    background: var(--color-bg-selected);
+    color: var(--color-text-primary);
+    border-color: var(--color-border-control);
     box-shadow: none;
 }
 

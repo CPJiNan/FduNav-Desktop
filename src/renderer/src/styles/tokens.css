@@ -30,7 +30,7 @@
     --color-on-accent: light-dark(var(--palette-white), #192334);
     --color-info: light-dark(#2d5cb9, #9ebdff);
     --color-dot: var(--color-accent);
-    --color-focus: var(--color-accent);
+    --color-focus: var(--color-border-control);
     --color-selection: light-dark(#dcdde0, #505155);
     --color-on-selection: var(--color-text-primary);
     --color-success: light-dark(#117e53, #4cd495);

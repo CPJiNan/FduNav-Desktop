@@ -22,9 +22,9 @@
 }
 
 .notice-actions .icon-button.is-active {
-    color: var(--color-accent);
-    border-color: var(--color-accent);
-    background: var(--panel-bg);
+    color: var(--color-text-primary);
+    border-color: var(--color-border-control);
+    background: var(--color-bg-selected);
 }
 
 .notice-settings {
@@ -695,9 +695,9 @@
 }
 
 .notice-actions .icon-button[aria-expanded=true] {
-    color: var(--color-accent);
-    border-color: var(--color-accent);
-    background: var(--panel-bg);
+    color: var(--color-text-primary);
+    border-color: var(--color-border-control);
+    background: var(--color-bg-selected);
 }
 
 .notices-page.notice-detail {

@@ -623,7 +623,7 @@
 
 .daily-row.is-overdue .daily-time strong,
 .daily-row.is-overdue .daily-time-date {
-    color: var(--color-danger);
+    color: var(--color-text-primary);
 }
 
 .daily-row-main {

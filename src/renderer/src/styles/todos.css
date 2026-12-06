@@ -385,9 +385,9 @@
 }
 
 .todos-filter-toggle[aria-expanded=true], .todos-filter-toggle.is-active {
-    background: var(--panel-bg);
-    border-color: var(--color-accent);
-    color: var(--color-accent);
+    background: var(--color-bg-selected);
+    border-color: var(--color-border-control);
+    color: var(--color-text-primary);
     font-weight: var(--font-weight-semibold);
 }
 

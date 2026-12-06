@@ -565,9 +565,9 @@ html:has(.mail-connection-dialog[open]) {
 }
 
 .mailbox-filter.is-active {
-    border-color: var(--color-accent);
-    background: var(--color-accent);
-    color: var(--color-on-accent);
+    border-color: var(--color-border-default);
+    background: var(--color-bg-selected);
+    color: var(--color-text-primary);
     font-weight: var(--font-weight-semibold);
 }
 
@@ -1467,9 +1467,9 @@ html:has(.mail-connection-dialog[open]) {
 }
 
 .mailbox-draft-sources > button[aria-pressed="true"] {
-    border-color: var(--color-accent);
-    color: var(--color-on-accent);
-    background: var(--color-accent);
+    border-color: var(--color-border-default);
+    color: var(--color-text-primary);
+    background: var(--color-bg-selected);
     font-weight: var(--font-weight-semibold);
 }
 

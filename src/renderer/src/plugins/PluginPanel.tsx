@@ -12,7 +12,7 @@ import {
 import {ConfirmDialog} from '../ConfirmDialog'
 import {Icon} from '../Icon'
 import {emptyPluginState} from './runtime'
-import {MarketActions} from './PluginReadme'
+import {PluginDocsButton} from './PluginReadme'
 import '../styles/plugins.css'
 
 type Confirmation = { action: 'enable' | 'remove'; plugin: InstalledPlugin }
@@ -474,8 +474,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                                 {installed && <p className="plugin-card-detail">
                                     <span>版本</span>v{installed.manifest.version}
                                 </p>}
-                                <MarketActions id={item.id} installedReadme={!!installed?.hasReadme} busy={busy}
-                                               onError={setError}>
+                                <div className="plugin-card-actions">
                                     <button type="button" className="secondary-button plugin-repo-button"
                                             title={item.repo}
                                             onClick={() => void api?.openLink(item.repo).then(result => {
@@ -484,6 +483,8 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                                         <Icon name="github"/>
                                         <span>仓库</span>
                                     </button>
+                                    <PluginDocsButton id={item.id} installedReadme={!!installed?.hasReadme} busy={busy}
+                                                      onError={setError}/>
                                     <button type="button" className="secondary-button"
                                             disabled={!api || busy || !installedReady || !market}
                                             onClick={() => installMarket(item.id)}>
@@ -497,7 +498,7 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
                                                               plugin: installed
                                                           })}>卸载
                                     </button>}
-                                </MarketActions>
+                                </div>
                             </li>
                         })}
                     </ul>}
