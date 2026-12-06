@@ -34,11 +34,15 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
             const hosts = manifest.hostPermissions ?? []
             const account = accounts.getState()
             const owner = JSON.stringify([account.username, account.status, account.lastLogin])
+            const forumRequest = account.username && (action === 'auth.status' && input === 'campus-forum' ||
+                action === 'net.fetch' && (input as ExternalRequest | null)?.auth === 'campus-forum')
+            const forumVersion = forumRequest ? forum.sessionVersion(account.username!) : undefined
             const controller = new AbortController()
 
             function check() {
                 controller.signal.throwIfAborted()
                 const state = accounts.getState()
+                if (forumVersion !== undefined && forum.sessionVersion(account.username!) !== forumVersion) throw new Error('校内社区账号状态已变化')
                 if (parent.isDestroyed() || current(id) !== manifest || JSON.stringify([state.username, state.status, state.lastLogin]) !== owner) throw new Error('插件或账号授权已变更')
             }
 

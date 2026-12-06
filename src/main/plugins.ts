@@ -8,11 +8,10 @@ import {type InstalledPlugin, type PluginDownloadProgress, pluginScheme} from '.
 import {isPluginId} from './plugin-manifest'
 import {type DownloadedPluginArchive, downloadPluginArchive} from './plugin-download'
 import {PluginRegistry} from './plugin-registry'
-import {PluginSecrets} from './plugin-secrets'
+import type {PluginSecrets} from './plugin-secrets'
 import {PluginStorage} from './plugin-storage'
 import {PluginStore} from './plugin-store'
 import {cancelTask, finishTask, getTask, listTasks, progressTask, startTask, takeTask} from './plugin-tasks'
-import {secureStorage} from './secure-storage'
 
 import type {AccountService} from './accounts'
 import type {CampusAuthService} from './campus-auth'
@@ -85,8 +84,8 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     await store.load()
     const registry = new PluginRegistry(store)
     const storage = new PluginStorage(join(app.getPath('userData'), 'plugins', 'storage'))
-    const secrets = new PluginSecrets(join(app.getPath('userData'), 'plugins', 'secrets'), secureStorage)
     let safeMode = app.commandLine.hasSwitch('safe-mode')
+    let safeModeRevision = 0
     const renderer = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
     const hostOrigin = renderer ? new URL(renderer).origin : 'file:'
     const csp = `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; ` +
@@ -135,6 +134,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     }
     const enterSafeMode = (window: BrowserWindow | null) => {
         safeMode = true
+        safeModeRevision++
         access.invalidate()
         if (window && !window.isDestroyed()) window.webContents.reload()
     }
@@ -143,14 +143,15 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         return input
     }
 
-    function handle<T>(channel: string, action: (input: unknown, event: BusinessContext) => T | Promise<T>) {
+    function handle<T>(channel: string, action: (input: unknown, event: BusinessContext) => T | Promise<T>,
+                       scope: 'renderer' | 'shared' = 'shared') {
         register(`plugins:${channel}`, async (event, input): Promise<Result<T>> => {
             try {
                 return {ok: true, data: await action(input, event)}
             } catch (error) {
                 return {ok: false, error: pluginErrorMessage(error)}
             }
-        })
+        }, scope)
     }
 
     const sendProgress = (event: BusinessContext, progress: PluginDownloadProgress) => {
@@ -161,7 +162,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         if (event.source !== 'renderer' || !event.window) throw new Error('插件调用来源无效')
         const {pluginId, action, input: payload} = input as { pluginId: string; action: string; input: unknown }
         return access.invoke(pluginId, action, payload, event.window)
-    })
+    }, 'renderer')
     handle('get', snapshot)
     handle('reload', async () => {
         await store.reload()
@@ -256,27 +257,25 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         await storage.clear(storageRequest(input).id)
     })
     handle('storage-keys', input => storage.keys(storageRequest(input).id))
-    const secretRequest = (input: unknown): Record<string, unknown> & { id: string; key: string } => {
-        const value = storageRequest(input)
-        if (typeof value.key !== 'string') throw new Error('插件密钥参数无效。')
-        return value as Record<string, unknown> & { id: string; key: string }
+    function secret<T>(channel: string, action: (vault: PluginSecrets, id: string, value: Record<string, unknown>) => Promise<T>) {
+        handle(channel, async (input, event) => {
+            if (event.source !== 'renderer' || !event.window || safeMode) throw new Error('插件密钥服务不可用。')
+            const revision = safeModeRevision
+            const value = storageRequest(typeof input === 'string' ? {id: input} : input)
+            return store.withSecrets(value.id, async vault => {
+                if (safeMode || revision !== safeModeRevision) throw new Error('插件密钥服务不可用。')
+                const result = await action(vault, value.id, value)
+                if (safeMode || revision !== safeModeRevision) throw new Error('插件密钥服务不可用。')
+                return result
+            })
+        }, 'renderer')
     }
-    handle('secret-get', async input => {
-        const value = secretRequest(input)
-        return secrets.get(value.id, value.key)
-    })
-    handle('secret-set', async input => {
-        const value = secretRequest(input)
-        await secrets.set(value.id, value.key, value.value as string)
-    })
-    handle('secret-delete', async input => {
-        const value = secretRequest(input)
-        await secrets.delete(value.id, value.key)
-    })
-    handle('secret-clear', async input => {
-        await secrets.clear(storageRequest(input).id)
-    })
-    handle('secret-keys', input => secrets.keys(storageRequest(input).id))
+
+    secret('secret-get', (vault, id, value) => vault.get(id, value.key))
+    secret('secret-set', (vault, id, value) => vault.set(id, value.key, value.value))
+    secret('secret-delete', (vault, id, value) => vault.delete(id, value.key))
+    secret('secret-clear', (vault, id) => vault.clear(id))
+    secret('secret-keys', (vault, id) => vault.keys(id))
     const changed = (event: BusinessContext) => {
         if (event.source === 'cli' && event.window && !event.window.isDestroyed()) event.window.webContents.reload()
         return snapshot()

@@ -4,6 +4,8 @@ import {copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm
 import {tmpdir} from 'node:os'
 import {isAbsolute, join, relative, sep} from 'node:path'
 import type {InstalledPlugin, PluginManifest, PluginState} from '../shared/plugins'
+import {PluginSecrets} from './plugin-secrets'
+import {secureStorage} from './secure-storage'
 import {extractArchive, packageRoot} from './plugin-archive'
 import {isPluginAssetPath, parsePluginManifest, pluginEntries} from './plugin-manifest'
 
@@ -77,9 +79,17 @@ export class PluginStore {
     private readonly catalogPath: string
     private readonly packagesPath: string
 
-    constructor(root: string) {
+    constructor(root: string, private readonly secrets = new PluginSecrets(join(root, 'secrets'), secureStorage)) {
         this.catalogPath = join(root, 'catalog.json')
         this.packagesPath = join(root, 'packages')
+    }
+
+    withSecrets<T>(id: string, action: (vault: PluginSecrets) => Promise<T>) {
+        const expected = this.catalog.installed.find(plugin => plugin.manifest.id === id && plugin.enabled)
+        return this.change(() => {
+            if (!expected || !this.catalog.installed.includes(expected)) throw new Error('插件未启用或已更换。')
+            return action(this.secrets)
+        })
     }
 
     async load() {
@@ -178,6 +188,7 @@ export class PluginStore {
                 }
                 const existing = this.catalog.installed.find(item => item.manifest.id === manifest.id)
                 if (!existing && this.catalog.installed.length >= 64) throw new Error('最多可安装 64 个插件。')
+                if (!existing) await this.secrets.clear(manifest.id)
                 const consentChanged = !!existing && consentSignature(existing.manifest) !== consentSignature(manifest)
                 const installed = existing
                     ? this.catalog.installed.map(item => item === existing
@@ -245,7 +256,11 @@ export class PluginStore {
                 installed: this.catalog.installed.filter(item => item !== plugin),
                 application: this.catalog.application === id ? null : this.catalog.application
             })
-            await this.deletePackage(plugin.directory)
+            try {
+                await this.secrets.clear(id)
+            } finally {
+                await this.deletePackage(plugin.directory)
+            }
         })
     }
 

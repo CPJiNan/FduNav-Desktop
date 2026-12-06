@@ -493,6 +493,10 @@ export class AppDatabase {
         this.db.prepare('INSERT OR REPLACE INTO daily_records VALUES (?,?,?,?)').run(username, category, id, JSON.stringify(value))
     }
 
+    dailyDelete(username: string, category: string, id: string) {
+        this.db.prepare('DELETE FROM daily_records WHERE username=? AND category=? AND id=?').run(username, category, id)
+    }
+
     transaction<T>(action: () => T): T {
         const start = this.commitCallbacks.length
         this.db.exec('SAVEPOINT agent_write')

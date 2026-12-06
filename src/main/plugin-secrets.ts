@@ -22,7 +22,7 @@ export class PluginSecrets {
     constructor(private readonly root: string, private readonly secrets: SecretStorage) {
     }
 
-    get(pluginId: string, key: string) {
+    get(pluginId: string, key: unknown) {
         return this.change(async () => {
             this.id(pluginId)
             const name = storageKey(key)
@@ -34,7 +34,7 @@ export class PluginSecrets {
         })
     }
 
-    set(pluginId: string, key: string, value: string) {
+    set(pluginId: string, key: unknown, value: unknown) {
         return this.change(async () => {
             this.id(pluginId)
             const name = storageKey(key)
@@ -48,7 +48,7 @@ export class PluginSecrets {
         })
     }
 
-    delete(pluginId: string, key: string) {
+    delete(pluginId: string, key: unknown) {
         return this.change(async () => {
             this.id(pluginId)
             const name = storageKey(key)

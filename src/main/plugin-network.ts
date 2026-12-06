@@ -25,7 +25,7 @@ export async function limitedBody(chunks: AsyncIterable<Uint8Array>) {
     let length = 0
     for await (const chunk of chunks) {
         length += chunk.length
-        if (length > byteLimit) throw new Error('响应超过 8 MiB')
+        if (length > byteLimit) throw new RangeError('响应超过 8 MiB')
         parts.push(Buffer.from(chunk))
     }
     return Buffer.concat(parts, length)
@@ -67,8 +67,9 @@ export async function withinDeadline<T>(work: Promise<T>, signal: AbortSignal) {
     }
 }
 
-export function redirectTarget(current: URL, location: string, hosts: string[], method: string) {
+export function redirectTarget(current: URL, location: string, hosts: string[], method: string, hasCredential = false) {
     const next = checkedTarget(new URL(location, current).href, hosts)
+    if (next.origin !== current.origin && hasCredential) throw new Error('带凭据的请求不允许跨站重定向')
     if (next.origin !== current.origin && !['GET', 'HEAD'].includes(method)) throw new Error('禁止跨站重放请求')
     return next
 }
@@ -109,16 +110,18 @@ export async function network(input: ExternalRequest, hosts: string[], signal: A
             const status = response.statusCode ?? 0
             if ([301, 302, 303, 307, 308].includes(status) && response.headers.location) {
                 if (cookie || input.auth || !['GET', 'HEAD'].includes(method)) throw new Error('该请求不允许重定向')
-                url = redirectTarget(url, response.headers.location, hosts, method)
+                url = redirectTarget(url, response.headers.location, hosts, method, headers['access-token'] !== undefined)
                 continue
             }
-            if (Number(response.headers['content-length']) > byteLimit) throw new Error('响应过大')
-            const bytes = await responseBody(response)
+            const hasBody = method !== 'HEAD' && status !== 204 && status !== 205 && status !== 304
+            if (hasBody && Number(response.headers['content-length']) > byteLimit) throw new Error('响应过大')
+            const bytes = hasBody ? await responseBody(response) : Buffer.alloc(0)
             const type = (response.headers['content-type'] ?? '').split(';')[0].toLowerCase()
             let result: unknown = bytes.toString()
             if (format === 'json') result = bytes.length ? JSON.parse(bytes.toString()) : null
             if (format === 'base64') result = bytes.toString('base64')
-            if (format === 'dataUrl') {
+            if (format === 'dataUrl' && !hasBody) result = null
+            if (format === 'dataUrl' && hasBody) {
                 if (!/^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(type)) throw new Error('仅支持静态图片类型')
                 result = 'data:' + type + ';base64,' + bytes.toString('base64')
             }

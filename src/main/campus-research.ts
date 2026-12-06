@@ -1,3 +1,5 @@
+import {Readable} from 'node:stream'
+import {limitedBody} from './plugin-network'
 import type {CampusAuthService} from './campus-auth'
 import {ResearchError} from './research-error'
 
@@ -350,7 +352,7 @@ export class CampusResearchService {
         }
     }
 
-    async listPosts(username: string, before: string | null, signal?: AbortSignal): Promise<unknown> {
+    async listPosts(username: string, before: string | null = null, signal?: AbortSignal): Promise<unknown> {
         if (before !== null && (typeof before !== 'string' || before.length > 64 || !Number.isFinite(Date.parse(before)))) {
             throw new ResearchError('invalid_args', '帖子分页时间无效。', 400)
         }
@@ -363,7 +365,7 @@ export class CampusResearchService {
     }
 
     async searchCandidates(username: string, query: string, accurate: boolean, offset: number,
-                           endTime: number | null, signal?: AbortSignal): Promise<unknown> {
+                           endTime: number | null = null, signal?: AbortSignal): Promise<unknown> {
         if (typeof query !== 'string' || !query.trim() || query.length > 128 || typeof accurate !== 'boolean' ||
             !Number.isSafeInteger(offset) || offset < 0 || offset > 10000 ||
             (endTime !== null && (!Number.isSafeInteger(endTime) || endTime <= 0))) {
@@ -398,7 +400,7 @@ export class CampusResearchService {
         } catch {
             throw new ResearchError('invalid_args', '树洞图片地址无效。', 400)
         }
-        if (url.protocol !== 'https:' || !(url.hostname === 'fduhole.com' || url.hostname.endsWith('.fduhole.com')) ||
+        if (url.protocol !== 'https:' || url.port || !url.hostname.endsWith('.fduhole.com') ||
             url.username || url.password || url.search.length > 4096) {
             throw new ResearchError('invalid_args', '树洞图片地址无效。', 400)
         }
@@ -425,10 +427,10 @@ export class CampusResearchService {
             await response.body.cancel()
             throw new ResearchError('campus_invalid_response', '树洞图片过大。', 502)
         }
-        const bytes = Buffer.from(await response.arrayBuffer())
-        if (bytes.byteLength > 8 * 1024 * 1024) {
-            throw new ResearchError('campus_invalid_response', '树洞图片过大。', 502)
-        }
+        const bytes = await limitedBody(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0])).catch(error => {
+            if (error instanceof RangeError) throw new ResearchError('campus_invalid_response', '树洞图片过大。', 502)
+            throw error
+        })
         return `data:${type};base64,${bytes.toString('base64')}`
     }
 
@@ -466,6 +468,7 @@ export class CampusResearchService {
             404: ['campus_not_found', '旦挞内容不存在。', 404],
             429: ['campus_rate_limited', '旦挞请求被限流，请稍后重试。', 429],
         }
+        await response.body?.cancel().catch(() => undefined)
         const mapped = errors[response.status]
         if (mapped) throw new ResearchError(...mapped)
         throw new ResearchError('campus_upstream_error', '旦挞服务返回异常状态。', 502)

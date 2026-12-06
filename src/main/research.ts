@@ -37,9 +37,9 @@ export function registerResearchHandlers(db: AppDatabase, accounts: AccountServi
 
     async function readForum<T>(read: (owner: string) => Promise<T>): Promise<Result<T>> {
         try {
-            const owner = username()
+            const owner = username(), login = accounts.getState().lastLogin, version = campus.sessionVersion(owner)
             const data = await read(owner)
-            if (owner !== username()) throw new Error('账号已变化，请刷新。')
+            if (owner !== username() || accounts.getState().lastLogin !== login || campus.sessionVersion(owner) !== version) throw new Error('账号已变化，请刷新。')
             return {ok: true, data}
         } catch (error) {
             return {ok: false, error: error instanceof Error ? error.message : '树洞加载失败。'}

@@ -171,7 +171,10 @@ export function CalendarEventDialog({
                        if (busy) event.preventDefault()
                    }} onClose={onClose}
                    onClick={event => {
-                       if (!busy && event.target === dialog.current) onClose()
+                       if (busy || event.target !== dialog.current) return
+                       const bounds = event.currentTarget.getBoundingClientRect()
+                       if (event.clientX < bounds.left || event.clientX > bounds.right ||
+                           event.clientY < bounds.top || event.clientY > bounds.bottom) onClose()
                    }}>
         <div className="calendar-dialog-header">
             <strong>{editing ? (create ? '新建日程' : '编辑日程') : item?.title}</strong>

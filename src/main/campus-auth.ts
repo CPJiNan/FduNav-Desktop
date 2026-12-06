@@ -85,15 +85,14 @@ export class CampusAuthService {
     }
 
     async getForum(username: string, url: URL, timeoutMs: number, signal?: AbortSignal): Promise<Response> {
-        if (url.protocol !== 'https:' || url.username || url.password ||
-            !(url.hostname === 'forum.fduhole.com' || url.hostname.endsWith('.fduhole.com'))) {
+        if (url.protocol !== 'https:' || url.port || url.username || url.password || !url.hostname.endsWith('.fduhole.com')) {
             throw new ResearchError('campus_endpoint_forbidden', '不允许请求此旦挞接口。', 400)
         }
         return this.requestAuthenticated(username, url, timeoutMs, signal)
     }
 
     private async requestAuthenticated(username: string, url: URL, timeoutMs: number, signal?: AbortSignal): Promise<Response> {
-        const generation = this.generation(username)
+        const generation = this.sessionVersion(username)
         let tokens = await this.load(username)
         this.assertCurrent(username, generation)
         if (!tokens) throw this.missingError(username)
@@ -102,6 +101,7 @@ export class CampusAuthService {
         }, timeoutMs)
         this.assertCurrent(username, generation)
         if (response.status !== 401) return response
+        await response.body?.cancel().catch(() => undefined)
         await this.refresh(username, tokens.access, generation, signal)
         this.assertCurrent(username, generation)
         tokens = this.tokens.get(username) ?? tokens
@@ -110,6 +110,8 @@ export class CampusAuthService {
         }, timeoutMs)
         this.assertCurrent(username, generation)
         if (response.status === 401) {
+            await response.body?.cancel().catch(() => undefined)
+            this.assertCurrent(username, generation)
             this.invalidAccess.set(username, tokens.access)
             this.statuses.set(username, 'expired')
             throw new ResearchError('campus_auth_failed', '旦挞认证已失效，请重新登录。', 401)
@@ -117,25 +119,25 @@ export class CampusAuthService {
         return response
     }
 
-    private generation(username: string) {
+    sessionVersion(username: string) {
         return this.generations.get(username) ?? 0
     }
 
     private begin(username: string) {
-        const generation = this.generation(username) + 1
+        const generation = this.sessionVersion(username) + 1
         this.generations.set(username, generation)
         this.refreshing.delete(username)
         return generation
     }
 
     private assertCurrent(username: string, generation: number) {
-        if (this.generation(username) !== generation) throw new ResearchError('campus_auth_changed', '树洞账号状态已变化，请重试。', 409)
+        if (this.sessionVersion(username) !== generation) throw new ResearchError('campus_auth_changed', '树洞账号状态已变化，请重试。', 409)
     }
 
     private async load(username: string): Promise<Tokens | null> {
         const cached = this.tokens.get(username)
         if (cached) return cached
-        const generation = this.generation(username)
+        const generation = this.sessionVersion(username)
         const encrypted = this.db.getCampusTokens(username)
         if (!encrypted) {
             this.statuses.set(username, 'missing')
@@ -153,7 +155,7 @@ export class CampusAuthService {
             this.statuses.set(username, this.invalidAccess.get(username) === tokens.access ? 'expired' : 'configured')
             return tokens
         } catch {
-            if (this.generation(username) !== generation) return this.tokens.get(username) ?? null
+            if (this.sessionVersion(username) !== generation) return this.tokens.get(username) ?? null
             this.statuses.set(username, 'invalid')
             return null
         }
@@ -235,6 +237,7 @@ export class CampusAuthService {
             if (![429, 502, 503, 504].includes(response.status) || attempt >= 1) return response
             const retryAfter = response.headers.get('retry-after')
             if (retryAfter !== null && (!/^\d+$/.test(retryAfter) || Number(retryAfter) > 1)) return response
+            await response.body?.cancel().catch(() => undefined)
             await delay(1000, undefined, {signal: init.signal ?? undefined})
         }
     }
