@@ -12,10 +12,26 @@ import {eventTime} from './CalendarViews'
 import {Icon} from './Icon'
 import {type CalendarReminderMinutes, calendarReminderOptions} from '../../shared/calendar-reminders'
 
-export function CalendarEventDialog({date, startMinute = 9 * 60, item, create, initial, confirmDraft, onClose, onSaved, onRemoved}: {
-    date: string; startMinute?: number; item: CalendarOccurrence | null; create: boolean; onClose: () => void;
-    initial?: CalendarEventInput; confirmDraft?: (draft: CalendarEventInput) => Promise<import('../../shared/accounts').Result<null>>;
-    onSaved: (event: CalendarEvent) => void; onRemoved: (id: string) => void
+export function CalendarEventDialog({
+                                        date,
+                                        startMinute = 9 * 60,
+                                        item,
+                                        create,
+                                        initial,
+                                        confirmDraft,
+                                        onClose,
+                                        onSaved,
+                                        onRemoved
+                                    }: {
+    date: string;
+    startMinute?: number;
+    item: CalendarOccurrence | null;
+    create: boolean;
+    onClose: () => void;
+    initial?: CalendarEventInput;
+    confirmDraft?: (draft: CalendarEventInput) => Promise<import('../../shared/accounts').Result<null>>;
+    onSaved: (event: CalendarEvent) => void;
+    onRemoved: (id: string) => void
 }) {
     const dialog = useRef<HTMLDialogElement>(null)
     const reminderEdited = useRef(false)

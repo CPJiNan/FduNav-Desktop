@@ -297,7 +297,8 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
                                 </div>
                                 <section className="settings-panel" role="tabpanel" id={`settings-panel-${tab}`}
                                          aria-labelledby={`settings-tab-${tab}`} tabIndex={0}>
-                                    {tab === 'daily' && showSettings && view('settings.daily', <DailySettingsPanel key={account?.username}/>)}
+                                    {tab === 'daily' && showSettings && view('settings.daily', <DailySettingsPanel
+                                        key={account?.username}/>)}
                                     {tab === 'general' && showSettings && view('settings.general', <GeneralPanel/>)}
                                     {tab === 'notifications' && showSettings && view('settings.notifications',
                                         <NotificationSettingsPanel/>)}
@@ -330,8 +331,14 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
                             </div>
                         </div>
                         {!showSettings && page === 'daily' && canShowPage && view('page.daily',
-                            <DailyReportPage key={account?.username} onSettings={() => {setTab('daily');setSettings(true)}}
-                                onMail={item => {setMailToOpen(item);openPage('mail')}}/>)}
+                            <DailyReportPage key={account?.username} onSettings={() => {
+                                setTab('daily');
+                                setSettings(true)
+                            }}
+                                             onMail={item => {
+                                                 setMailToOpen(item);
+                                                 openPage('mail')
+                                             }}/>)}
                         {showDashboardPage && canShowPage && view('page.dashboard',
                             <DashboardPage key={`${account?.username}-${preferences?.educationLevel}`}
                                            onNavigate={openPage}

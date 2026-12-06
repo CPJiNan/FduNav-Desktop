@@ -60,15 +60,10 @@ export interface SavedResearchSettings {
 }
 
 export class AppDatabase {
+    onAgendaChanged?: (username: string) => void
     private db: DatabaseSync
     private transactionDepth = 0
     private commitCallbacks: (() => void)[] = []
-
-    onAgendaChanged?: (username: string) => void
-
-    private agendaChanged(username: string) {
-        this.afterCommit(() => this.onAgendaChanged?.(username))
-    }
 
     constructor(path: string) {
         this.db = new DatabaseSync(path)
@@ -239,7 +234,6 @@ export class AppDatabase {
         this.initializeSources()
     }
 
-    // Existing chat tables use `username` as their storage partition. Each session now
     // owns a unique partition; the first session retains the legacy account partition.
     getChatSessions(username: string): Array<Omit<ChatSession, 'busy'> & { storageKey: string }> {
         return this.db.prepare(`SELECT id,
@@ -253,6 +247,8 @@ export class AppDatabase {
                                 ORDER BY updated_at DESC, rowid DESC`).all(username) as
             Array<Omit<ChatSession, 'busy'> & { storageKey: string }>
     }
+
+    // Existing chat tables use `username` as their storage partition. Each session now
 
     getSelectedChatSession(username: string) {
         let sessions = this.getChatSessions(username)
@@ -483,7 +479,7 @@ export class AppDatabase {
         return row ? JSON.parse(String(row.data)) as T : null
     }
 
-    dailyEntries<T>(username: string, category: string): [string,T][] {
+    dailyEntries<T>(username: string, category: string): [string, T][] {
         return this.db.prepare('SELECT id,data FROM daily_records WHERE username=? AND category=?')
             .all(username, category).map(row => [String(row.id), JSON.parse(String(row.data)) as T])
     }
@@ -1253,6 +1249,10 @@ export class AppDatabase {
 
     close() {
         this.db.close()
+    }
+
+    private agendaChanged(username: string) {
+        this.afterCommit(() => this.onAgendaChanged?.(username))
     }
 
     private messagePreferencesKey() {

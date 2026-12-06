@@ -1,19 +1,107 @@
-.daily-page {width:100%;max-width:64rem;margin:auto;padding:clamp(1rem,3vw,2.5rem);background:var(--panel-bg);color:var(--color-text-primary);border-radius:var(--panel-radius);line-height:1.55;overflow-wrap:anywhere}
-.daily-page header,.daily-line,.daily-actions {display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
-.daily-page header {justify-content:space-between}
-.daily-page h1 {font-size:var(--font-size-2xl);margin:0}
-.daily-page h2,.daily-settings h2 {font-size:var(--font-size-lg);margin:0 0 .75rem}
-.daily-page h3 {font-size:1rem}
-.daily-page section {border-top:1px solid var(--color-border-default);padding-top:1rem;margin-top:1.5rem}
-.daily-row {display:grid;grid-template-columns:8rem minmax(0,1fr);gap:.75rem;padding:1rem 0;border-bottom:1px solid var(--color-border-subtle)}
-.daily-row:not(:has(.daily-time)) {grid-template-columns:minmax(0,1fr)}
-.daily-time {font-variant-numeric:tabular-nums}
-.daily-line b,.daily-error {color:var(--color-warning)}
-.daily-page button,.daily-page select {font:inherit;color:inherit;background:var(--color-bg-surface);border:1px solid var(--color-border-default);border-radius:var(--radius-xs);padding:.25rem .65rem}
-.daily-page button:not(:disabled),.daily-page summary {cursor:pointer}
-.daily-page button[aria-pressed=true],.daily-page button.primary-button {background:var(--color-action);color:var(--color-on-action)}
-.daily-page blockquote {margin:.5rem 1rem}
-.daily-page .daily-actions:not(:empty) {margin:.45rem 0}
-.daily-settings fieldset,.daily-settings label {display:grid;gap:.5rem;margin-bottom:1rem}
-.daily-settings fieldset label {display:flex;gap:.6rem;margin:0}
-@media(max-width:700px){.daily-row{grid-template-columns:1fr;gap:.25rem}}
+.daily-page {
+    width: 100%;
+    max-width: 64rem;
+    margin: auto;
+    padding: clamp(1rem, 3vw, 2.5rem);
+    background: var(--panel-bg);
+    color: var(--color-text-primary);
+    border-radius: var(--panel-radius);
+    line-height: 1.55;
+    overflow-wrap: anywhere
+}
+
+.daily-page header, .daily-line, .daily-actions {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    flex-wrap: wrap
+}
+
+.daily-page header {
+    justify-content: space-between
+}
+
+.daily-page h1 {
+    font-size: var(--font-size-2xl);
+    margin: 0
+}
+
+.daily-page h2, .daily-settings h2 {
+    font-size: var(--font-size-lg);
+    margin: 0 0 .75rem
+}
+
+.daily-page h3 {
+    font-size: 1rem
+}
+
+.daily-page section {
+    border-top: 1px solid var(--color-border-default);
+    padding-top: 1rem;
+    margin-top: 1.5rem
+}
+
+.daily-row {
+    display: grid;
+    grid-template-columns:8rem minmax(0, 1fr);
+    gap: .75rem;
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--color-border-subtle)
+}
+
+.daily-row:not(:has(.daily-time)) {
+    grid-template-columns:minmax(0, 1fr)
+}
+
+.daily-time {
+    font-variant-numeric: tabular-nums
+}
+
+.daily-line b, .daily-error {
+    color: var(--color-warning)
+}
+
+.daily-page button, .daily-page select {
+    font: inherit;
+    color: inherit;
+    background: var(--color-bg-surface);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-xs);
+    padding: .25rem .65rem
+}
+
+.daily-page button:not(:disabled), .daily-page summary {
+    cursor: pointer
+}
+
+.daily-page button[aria-pressed=true], .daily-page button.primary-button {
+    background: var(--color-action);
+    color: var(--color-on-action)
+}
+
+.daily-page blockquote {
+    margin: .5rem 1rem
+}
+
+.daily-page .daily-actions:not(:empty) {
+    margin: .45rem 0
+}
+
+.daily-settings fieldset, .daily-settings label {
+    display: grid;
+    gap: .5rem;
+    margin-bottom: 1rem
+}
+
+.daily-settings fieldset label {
+    display: flex;
+    gap: .6rem;
+    margin: 0
+}
+
+@media (max-width: 700px) {
+    .daily-row {
+        grid-template-columns:1fr;
+        gap: .25rem
+    }
+}
