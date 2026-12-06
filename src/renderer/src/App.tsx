@@ -211,8 +211,9 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
     }
 
     function view(id: PluginView, content: ReactNode, state: PluginViewState = {}, active = true) {
+        if (!active) return null
         const spec = runtime.views.get(id)
-        if (!spec || !active) return content
+        if (!spec) return content
         return <PluginFrame key={id} runtime={runtime} spec={spec} state={{setup, ...state}}
                             onNavigate={navigatePlugin} fallback={content} keepFallback={id === 'settings.messages'}/>
     }
@@ -297,8 +298,9 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
                                 </div>
                                 <section className="settings-panel" role="tabpanel" id={`settings-panel-${tab}`}
                                          aria-labelledby={`settings-tab-${tab}`} tabIndex={0}>
-                                    {tab === 'daily' && showSettings && view('settings.daily', <DailySettingsPanel
-                                        key={account?.username}/>)}
+                                    <div className="plugin-settings-content"
+                                         hidden={tab !== 'daily'}>{tab === 'daily' && showSettings &&
+                                        view('settings.daily', <DailySettingsPanel key={account?.username}/>)}</div>
                                     {tab === 'general' && showSettings && view('settings.general', <GeneralPanel/>)}
                                     {tab === 'notifications' && showSettings && view('settings.notifications',
                                         <NotificationSettingsPanel/>)}
@@ -307,9 +309,11 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
                                     {tab === 'about' && view('settings.about', <AboutPanel/>, {}, showSettings)}
                                     {tab === 'plugins' && showSettings &&
                                         <PluginPanel startupError={pluginStartupError} initialTab={pluginTab}/>}
-                                    {view('settings.mail', <MailPanel key={account?.username}
-                                                                      active={showSettings && tab === 'mail'}
-                                                                      campusUsername={account?.username ?? undefined}/>, {}, showSettings && tab === 'mail')}
+                                    <div className="plugin-settings-content"
+                                         hidden={tab !== 'mail'}>{tab === 'mail' && showSettings &&
+                                        view('settings.mail', <MailPanel key={account?.username}
+                                                                         active={showSettings && tab === 'mail'}
+                                                                         campusUsername={account?.username ?? undefined}/>, {}, true)}</div>
                                     <div className="plugin-settings-content"
                                          hidden={tab !== 'messages'}>{view('settings.messages', <MessagePreferencesPanel
                                         key={account?.status === 'signed-in' ? account.username : 'signed-out'}
@@ -331,10 +335,7 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
                             </div>
                         </div>
                         {!showSettings && page === 'daily' && canShowPage && view('page.daily',
-                            <DailyReportPage key={account?.username} onSettings={() => {
-                                setTab('daily');
-                                setSettings(true)
-                            }}
+                            <DailyReportPage key={account?.username}
                                              onMail={item => {
                                                  setMailToOpen(item);
                                                  openPage('mail')
