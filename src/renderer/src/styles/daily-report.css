@@ -336,10 +336,6 @@
     color: var(--color-icon);
 }
 
-.daily-stat-card.has-pending .daily-stat-head > .icon {
-    color: var(--color-accent);
-}
-
 .daily-stat-value {
     display: flex;
     align-items: baseline;
@@ -355,24 +351,9 @@
     font-variant-numeric: tabular-nums;
 }
 
-.daily-stat-card.has-pending .daily-stat-value strong {
-    color: var(--color-accent);
-}
-
 .daily-stat-value span {
     color: var(--color-text-secondary);
     font-size: var(--font-size-sm);
-}
-
-.daily-stat-flag {
-    margin-left: auto;
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-semibold);
-    font-variant-numeric: tabular-nums;
-}
-
-.daily-stat-flag.is-danger {
-    color: var(--color-danger);
 }
 
 .daily-overview-body {

@@ -235,7 +235,6 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
 
     const eventCount = todayItems.filter(i => i.kind === 'event').length
     const todoCount = todayItems.filter(i => i.kind === 'todo' && !i.todo?.completed).length
-    const overdueCount = todayItems.filter(isOverdue).length
     const pendingCount = todayItems.filter(i => i.candidateIds.length).length
 
     const okStatuses = report?.statuses.filter(s => s.includes('已同步')).length ?? 0
@@ -512,7 +511,6 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                         <div className="daily-stat-value">
                             <strong>{todoCount}</strong>
                             <span>项</span>
-                            {overdueCount > 0 && <b className="daily-stat-flag is-danger">{overdueCount} 项逾期</b>}
                         </div>
                     </button>
                     <button type="button"
