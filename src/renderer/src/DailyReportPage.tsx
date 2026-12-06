@@ -1,11 +1,12 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {type ComponentProps, useCallback, useEffect, useRef, useState} from 'react'
 import {
     dailyEndDate,
     type DailyItem,
     type DailySettings,
     type DailySource,
     dailySources,
-    type DailyView
+    type DailyView,
+    defaultDailySettings
 } from '../../shared/daily-report'
 import {type CalendarEventInput, localToday} from '../../shared/calendar'
 import type {MailItem} from '../../shared/mail'
@@ -16,6 +17,21 @@ import {CalendarEventDialog} from './CalendarEventDialog'
 import {Icon} from './Icon'
 import './styles/daily-report.css'
 
+type IconName = ComponentProps<typeof Icon>['name']
+
+const sourceKeys = Object.keys(dailySources) as DailySource[]
+
+const sourceIcons: Record<DailySource, IconName> = {
+    calendar: 'calendar',
+    todos: 'todo',
+    notices: 'notices',
+    mail: 'mail',
+    weather: 'sun',
+    card: 'card',
+    library: 'book',
+    plugins: 'puzzle',
+}
+
 function unwrap<T>(r: Result<T> | undefined): T {
     if (!r) throw new Error('请在桌面应用中打开日报。')
     if (!r.ok) throw new Error(r.error)
@@ -24,9 +40,15 @@ function unwrap<T>(r: Result<T> | undefined): T {
 
 const message = (e: unknown) => e instanceof Error ? e.message : '操作失败，请重试。'
 
+function sameSources(a: readonly DailySource[], b: readonly DailySource[]) {
+    return a.length === b.length && a.every(item => b.includes(item))
+}
+
 export function DailySettingsPanel() {
-    const [value, set] = useState<DailySettings | null>(null), [status, feedback] = useState('')
+    const [value, set] = useState<DailySettings | null>(null)
+    const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
     const [saving, setSaving] = useState(false)
+
     useEffect(() => {
         let active = true
         void (async () => {
@@ -34,38 +56,62 @@ export function DailySettingsPanel() {
                 const result = unwrap(await window.dailyReport?.settings())
                 if (active) set(result)
             } catch (e) {
-                if (active) feedback(message(e))
+                if (active) setStatus({kind: 'error', text: message(e)})
             }
         })()
         return () => {
             active = false
         }
     }, [])
-    if (!value) return <div className="general-panel daily-settings">
-        <p role="status">{status || '正在读取日报设置…'}</p>
-    </div>
+
+    if (!value) {
+        return <div className="general-panel daily-settings">
+            {status?.kind === 'error'
+                ? <p className="account-error" role="alert">{status.text}</p>
+                : <p className="daily-settings-loading" role="status">正在读取日报设置…</p>}
+        </div>
+    }
+
+    const selectedCount = value.sources.length
+    const allSelected = selectedCount === sourceKeys.length
+    const isDefault = sameSources(value.sources, defaultDailySettings.sources)
+
     return <div className="general-panel daily-settings">
-        <form onSubmit={async event => {
+        <form className="daily-settings-form" onSubmit={async event => {
             event.preventDefault()
             setSaving(true)
-            feedback('')
+            setStatus(null)
             try {
                 unwrap(await window.dailyReport?.configure(value))
-                feedback('日报设置已保存')
+                setStatus({kind: 'ok', text: '日报设置已保存'})
             } catch (e) {
-                feedback(message(e))
+                setStatus({kind: 'error', text: message(e)})
             } finally {
                 setSaving(false)
             }
         }}>
-            <fieldset className="general-setting-group" disabled={saving}>
-                <legend>分析来源</legend>
+            <fieldset className="general-setting-group daily-sources-group" disabled={saving}>
+                <legend className="sr-only">分析来源</legend>
+                <div className="daily-settings-head">
+                    <h2>分析来源</h2>
+                    <div className="daily-settings-tools">
+                        <span className="daily-count-pill">已选 {selectedCount} / {sourceKeys.length}</span>
+                        {!allSelected && <button type="button" className="daily-subtle-action" onClick={() => {
+                            setStatus(null)
+                            set({...value, sources: [...sourceKeys]})
+                        }}>全选</button>}
+                        {!isDefault && <button type="button" className="daily-subtle-action" onClick={() => {
+                            setStatus(null)
+                            set({...value, sources: [...defaultDailySettings.sources]})
+                        }}>恢复默认</button>}
+                    </div>
+                </div>
                 <div className="daily-source-grid">
-                    {(Object.keys(dailySources) as DailySource[]).map(key =>
-                        <label key={key}
-                               className="daily-source-option">
-                            <input type="checkbox" checked={value.sources.includes(key)} onChange={event => {
-                                feedback('')
+                    {sourceKeys.map(key => {
+                        const checked = value.sources.includes(key)
+                        return <label key={key} className={`daily-source-card ${checked ? 'is-selected' : ''}`}>
+                            <input type="checkbox" className="sr-only" checked={checked} onChange={event => {
+                                setStatus(null)
                                 set({
                                     ...value,
                                     sources: event.target.checked
@@ -73,13 +119,22 @@ export function DailySettingsPanel() {
                                         : value.sources.filter(item => item !== key)
                                 })
                             }}/>
-                            <span>{dailySources[key]}</span>
-                        </label>)}
+                            <Icon name={sourceIcons[key]} className="daily-source-icon"/>
+                            <span className="daily-source-name">{dailySources[key]}</span>
+                            <span className="daily-switch-track" aria-hidden="true"><span/></span>
+                        </label>
+                    })}
                 </div>
             </fieldset>
             <div className="daily-settings-footer">
-                <button className="primary-button" disabled={saving}>{saving ? '保存中…' : '保存设置'}</button>
-                {status && <p className="daily-settings-status" role="status">{status}</p>}
+                <button type="submit" className="primary-button" disabled={saving}>
+                    {saving ? '保存中…' : '保存设置'}
+                </button>
+                {status && <p className={`daily-settings-feedback is-${status.kind}`}
+                              role={status.kind === 'error' ? 'alert' : 'status'}>
+                    <Icon name={status.kind === 'ok' ? 'check' : 'info'}/>
+                    <span>{status.text}</span>
+                </p>}
             </div>
         </form>
     </div>
@@ -103,20 +158,35 @@ function dayText(date: string) {
     return new Date(date + 'T12:00:00').toLocaleDateString('zh-CN', {month: 'long', day: 'numeric', weekday: 'short'})
 }
 
+function shortDateText(date: string) {
+    return new Date(date + 'T12:00:00').toLocaleDateString('zh-CN', {month: 'numeric', day: 'numeric'})
+}
+
+function kindMeta(kind: DailyItem['kind']): { label: string; icon: IconName } {
+    if (kind === 'event') return {label: '日程', icon: 'calendar'}
+    if (kind === 'todo') return {label: '待办', icon: 'todo'}
+    return {label: '动态', icon: 'notices'}
+}
+
 export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     const [history, setHistory] = useState(''), [view, setView] = useState<DailyView | null>(null)
     const [error, setError] = useState(''), [working, setWorking] = useState(false), [filter, setFilter] = useState<Filter>('全部')
     const [showIgnored, setIgnored] = useState(false), [saving, setSaving] = useState(false), [dialogError, setDialogError] = useState('')
     const [draft, setDraft] = useState<TodoInput | null>(null), [event, setEvent] = useState<CalendarEventInput | null>(null)
     const [selected, select] = useState<DailyItem | null>(null)
+    const [highlightedId, setHighlightedId] = useState('')
     const request = useRef(0), selectedDate = useRef(''), mounted = useRef(false), api = window.dailyReport
+    const highlightTimer = useRef<number | undefined>(undefined)
     const [loadError, setLoadError] = useState('')
+
     useEffect(() => {
         mounted.current = true
         return () => {
             mounted.current = false
+            window.clearTimeout(highlightTimer.current)
         }
     }, [])
+
     const reload = useCallback(async () => {
         if (!mounted.current) return
         const seq = ++request.current
@@ -130,6 +200,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             if (seq === request.current) setLoadError(message(e))
         }
     }, [api])
+
     useEffect(() => {
         void reload()
         const timer = window.setInterval(() => {
@@ -144,6 +215,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             window.removeEventListener('focus', reload)
         }
     }, [reload, history, working, !!view?.progress])
+
     const report = view?.report, today = report?.date ?? localToday(), items = report?.items ?? [],
         busy = !history && (working || !!view?.progress)
     const todayItems = items.filter(i => i.kind !== 'news' && (!i.date || i.date <= today))
@@ -155,6 +227,20 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         else futureByDate.set(item.date, [item])
     }
     const news = items.filter(i => i.kind === 'news')
+
+    const referenceTime = (history && report ? new Date(report.generated) : new Date()).toTimeString().slice(0, 5)
+    const isOverdue = (i: DailyItem) =>
+        i.kind === 'todo' && !i.todo?.completed && !!i.date &&
+        (i.date < today || (i.date === today && !!i.time && i.time < referenceTime))
+
+    const eventCount = todayItems.filter(i => i.kind === 'event').length
+    const todoCount = todayItems.filter(i => i.kind === 'todo' && !i.todo?.completed).length
+    const overdueCount = todayItems.filter(isOverdue).length
+    const pendingCount = todayItems.filter(i => i.candidateIds.length).length
+
+    const okStatuses = report?.statuses.filter(s => s.includes('已同步')).length ?? 0
+    const attentionStatuses = (report?.statuses.length ?? 0) - okStatuses
+    const hasSideColumn = !!report && (report.advice.length > 0 || news.length > 0)
 
     async function act(fn: () => Promise<void>) {
         const date = selectedDate.current
@@ -207,27 +293,62 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     const decide = (i: DailyItem, state: 'pending' | 'ignored') => act(async () => {
         unwrap(await api?.decide({ids: i.candidateIds, state}))
     })
-    const related = (id: string) => document.getElementById('daily-' + id)?.scrollIntoView({block: 'center'})
+    const related = (id: string) => {
+        const target = document.getElementById('daily-' + id)
+        if (!target) return
+        target.scrollIntoView({behavior: 'smooth', block: 'center'})
+        setHighlightedId(id)
+        window.clearTimeout(highlightTimer.current)
+        highlightTimer.current = window.setTimeout(() => {
+            if (mounted.current) setHighlightedId('')
+        }, 1800)
+    }
+
+    const jumpToFilter = (next: Filter) => {
+        setFilter(next)
+        document.getElementById('daily-today-card')?.scrollIntoView({behavior: 'smooth', block: 'nearest'})
+    }
 
     function row(i: DailyItem) {
         const pending = !!i.candidateIds.length
-        const overdue = i.kind === 'todo' && !i.todo?.completed && i.date &&
-            (i.date < today || (i.date === today && i.time && i.time < (history ? new Date(report!.generated) : new Date()).toTimeString().slice(0, 5)))
-        return <article className={`daily-row ${overdue ? 'is-overdue' : ''}`} key={i.id} id={'daily-' + i.id}>
+        const overdue = isOverdue(i)
+        const completed = !!i.todo?.completed
+        const kind = kindMeta(i.kind)
+        const sources = [...new Set(i.citations.map(c => c.label))]
+        const inlineAdvice = (i.conflict || overdue || (i.date === today && i.kind === 'todo'))
+            ? report?.advice.find(a => a.itemId === i.id)?.text
+            : undefined
+        const rowClass = [
+            'daily-row',
+            overdue && 'is-overdue',
+            pending && 'is-pending',
+            completed && 'is-completed',
+            i.kind === 'news' && 'is-news',
+            highlightedId === i.id && 'is-highlighted'
+        ].filter(Boolean).join(' ')
+
+        return <article className={rowClass} key={i.id} id={'daily-' + i.id}>
             <div className="daily-time">
-                {i.kind !== 'news' && i.date && i.date < today && <span>{dayText(i.date)}</span>}
-                <strong>{i.kind === 'news' ? '动态' : timeText(i)}</strong>
+                {i.kind === 'news'
+                    ? <strong>{i.date ? shortDateText(i.date) : '动态'}</strong>
+                    : <>
+                        {i.date && i.date < today && <span className="daily-time-date">{dayText(i.date)}</span>}
+                        <strong>{timeText(i)}</strong>
+                    </>}
             </div>
             <div className="daily-row-main">
                 <div className="daily-row-title">
-                    {i.todo && <input type="checkbox" checked={i.todo.completed} disabled={!!history}
-                                      aria-label={'完成 ' + i.title} onChange={event => {
-                        const completed = event.target.checked
-                        void act(async () => {
-                            unwrap(await window.todos?.save({...i.todo!, completed}))
-                        })
-                    }}/>}
-                    <strong>{i.title}</strong>
+                    {i.todo && <button type="button" className="daily-todo-check"
+                                       aria-pressed={completed}
+                                       disabled={!!history}
+                                       aria-label={`${completed ? '标记为待完成' : '标记为已完成'}：${i.title}`}
+                                       title={completed ? '标记为待完成' : '标记为已完成'}
+                                       onClick={() => void act(async () => {
+                                           unwrap(await window.todos?.save({...i.todo!, completed: !completed}))
+                                       })}>
+                        <Icon name="check"/>
+                    </button>}
+                    <strong className="daily-item-title">{i.title}</strong>
                     <span className="daily-badges">
                         {pending && <b className="daily-badge is-pending">待确认</b>}
                         {overdue && <b className="daily-badge is-overdue">逾期</b>}
@@ -236,48 +357,69 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     </span>
                 </div>
                 <div className="daily-meta">
-                    <span>{i.kind === 'event' ? '日程' : i.kind === 'todo' ? '待办' : '动态'}</span>
-                    {i.place && <span><Icon name="map-pin"/>{i.place}</span>}
-                    <span className="daily-sources">{[...new Set(i.citations.map(c => c.label))].join('　')}</span>
+                    <span className="daily-kind-label"><Icon name={kind.icon}/>{kind.label}</span>
+                    {i.place && <span className="daily-place"><Icon name="map-pin"/>{i.place}</span>}
+                    {sources.length > 0 && <span className="daily-sources">
+                        {sources.map(label => <span key={label} className="daily-source-tag">{label}</span>)}
+                    </span>}
                 </div>
-                {(i.conflict || overdue || i.date === today && i.kind === 'todo') && report?.advice.find(a => a.itemId === i.id)?.text &&
-                    <p className="daily-row-advice">{report.advice.find(a => a.itemId === i.id)?.text}</p>}
+                {inlineAdvice && <p className={`daily-row-advice ${overdue ? 'is-overdue' : i.conflict ? 'is-warning' : ''}`}>
+                    <Icon name="sparkles"/>
+                    <span>{inlineAdvice}</span>
+                </p>}
                 {i.citations.some(c => c.evidence) && <details className="daily-evidence">
-                    <summary>查看依据</summary>
-                    {i.citations.filter(c => c.evidence).map((c, n) => <blockquote key={n}>{c.evidence}</blockquote>)}
+                    <summary><Icon name="chevron"/><span>查看依据</span></summary>
+                    <div className="daily-evidence-body">
+                        {i.citations.filter(c => c.evidence).map((c, n) => <blockquote key={n}>{c.evidence}</blockquote>)}
+                    </div>
                 </details>}
                 <div className="daily-actions">
-                    {i.citations.map((c, n) => c.notice || c.mailId ? <button key={n} className="daily-link-button"
+                    {!history && pending && <button type="button" className="daily-action-btn is-accent"
+                                                    onClick={() => edit(i)}>
+                        <Icon name="plus"/>{i.kind === 'event' ? '加入日历' : '加入待办'}
+                    </button>}
+                    {i.citations.map((c, n) => c.notice || c.mailId ? <button key={n} type="button"
+                                                                              className="daily-action-btn"
                                                                               onClick={() => void act(async () => {
                                                                                   if (c.notice) unwrap(await window.notices?.openSource(c.notice))
                                                                                   if (c.mailId) onMail(unwrap(await window.mail?.message({
                                                                                       id: c.mailId,
                                                                                       markRead: false
                                                                                   })))
-                                                                              })}>{i.citations.length > 1 ? c.label + '原文' : '查看原文'}</button> : null)}
-                    {i.todo?.elearning && <button className="daily-link-button"
+                                                                              })}>
+                        <Icon name="external"/>{i.citations.length > 1 ? c.label + '原文' : '查看原文'}
+                    </button> : null)}
+                    {i.todo?.elearning && <button type="button" className="daily-action-btn"
                                                   onClick={() => void act(async () => {
                                                       unwrap(await window.todos?.openElearning(i.todo!.id))
-                                                  })}>查看作业</button>}
-                    {!history && (pending || i.todo || i.event) &&
-                        <button className="daily-link-button"
-                                onClick={() => edit(i)}>{pending ? (i.kind === 'event' ? '加入日历' : '加入待办') : '编辑'}</button>}
-                    {!history && pending && <button className="daily-link-button"
-                                                    onClick={() => void decide(i, 'ignored')}>忽略</button>}
+                                                  })}>
+                        <Icon name="external"/>查看作业
+                    </button>}
+                    {!history && !pending && (i.todo || i.event) && <button type="button" className="daily-action-btn"
+                                                                            onClick={() => edit(i)}>
+                        <Icon name="pencil"/>编辑
+                    </button>}
+                    {!history && pending && <button type="button" className="daily-action-btn is-ghost"
+                                                    onClick={() => void decide(i, 'ignored')}>
+                        忽略
+                    </button>}
                 </div>
             </div>
         </article>
     }
 
-    const pendingCount = todayItems.filter(i => i.candidateIds.length).length
+    const filteredToday = todayItems.filter(i => matches(i, filter))
+
     return <section className="daily-page" aria-label="日报">
         <header className="daily-header">
             <div className="daily-heading">
-                <Icon name="book"/>
-                <div>
-                    <div className="daily-title-line"><h1>{history ? '历史日报' : '日报'}</h1>{busy &&
-                        <span className="daily-live">生成中</span>}</div>
-                    <time>{new Date(today + 'T12:00:00').toLocaleDateString('zh-CN', {
+                <Icon name="book" className="daily-heading-icon"/>
+                <div className="daily-heading-text">
+                    <div className="daily-title-line">
+                        <h1>{history ? '历史日报' : '日报'}</h1>
+                        {busy && <span className="daily-live"><Icon name="refresh" className="is-spinning"/>生成中</span>}
+                    </div>
+                    <time dateTime={today}>{new Date(today + 'T12:00:00').toLocaleDateString('zh-CN', {
                         year: 'numeric',
                         month: 'long',
                         day: 'numeric',
@@ -286,153 +428,252 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                 </div>
             </div>
             <div className="daily-toolbar">
-                <label className="daily-history-select"><span>历史</span><select value={history} onChange={event => {
-                    selectedDate.current = event.target.value
-                    request.current++
-                    setHistory(selectedDate.current)
-                    setLoadError('')
-                    setView(null)
-                    setIgnored(false)
-                    setFilter('全部')
-                    setError('')
-                }}>
-                    <option value="">当前日报</option>
-                    {view?.dates.map(date => <option key={date}>{date}</option>)}
-                </select></label>
+                <label className="daily-history-select">
+                    <Icon name="calendar"/>
+                    <span className="sr-only">历史日报</span>
+                    <select aria-label="选择历史日报" value={history} onChange={event => {
+                        selectedDate.current = event.target.value
+                        request.current++
+                        setHistory(selectedDate.current)
+                        setLoadError('')
+                        setView(null)
+                        setIgnored(false)
+                        setFilter('全部')
+                        setError('')
+                    }}>
+                        <option value="">当前日报</option>
+                        {view?.dates.map(date => <option key={date} value={date}>{date}</option>)}
+                    </select>
+                </label>
                 {!history && (report || busy) &&
-                    <button className="primary-button" disabled={busy || !view} onClick={() => void generate()}>
-                        <Icon name={report ? 'refresh' : 'sparkles'}/>{report ? '重新生成' : '生成日报'}
+                    <button type="button" className="primary-button daily-generate-btn" disabled={busy || !view}
+                            onClick={() => void generate()}>
+                        <Icon name={report ? 'refresh' : 'sparkles'} className={busy ? 'is-spinning' : ''}/>
+                        {report ? '重新生成' : '生成日报'}
                     </button>}
             </div>
         </header>
-        {(error || loadError) &&
-            <p className="daily-alert is-error" role="alert"><Icon name="info"/>{error || loadError}</p>}
-        {!history && busy && <div className="daily-progress" role="status">
-            <Icon name="refresh"/>
-            <span>{view?.progress || '正在生成日报'}</span>
-            <button className="daily-link-button" onClick={() => void act(async () => {
-                unwrap(await api?.cancel())
-            })}>取消生成
-            </button>
+
+        {(error || loadError) && <div className="daily-banner is-error" role="alert">
+            <Icon name="info"/>
+            <span>{error || loadError}</span>
         </div>}
+
+        {!history && busy && <div className="daily-progress" role="status">
+            <Icon name="refresh" className="is-spinning"/>
+            <span className="daily-progress-text">{view?.progress || '正在生成日报'}</span>
+            <button type="button" className="secondary-button daily-cancel-btn" onClick={() => void act(async () => {
+                unwrap(await api?.cancel())
+            })}>取消生成</button>
+        </div>}
+
         {view && !report && !busy && <div className="daily-empty">
             <Icon name="book"/>
             <h2>{history ? '这一天没有日报' : '今天还没有日报'}</h2>
-            {!history && <button className="primary-button" onClick={() => void generate()}><Icon name="sparkles"/>生成日报
+            {!history && <button type="button" className="primary-button" onClick={() => void generate()}>
+                <Icon name="sparkles"/>生成日报
             </button>}
         </div>}
+
         {report && <>
-            <section className="daily-card daily-overview">
-                <h2>今日概览</h2>
+            <section className="daily-card daily-overview" aria-label="今日概览">
+                <div className="daily-card-head">
+                    <h2><Icon name="dashboard"/>今日概览</h2>
+                    <time className="daily-generated-time" dateTime={report.generated}>
+                        {new Date(report.generated).toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'})} 生成
+                    </time>
+                </div>
+
                 <div className="daily-stat-grid">
-                    <div className="daily-stat"><Icon
-                        name="calendar"/><strong>{todayItems.filter(i => i.kind === 'event').length}</strong><span>日程</span>
-                    </div>
-                    <div className="daily-stat"><Icon
-                        name="todo"/><strong>{todayItems.filter(i => i.kind === 'todo' && !i.todo?.completed).length}</strong><span>待办</span>
-                    </div>
-                    <div className="daily-stat"><Icon name="check"/><strong>{pendingCount}</strong><span>待确认</span>
-                    </div>
-                </div>
-                {report.overview && <p className="daily-overview-text">{report.overview}</p>}
-                {report.aiError && <p className="daily-alert"><Icon name="info"/>基础日报：{report.aiError}</p>}
-                <details className="daily-sync">
-                    <summary className="daily-sync-summary">
-                        <Icon name="chevron"/><span>来源同步状态</span>
-                        <small>{new Date(report.generated).toLocaleTimeString('zh-CN')} 生成</small>
-                    </summary>
-                    <div className="daily-sync-list">{report.statuses.map((status, index) =>
-                        <p key={index}
-                           className={status.includes('已同步') ? 'is-ok' : 'is-attention'}>{status}</p>)}</div>
-                </details>
-            </section>
-            <section className="daily-card">
-                <div className="daily-card-head">
-                    <h2>今日事项</h2>
-                    <div className="daily-filters" role="group" aria-label="筛选事项">
-                        {filters.map(name => <button key={name}
-                                                     className={`daily-filter ${filter === name ? 'is-active' : ''}`}
-                                                     aria-pressed={filter === name} onClick={() => setFilter(name)}>
-                            {name}<span>{todayItems.filter(i => matches(i, name)).length}</span>
-                        </button>)}
-                    </div>
-                </div>
-                <div className="daily-list">
-                    {todayItems.filter(i => matches(i, filter)).map(row)}
-                    {!todayItems.some(i => matches(i, filter)) &&
-                        <p className="daily-empty-line">没有符合条件的事项</p>}
-                </div>
-            </section>
-            <section className="daily-card">
-                <div className="daily-card-head">
-                    <h2>未来七天</h2>
-                </div>
-                <div className="daily-list">
-                    {[...futureByDate].map(([date, entries]) =>
-                        <section className="daily-day-group" key={date}>
-                            <header className="daily-day-heading">
-                                <h3>
-                                    <time dateTime={date}>{dayText(date)}</time>
-                                </h3>
-                                <span>{entries.length} 项</span>
-                            </header>
-                            {entries.map(row)}
-                        </section>)}
-                    {!future.length && <p className="daily-empty-line">暂无近期事项</p>}
-                </div>
-            </section>
-            {!!news.length && <section className="daily-card">
-                <div className="daily-card-head">
-                    <h2>重要动态</h2>
-                </div>
-                <div className="daily-list">{news.map(row)}</div>
-            </section>}
-            {!!report.advice.length && <section className="daily-card">
-                <div className="daily-card-head">
-                    <h2>AI 处理建议</h2>
-                </div>
-                <div className="daily-advice-list">
-                    {report.advice.map((advice, index) => <article className="daily-advice-card" key={index}>
-                        <p>{advice.text}</p>
-                        <div className="daily-actions">
-                            {items.some(i => i.id === advice.itemId) &&
-                                <button className="daily-link-button" onClick={() => {
-                                    const item = items.find(i => i.id === advice.itemId)!
-                                    setFilter(item.todo?.completed ? '已完成' : '全部')
-                                    requestAnimationFrame(() => related(item.id))
-                                }}>查看关联事项</button>}
-                            {!history && advice.action && <button className="daily-link-button" onClick={() => {
-                                select(null)
-                                setDialogError('')
-                                setDraft({
-                                    title: advice.action, notes: advice.text,
-                                    dueDate: '', dueTime: '', reminderMinutes: -1, completed: false
-                                })
-                            }}>创建待办</button>}
-                            {!history && advice.action && <button className="daily-link-button" onClick={() => {
-                                select(null)
-                                setEvent({
-                                    title: advice.action, notes: advice.text,
-                                    startDate: today, endDate: today, startTime: '', endTime: '',
-                                    location: '', allDay: false, reminderMinutes: -1
-                                })
-                            }}>安排日程</button>}
+                    <button type="button" className={`daily-stat-card ${filter === '日程' ? 'is-active' : ''}`}
+                            onClick={() => jumpToFilter('日程')}>
+                        <span className="daily-stat-head">
+                            <Icon name="calendar"/>
+                            <span>今日日程</span>
+                        </span>
+                        <div className="daily-stat-value">
+                            <strong>{eventCount}</strong>
+                            <span>项</span>
                         </div>
-                    </article>)}
+                    </button>
+                    <button type="button" className={`daily-stat-card ${filter === '待办' ? 'is-active' : ''}`}
+                            onClick={() => jumpToFilter('待办')}>
+                        <span className="daily-stat-head">
+                            <Icon name="todo"/>
+                            <span>待办事项</span>
+                        </span>
+                        <div className="daily-stat-value">
+                            <strong>{todoCount}</strong>
+                            <span>项</span>
+                            {overdueCount > 0 && <b className="daily-stat-flag is-danger">{overdueCount} 项逾期</b>}
+                        </div>
+                    </button>
+                    <button type="button"
+                            className={`daily-stat-card ${pendingCount > 0 ? 'has-pending' : ''} ${filter === '待确认' ? 'is-active' : ''}`}
+                            onClick={() => jumpToFilter('待确认')}>
+                        <span className="daily-stat-head">
+                            <Icon name="check"/>
+                            <span>待确认</span>
+                        </span>
+                        <div className="daily-stat-value">
+                            <strong>{pendingCount}</strong>
+                            <span>项</span>
+                        </div>
+                    </button>
                 </div>
-            </section>}
+
+                {report.overview && <div className="daily-overview-body">
+                    <p className="daily-overview-text">{report.overview}</p>
+                </div>}
+
+                {report.aiError && <div className="daily-banner is-warning">
+                    <Icon name="info"/>
+                    <span>基础日报：{report.aiError}</span>
+                </div>}
+
+                {report.statuses.length > 0 && <details className="daily-sync">
+                    <summary className="daily-sync-summary">
+                        <Icon name="chevron" className="daily-sync-chevron"/>
+                        <span>来源同步状态</span>
+                        <span className="daily-sync-pills">
+                            {okStatuses > 0 && <span className="daily-sync-pill is-ok">{okStatuses} 已同步</span>}
+                            {attentionStatuses > 0 && <span className="daily-sync-pill is-attention">{attentionStatuses} 需注意</span>}
+                        </span>
+                    </summary>
+                    <div className="daily-sync-list">
+                        {report.statuses.map((item, index) => <p key={index}
+                                                                 className={item.includes('已同步') ? 'is-ok' : 'is-attention'}>
+                            <span>{item}</span>
+                        </p>)}
+                    </div>
+                </details>}
+            </section>
+
+            <div className={`daily-body ${hasSideColumn ? 'has-side' : ''}`}>
+                <div className="daily-main-column">
+                    <section className="daily-card" id="daily-today-card" aria-label="今日事项">
+                        <div className="daily-card-head daily-today-head">
+                            <h2><Icon name="calendar"/>今日事项</h2>
+                            <div className="daily-filters" role="group" aria-label="筛选事项">
+                                {filters.map(name => {
+                                    const count = todayItems.filter(i => matches(i, name)).length
+                                    return <button key={name} type="button"
+                                                   className={`daily-filter ${filter === name ? 'is-active' : ''}`}
+                                                   aria-pressed={filter === name}
+                                                   onClick={() => setFilter(name)}>
+                                        <span>{name}</span>
+                                        <span className="daily-filter-count">{count}</span>
+                                    </button>
+                                })}
+                            </div>
+                        </div>
+                        <div className="daily-list">
+                            {filteredToday.map(row)}
+                            {!filteredToday.length && <p className="daily-empty-line">没有符合条件的事项</p>}
+                        </div>
+                    </section>
+
+                    <section className="daily-card" aria-label="未来七天">
+                        <div className="daily-card-head">
+                            <h2><Icon name="compass"/>未来七天</h2>
+                            {future.length > 0 && <span className="daily-count-pill">{future.length} 项</span>}
+                        </div>
+                        <div className="daily-list">
+                            {[...futureByDate].map(([date, entries]) =>
+                                <section className="daily-day-group" key={date}>
+                                    <header className="daily-day-heading">
+                                        <h3><time dateTime={date}>{dayText(date)}</time></h3>
+                                        <span className="daily-count-pill">{entries.length} 项</span>
+                                    </header>
+                                    <div className="daily-day-rows">
+                                        {entries.map(row)}
+                                    </div>
+                                </section>)}
+                            {!future.length && <p className="daily-empty-line">暂无近期事项</p>}
+                        </div>
+                    </section>
+                </div>
+
+                {hasSideColumn && <div className="daily-side-column">
+                    {!!report.advice.length && <section className="daily-card" aria-label="AI 处理建议">
+                        <div className="daily-card-head">
+                            <h2><Icon name="sparkles"/>AI 处理建议</h2>
+                            <span className="daily-count-pill">{report.advice.length} 条</span>
+                        </div>
+                        <div className="daily-advice-list">
+                            {report.advice.map((advice, index) => <article className="daily-advice-card" key={index}>
+                                <p>{advice.text}</p>
+                                <div className="daily-actions">
+                                    {items.some(i => i.id === advice.itemId) &&
+                                        <button type="button" className="daily-action-btn" onClick={() => {
+                                            const item = items.find(i => i.id === advice.itemId)!
+                                            setFilter(item.todo?.completed ? '已完成' : '全部')
+                                            requestAnimationFrame(() => related(item.id))
+                                        }}>
+                                            <Icon name="search"/>查看关联事项
+                                        </button>}
+                                    {!history && advice.action && <button type="button" className="daily-action-btn is-accent"
+                                                                          onClick={() => {
+                                                                              select(null)
+                                                                              setDialogError('')
+                                                                              setDraft({
+                                                                                  title: advice.action, notes: advice.text,
+                                                                                  dueDate: '', dueTime: '',
+                                                                                  reminderMinutes: -1, completed: false
+                                                                              })
+                                                                          }}>
+                                        <Icon name="todo"/>创建待办
+                                    </button>}
+                                    {!history && advice.action && <button type="button" className="daily-action-btn is-accent"
+                                                                          onClick={() => {
+                                                                              select(null)
+                                                                              setEvent({
+                                                                                  title: advice.action, notes: advice.text,
+                                                                                  startDate: today, endDate: today,
+                                                                                  startTime: '', endTime: '',
+                                                                                  location: '', allDay: false,
+                                                                                  reminderMinutes: -1
+                                                                              })
+                                                                          }}>
+                                        <Icon name="calendar"/>安排日程
+                                    </button>}
+                                </div>
+                            </article>)}
+                        </div>
+                    </section>}
+
+                    {!!news.length && <section className="daily-card" aria-label="重要动态">
+                        <div className="daily-card-head">
+                            <h2><Icon name="notices"/>重要动态</h2>
+                            <span className="daily-count-pill">{news.length} 条</span>
+                        </div>
+                        <div className="daily-list">{news.map(row)}</div>
+                    </section>}
+                </div>}
+            </div>
         </>}
-        {!history && !!view?.ignored.length && <section className="daily-card daily-ignored">
-            <button className="daily-ignored-toggle" aria-expanded={showIgnored}
+
+        {!history && !!view?.ignored.length && <section className="daily-card daily-ignored" aria-label="已忽略事项">
+            <button type="button" className="daily-ignored-toggle" aria-expanded={showIgnored}
                     onClick={() => setIgnored(!showIgnored)}>
-                <Icon name="chevron"/><span>已忽略事项</span><b>{view.ignored.length}</b>
+                <Icon name="chevron" className="daily-ignored-chevron"/>
+                <Icon name="eye-off"/>
+                <span>已忽略事项</span>
+                <span className="daily-count-pill">{view.ignored.length}</span>
             </button>
             {showIgnored && <div className="daily-ignored-list">
-                {view.ignored.map(i => <p key={i.id}><span>{i.date} {i.title}</span>
-                    <button className="daily-link-button" onClick={() => void decide(i, 'pending')}>恢复</button>
-                </p>)}
+                {view.ignored.map(i => <div className="daily-ignored-row" key={i.id}>
+                    <div className="daily-ignored-info">
+                        {i.date && <time dateTime={i.date}>{i.date}</time>}
+                        <span>{i.title}</span>
+                    </div>
+                    <button type="button" className="daily-action-btn" onClick={() => void decide(i, 'pending')}>
+                        <Icon name="reset"/>恢复
+                    </button>
+                </div>)}
             </div>}
         </section>}
+
         {draft && <TodoDialog draft={draft} busy={saving} error={dialogError} onChange={setDraft} onClose={close}
                               onSave={async () => {
                                   setSaving(true)

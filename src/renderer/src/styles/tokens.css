@@ -33,12 +33,12 @@
     --color-focus: var(--color-accent);
     --color-selection: light-dark(#dcdde0, #505155);
     --color-on-selection: var(--color-text-primary);
-    --color-success: light-dark(#226b48, #86d6ac);
-    --color-success-subtle: light-dark(#eaf5ee, #203c30);
-    --color-warning: light-dark(#805510, #f0cb7e);
-    --color-warning-subtle: light-dark(#fff5df, #40351f);
-    --color-danger: light-dark(#b43838, #ffa7a7);
-    --color-danger-subtle: light-dark(#ffeded, #452b30);
+    --color-success: light-dark(#117e53, #4cd495);
+    --color-success-subtle: light-dark(#ecf8f2, #1c362b);
+    --color-warning: light-dark(#aa5b07, #f4b740);
+    --color-warning-subtle: light-dark(#fef7e6, #3a2f1a);
+    --color-danger: light-dark(#cf3043, #f6747d);
+    --color-danger-subtle: light-dark(#fef1f2, #3e2429);
     --color-overlay: light-dark(rgb(25 26 29 / 28%), rgb(0 0 0 / 62%));
 
     --font-family-sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
