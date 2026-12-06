@@ -19,11 +19,10 @@ function storageKey(value: unknown): string {
 
 function storageValue(value: unknown): unknown {
     try {
-        if (JSON.stringify(value) === undefined) throw new Error()
+        return JSON.parse(JSON.stringify(value))
     } catch {
         throw new Error('插件存储值无效。')
     }
-    return value
 }
 
 export class PluginStorage {

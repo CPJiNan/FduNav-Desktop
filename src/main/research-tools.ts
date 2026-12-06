@@ -147,11 +147,15 @@ export function createResearchToolRunner(context: ResearchToolContext): Research
     let campusEnabled = settings.campus.loggedIn
     const notices: string[] = []
 
-    function upsert(source: ResearchSource) {
+    function remember(source: ResearchSource) {
         const index = sources.findIndex(item => item.id === source.id)
         if (index >= 0) sources[index] = source
         else sources.push(source)
+    }
+
+    function upsert(source: ResearchSource) {
         db.saveResearchSource(context.sourceStorageKey ?? username, source)
+        remember(source)
     }
 
     function campusPostSource(post: CampusPost, read: boolean): ResearchSource {
@@ -172,11 +176,11 @@ export function createResearchToolRunner(context: ResearchToolContext): Research
         return source
     }
 
-    function courseReviewSource(item: CourseReviewItem): ResearchSource {
-        const existing = sources.find(source => source.source === 'danke' && source.reviewId === item.reviewId)
+    function courseReviewSource(item: CourseReviewItem, reserved: ResearchSource[]): ResearchSource {
+        const existing = reserved.find(source => source.source === 'danke' && source.reviewId === item.reviewId)
         const label = [item.courseCode, item.courseName].filter(Boolean).join(' ')
-        const source: ResearchSource = {
-            id: existing?.id ?? nextSourceId(sources, 'danke'),
+        return {
+            id: existing?.id ?? nextSourceId(reserved, 'danke'),
             source: 'danke',
             title: `${label || `课程组 #${item.courseGroupId}`} · 课评 #${item.reviewId}`,
             snippet: item.content,
@@ -192,8 +196,6 @@ export function createResearchToolRunner(context: ResearchToolContext): Research
             reviewRank: item.rank || undefined,
             reviewVote: item.helpful,
         }
-        upsert(source)
-        return source
     }
 
     function stopReason(): string | null {
@@ -325,19 +327,30 @@ export function createResearchToolRunner(context: ResearchToolContext): Research
                         typeof input.offset === 'number' ? input.offset : 0,
                         typeof input.limit === 'number' ? input.limit : 5, campusBudget, signal), signal)
                     checkTime()
-                    let keep = page.results.length
-                    let payload: Record<string, unknown> = {}
-                    for (; ;) {
-                        payload = {
-                            ...page,
-                            results: page.results.slice(0, keep).map(item => modelSourceView(courseReviewSource(item))),
-                            nextOffset: keep < page.results.length ? page.offset + keep : page.nextOffset,
-                            remainingCampusPages: Math.max(0, campusBudget.maxPages - campusBudget.pages),
-                            remainingResearch: budgetLeft(),
-                        }
-                        if (keep === 0 || JSON.stringify(payload).length <= maxToolResultChars - 400) break
-                        keep--
+                    const pending: ResearchSource[] = []
+                    const reserved = [...sources]
+                    for (const item of page.results) {
+                        const source = courseReviewSource(item, reserved)
+                        pending.push(source)
+                        reserved.push(source)
                     }
+                    const payload = {
+                        ...page, results: pending.map(modelSourceView),
+                        remainingCampusPages: Math.max(0, campusBudget.maxPages - campusBudget.pages),
+                        remainingResearch: budgetLeft(),
+                    }
+                    while (JSON.stringify(payload).length > maxToolResultChars - 400) {
+                        if (pending.length <= 1) throw new ToolError('budget_exhausted', '单条课评及其课程信息超过本轮输出上限。')
+                        pending.pop()
+                        payload.results.pop()
+                        payload.rawCount = pending.length
+                        payload.nextOffset = page.offset + pending.length
+                    }
+                    checkTime()
+                    db.transaction(() => {
+                        for (const source of pending) db.saveResearchSource(context.sourceStorageKey ?? username, source)
+                    })
+                    pending.forEach(remember)
                     return payload
                 }
                 const questions = input.questions as unknown[]

@@ -48,7 +48,15 @@ export function startTask(pluginId: string, type: string, input: unknown): { tas
     if ([...tasks.values()].some(item => item.pluginId === pluginId && item.type === type && item.finishedAt === undefined)) {
         throw new Error('已有同类任务在执行，先取消或等待完成。')
     }
-    const record: TaskRecord = {taskId: randomUUID(), pluginId, type, state: 'queued', createdAt: Date.now(), events: [], input}
+    const record: TaskRecord = {
+        taskId: randomUUID(),
+        pluginId,
+        type,
+        state: 'queued',
+        createdAt: Date.now(),
+        events: [],
+        input
+    }
     tasks.set(record.taskId, record)
     pushEvent(record, '等待插件工作页领取')
     return {taskId: record.taskId}
@@ -104,14 +112,30 @@ export function cancelTask(pluginId: string, taskId: string): { requested: boole
     else if (task.state !== 'cancelling') {
         task.state = 'cancelling'
         pushEvent(task, '收到取消请求')
-        task.cancelTimer = setTimeout(() => { settle(task, 'cancelled') }, 5_000)
+        task.cancelTimer = setTimeout(() => {
+            settle(task, 'cancelled')
+        }, 5_000)
         task.cancelTimer.unref()
     }
     return {requested: true}
 }
 
-export function closeAllTasks(reason = '应用退出') {
+export function closePluginTasks(pluginId: string, reason: string, forget = false) {
     for (const task of [...tasks.values()]) {
+        if (task.pluginId !== pluginId) continue
         settle(task, 'failed', reason)
+        if (forget) tasks.delete(task.taskId)
+    }
+}
+
+export function reconcilePluginTasks(installed: ReadonlyMap<string, boolean>) {
+    for (const id of new Set([...tasks.values()].map(task => task.pluginId))) {
+        if (!installed.get(id)) closePluginTasks(id, '插件已停用。', !installed.has(id))
+    }
+}
+
+export function closeAllTasks(reason = '应用退出', runningOnly = false) {
+    for (const task of [...tasks.values()]) {
+        if (!runningOnly || task.state !== 'queued') settle(task, 'failed', reason)
     }
 }

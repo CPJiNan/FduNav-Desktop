@@ -7,6 +7,10 @@ export interface BusinessContext {
     window: BrowserWindow | null
 }
 
+export function reloadCliWindow({source, window}: BusinessContext) {
+    if (source === 'cli' && window && !window.isDestroyed()) window.webContents.reload()
+}
+
 export type RegisterBusinessHandler = <T>(channel: string,
                                           handler: (context: BusinessContext, input: unknown) => Result<T> | Promise<Result<T>>,
                                           scope?: 'renderer' | 'shared') => void

@@ -90,8 +90,9 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         }
         const commands = uniqueList(declared.commands, isLocalId, '命令')
         const taskTypes = uniqueList(declared.tasks, isTaskType, '任务类型')
+        if (taskTypes.length && !permissions.includes('tasks')) throw new Error('后台任务需要声明 tasks 权限。')
         if (!overrides.length && !commands.length && !taskTypes.length) {
-            throw new Error('插件需至少声明一项覆盖操作或命令。')
+            throw new Error('插件需至少声明一项覆盖操作、命令或任务。')
         }
         operations = {entry: entry(declared.entry), overrides, commands, tasks: taskTypes}
     }

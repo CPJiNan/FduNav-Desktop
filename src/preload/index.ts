@@ -1,14 +1,14 @@
 import {contextBridge, ipcRenderer, type IpcRendererEvent} from 'electron'
 import type {AccountAPI} from '../shared/accounts'
 import type {NoticesAPI, SummaryTask} from '../shared/notices'
-import type {MessagePreferencesAPI} from '../shared/message-preferences'
+import type {MessagePreferences, MessagePreferencesAPI} from '../shared/message-preferences'
 import type {SourcesAPI} from '../shared/sources'
 import type {LlmAPI} from '../shared/llm'
 import type {TimetableAPI} from '../shared/timetable'
 import type {CalendarAPI} from '../shared/calendar'
 import type {PluginTasksAPI} from '../shared/plugin-tasks'
 import type {TodosAPI} from '../shared/todos'
-import type {GeneralSettingsAPI} from '../shared/general-settings'
+import type {GeneralSettingsAPI, SidebarItem} from '../shared/general-settings'
 import type {NotificationSettingsAPI} from '../shared/notification-settings'
 import type {AppInfoAPI} from '../shared/app-info'
 import type {MemoryAPI} from '../shared/memory'
@@ -133,6 +133,11 @@ const generalSettings: GeneralSettingsAPI = {
     setLaunchAtLogin: enabled => ipcRenderer.invoke('settings:set-launch-at-login', enabled),
     setCloseAction: action => ipcRenderer.invoke('settings:set-close-action', action),
     setSidebar: items => ipcRenderer.invoke('settings:set-sidebar', items),
+    onSidebarChanged: callback => {
+        const listener = (_event: IpcRendererEvent, items: SidebarItem[]) => callback(items)
+        ipcRenderer.on('settings:sidebar-changed', listener)
+        return () => ipcRenderer.removeListener('settings:sidebar-changed', listener)
+    },
 }
 
 const tasks: PluginTasksAPI = {
@@ -196,6 +201,11 @@ const sources: SourcesAPI = {
 const messagePreferences: MessagePreferencesAPI = {
     get: () => ipcRenderer.invoke('preferences:get-messages'),
     save: input => ipcRenderer.invoke('preferences:set-messages', input),
+    onChanged: callback => {
+        const listener = (_event: IpcRendererEvent, value: MessagePreferences) => callback(value)
+        ipcRenderer.on('preferences:messages-changed', listener)
+        return () => ipcRenderer.removeListener('preferences:messages-changed', listener)
+    },
 }
 
 const notices: NoticesAPI = {
@@ -252,7 +262,10 @@ contextBridge.exposeInMainWorld('fdunavServices', services)
 
 const plugins: PluginManagerAPI = {
     access: (pluginId, action, input) => ipcRenderer.invoke('plugins:access', {pluginId, action, input}),
-    get: () => ipcRenderer.invoke('plugins:get'),
+    get: startup => ipcRenderer.invoke('plugins:get', startup),
+    hasReadme: id => ipcRenderer.invoke('plugins:has-readme', id),
+    readme: (id, installedOnly) => ipcRenderer.invoke('plugins:readme', {id, installedOnly}),
+    openLink: url => ipcRenderer.invoke('plugins:open-link', url),
     reload: () => ipcRenderer.invoke('plugins:reload'),
     market: force => ipcRenderer.invoke('plugins:market', force === true),
     stars: repo => ipcRenderer.invoke('plugins:stars', repo),

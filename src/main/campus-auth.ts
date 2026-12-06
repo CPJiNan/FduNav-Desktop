@@ -91,6 +91,10 @@ export class CampusAuthService {
         return this.requestAuthenticated(username, url, timeoutMs, signal)
     }
 
+    sessionVersion(username: string) {
+        return this.generations.get(username) ?? 0
+    }
+
     private async requestAuthenticated(username: string, url: URL, timeoutMs: number, signal?: AbortSignal): Promise<Response> {
         const generation = this.sessionVersion(username)
         let tokens = await this.load(username)
@@ -117,10 +121,6 @@ export class CampusAuthService {
             throw new ResearchError('campus_auth_failed', '旦挞认证已失效，请重新登录。', 401)
         }
         return response
-    }
-
-    sessionVersion(username: string) {
-        return this.generations.get(username) ?? 0
     }
 
     private begin(username: string) {

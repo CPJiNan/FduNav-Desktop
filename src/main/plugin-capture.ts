@@ -81,19 +81,6 @@ export class ResponseCollector {
     constructor(private api: Debugger, private origins: Set<string>, private check: () => void) {
     }
 
-    private configure(options: CaptureOptions) {
-        const rules = captureRules(options, this.origins)
-        const headers = responseHeaderNames(options.responseHeaders)
-        const multiple = options.multiple === true
-        const signature = JSON.stringify([rules.map(r => [r.name, r.method, r.pattern]).sort(), [...headers].sort(), multiple])
-        if (signature !== this.configuration) this.reset()
-        this.configuration = signature
-        this.rules = rules
-        this.multiple = multiple
-        this.responseHeaders = headers
-        return rules
-    }
-
     async start(initial?: CaptureOptions) {
         if (initial) this.configure(initial)
         this.api.attach()
@@ -155,6 +142,19 @@ export class ResponseCollector {
         this.reset()
         this.api.off('message', this.message)
         this.events.emit('closed')
+    }
+
+    private configure(options: CaptureOptions) {
+        const rules = captureRules(options, this.origins)
+        const headers = responseHeaderNames(options.responseHeaders)
+        const multiple = options.multiple === true
+        const signature = JSON.stringify([rules.map(r => [r.name, r.method, r.pattern]).sort(), [...headers].sort(), multiple])
+        if (signature !== this.configuration) this.reset()
+        this.configuration = signature
+        this.rules = rules
+        this.multiple = multiple
+        this.responseHeaders = headers
+        return rules
     }
 
     private message = async (_event: Electron.Event, method: string, data: Record<string, any>) => {

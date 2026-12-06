@@ -38,11 +38,14 @@ async function parseArgs([domain, action, ...args]) {
     else if (option === '--json' && args.length === 2) json = value
     else throw new Error('请使用 --json、--file 或 --stdin 提供一个 JSON 参数。')
     if (Buffer.byteLength(json) > maxInputBytes) throw new Error('JSON 数据超出大小上限。')
+    let input
     try {
-        return {command, input: JSON.parse(json.replace(/^\uFEFF/, ''))}
+        input = JSON.parse(json.replace(/^\uFEFF/, ''))
     } catch {
         throw new Error('输入不是有效的 JSON。')
     }
+    if (Buffer.byteLength(JSON.stringify(input)) > maxInputBytes) throw new Error('JSON 数据超出大小上限。')
+    return {command, input}
 }
 
 function launchApp(port, token) {

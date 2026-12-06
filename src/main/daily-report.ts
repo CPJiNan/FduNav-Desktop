@@ -16,11 +16,11 @@ import type {PluginState} from '../shared/plugins'
 import {
     type Advice,
     type Citation,
+    dailyEndDate,
     type DailyItem,
     type DailyReport,
     type DailySettings,
     type DailySource,
-    dailyEndDate,
     dailySources,
     type DailyView,
     defaultDailySettings,
@@ -151,10 +151,12 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
     }
 
     function headline(d: Document): Catalog {
-        return {id: d.id, source: d.source, group: d.group, items: [{
-            id: d.id, title: d.title, kind: 'news', date: publicationDay(d.published),
-            time: '', end: '', place: '', citations: [d.citation], candidateIds: []
-        }]}
+        return {
+            id: d.id, source: d.source, group: d.group, items: [{
+                id: d.id, title: d.title, kind: 'news', date: publicationDay(d.published),
+                time: '', end: '', place: '', citations: [d.citation], candidateIds: []
+            }]
+        }
     }
 
     function formal(user: string, date: string, options: DailySettings): DailyItem[] {
@@ -251,10 +253,20 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
         if (!validDate(date)) throw new Error('日期无效。')
         const history = input != null
         const dates = db.dailyKeys(user, 'snapshot')
-        if (history) return {report: db.dailyRead<DailyReport>(user, 'snapshot', date), dates, progress: '', ignored: []}
+        if (history) return {
+            report: db.dailyRead<DailyReport>(user, 'snapshot', date),
+            dates,
+            progress: '',
+            ignored: []
+        }
         const opts = settings(user)
         const check = sessionCheck(user, opts)
-        if (!dates.includes(date) && !catalog(user).length) return {report: null, dates, progress: jobs.get(user)?.progress ?? '', ignored: []}
+        if (!dates.includes(date) && !catalog(user).length) return {
+            report: null,
+            dates,
+            progress: jobs.get(user)?.progress ?? '',
+            ignored: []
+        }
         const groups = await sourceGroups(opts.sources, check)
         check()
         const docs = permitted(catalog(user), groups)
@@ -317,7 +329,10 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
             const docs = permitted(catalog(user), groups)
             const items = candidates(docs, v.ids)
             const formalSource = v.kind === 'todo' ? 'todos' : 'calendar'
-            const options = opts.sources.includes(formalSource) ? opts : {...opts, sources: [...opts.sources, formalSource] as DailySource[]}
+            const options = opts.sources.includes(formalSource) ? opts : {
+                ...opts,
+                sources: [...opts.sources, formalSource] as DailySource[]
+            }
             const rows = live(user, localToday(), options, docs)
             const selected = new Set(v.ids)
             if (!rows.some(row => row.kind === v.kind && row.candidateIds.length === selected.size &&
@@ -450,7 +465,11 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                                     let body = '', offset: number | null = 0, partial = false
                                     do {
                                         check()
-                                        const part = await mail.read(user, {id: m.id, offset, limit: Math.min(6000, 24000 - body.length)}, signal)
+                                        const part = await mail.read(user, {
+                                            id: m.id,
+                                            offset,
+                                            limit: Math.min(6000, 24000 - body.length)
+                                        }, signal)
                                         check()
                                         body += part.body
                                         if (part.nextOffset !== null && (!Number.isSafeInteger(part.nextOffset) || part.nextOffset <= offset || !part.body.length)) {

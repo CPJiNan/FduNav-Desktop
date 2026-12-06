@@ -141,13 +141,18 @@ export function buildReviewPayload(input: ReviewInput) {
     const reads = requestedReads(input.question)
     const missingActions = input.requiredActions.flatMap(tool => {
         const completed = actions.filter(action => action.tool === tool && action.status === 'complete')
-        const targets = tool === 'read_web' || tool === 'read_campus_thread' ? reads.get(tool) : undefined
+        const targets = tool === 'read_web' || tool === 'read_campus_thread' || tool === 'read_course_reviews' ? reads.get(tool) : undefined
         if (!targets?.size) return completed.length ? [] : [tool]
         return [...targets].filter(target => {
-            const holeId = target.startsWith('C') ? input.sources.find(source => source.id === target)?.holeId : target
+            if (tool === 'read_web') return !completed.some(action => (action.arguments as {
+                sourceId?: string
+            } | null)?.sourceId === target)
+            const group = tool === 'read_course_reviews'
+            const source = input.sources.find(item => item.id === target)
+            const id = /^[CD]/.test(target) ? (group ? source?.courseGroupId : source?.holeId) : target
             return !completed.some(action => {
-                const args = action.arguments as { sourceId?: string; holeId?: number } | null
-                return tool === 'read_web' ? args?.sourceId === target : holeId != null && String(args?.holeId) === String(holeId)
+                const args = action.arguments as { groupId?: number; holeId?: number } | null
+                return id != null && String(group ? args?.groupId : args?.holeId) === String(id)
             })
         }).map(target => `${tool}(${target})`)
     })

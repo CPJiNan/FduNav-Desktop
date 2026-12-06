@@ -135,6 +135,11 @@ export function PluginFrame({
         const {port1, port2} = new MessageChannel()
         const subscriptions = new Map<number, () => void>()
         let started = false
+        let closed = false
+        const claims = new Set<string>()
+        const release = (taskId: string) => {
+            void runtime.tasks(manifest, 'finish', {taskId, error: '插件工作页已关闭。'}).catch(() => undefined)
+        }
         const connection = new PluginConnection(port1, async (request, [name, input]) => {
             switch (request) {
                 case 'call':
@@ -145,8 +150,19 @@ export function PluginFrame({
                     if (!result.ok) throw new Error(result.error)
                     return result.data
                 }
-                case 'tasks':
-                    return runtime.tasks(manifest, name, input)
+                case 'tasks': {
+                    const workerAction = name === 'take' || name === 'progress' || name === 'finish'
+                    const id = (input as { taskId?: string } | null)?.taskId
+                    if (workerAction && !background) throw new Error('此操作仅限插件后台工作页。')
+                    if ((name === 'progress' || name === 'finish') && (!id || !claims.has(id))) throw new Error('此任务未由当前工作页领取。')
+                    const result = await runtime.tasks(manifest, name, input)
+                    if (name === 'take' && result && 'taskId' in result) {
+                        if (closed) release(result.taskId)
+                        else claims.add(result.taskId)
+                    }
+                    if (name === 'finish' && id) claims.delete(id)
+                    return result
+                }
                 case 'command':
                     return runtime.runCommand(manifest, name, input)
                 case 'navigate': {
@@ -290,6 +306,9 @@ export function PluginFrame({
             if (background) runtime.providerStatus(manifest.id, connection)
             setReady(true)
         }, () => {
+            closed = true
+            for (const id of claims) release(id)
+            claims.clear()
             for (const unsubscribe of subscriptions.values()) unsubscribe()
             subscriptions.clear()
             if (peer.current === connection) fail(`${spec.title} 的连接已关闭。`)

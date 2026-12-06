@@ -1,4 +1,4 @@
-import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
+import {type BusinessContext, type RegisterBusinessHandler, reloadCliWindow} from './business-handlers'
 import {type BrowserWindow, shell} from 'electron'
 import {browserCookies} from './auth-cookies'
 import {EventEmitter} from 'node:events'
@@ -28,6 +28,7 @@ import {readCampusCardWithBrowser} from './campus-card-browser'
 import {resolveCourseReplay} from './course-replay-browser'
 import {courseReplayLoginUrl, courseReplayUrl} from './course-replay-data'
 import {syncMyFudanPreferences} from './my-fudan-preferences'
+import {publishCliPreferences} from './message-preferences'
 
 const signedOut = (): AccountState => ({username: null, status: 'signed-out', lastLogin: null, message: ''})
 
@@ -303,18 +304,32 @@ export async function registerAccountHandlers(db: AppDatabase, register: Registe
         })
     }
 
+    async function changeAccount(event: BusinessContext, operation: () => Promise<AccountState>) {
+        const before = service.getState()
+        try {
+            return await operation()
+        } finally {
+            const after = service.getState()
+            if (before.username !== after.username || before.status !== after.status || before.lastLogin !== after.lastLogin) {
+                reloadCliWindow(event)
+            }
+        }
+    }
+
     handle('account:state', () => service.getState())
     handle('account:login', async (input: LoginInput, event) => {
         const parent = event.window ?? undefined
-        const state = await service.login(input, parent)
+        const owner = await changeAccount(event, () => service.login(input, parent))
         try {
-            await syncMyFudanPreferences(service, db, parent)
+            const preferences = await syncMyFudanPreferences(service, db, parent)
+            const current = service.getState()
+            if (current.username === owner.username && current.lastLogin === owner.lastLogin) publishCliPreferences(event, preferences)
         } catch {
         }
-        return state
+        return service.getState()
     })
-    handle('account:verify', () => service.verify())
-    handle('account:logout', () => service.logout())
+    handle('account:verify', (_input, event) => changeAccount(event, () => service.verify()))
+    handle('account:logout', (_input, event) => changeAccount(event, () => service.logout()))
     handle('preferences:get-theme', () => db.getTheme())
     handle('preferences:set-theme', (theme: Theme) => {
         if (!['light', 'dark', 'auto'].includes(theme)) throw new AuthError('主题选项无效。')

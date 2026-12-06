@@ -1,9 +1,9 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {
+    dailyEndDate,
     type DailyItem,
     type DailySettings,
     type DailySource,
-    dailyEndDate,
     dailySources,
     type DailyView
 } from '../../shared/daily-report'
@@ -113,7 +113,9 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     const [loadError, setLoadError] = useState('')
     useEffect(() => {
         mounted.current = true
-        return () => { mounted.current = false }
+        return () => {
+            mounted.current = false
+        }
     }, [])
     const reload = useCallback(async () => {
         if (!mounted.current) return
@@ -303,7 +305,8 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     </button>}
             </div>
         </header>
-        {(error || loadError) && <p className="daily-alert is-error" role="alert"><Icon name="info"/>{error || loadError}</p>}
+        {(error || loadError) &&
+            <p className="daily-alert is-error" role="alert"><Icon name="info"/>{error || loadError}</p>}
         {!history && busy && <div className="daily-progress" role="status">
             <Icon name="refresh"/>
             <span>{view?.progress || '正在生成日报'}</span>
@@ -315,7 +318,8 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         {view && !report && !busy && <div className="daily-empty">
             <Icon name="book"/>
             <h2>{history ? '这一天没有日报' : '今天还没有日报'}</h2>
-            {!history && <button className="primary-button" onClick={() => void generate()}><Icon name="sparkles"/>生成日报</button>}
+            {!history && <button className="primary-button" onClick={() => void generate()}><Icon name="sparkles"/>生成日报
+            </button>}
         </div>}
         {report && <>
             <section className="daily-card daily-overview">

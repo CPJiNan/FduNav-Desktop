@@ -14,6 +14,10 @@
       $$root = [Microsoft.Win32.Registry]::CurrentUser; $$envKey = 'Environment' \
     }; \
     $$key = $$root.OpenSubKey($$envKey, $$true); \
+    if ($$null -eq $$key) { \
+      if ('${operation}' -ne 'install') { exit 0 }; \
+      $$key = $$root.CreateSubKey($$envKey) \
+    }; \
     $$ownership = 'Software\FduNav\CLI'; \
     $$marker = $$root.OpenSubKey($$ownership, $$true); \
     $$value = $$key.GetValue('Path', $$null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames); \
@@ -28,7 +32,8 @@
       $$key.SetValue('Path', $$updated, $$kind); \
       $$root.CreateSubKey($$ownership).SetValue('PathEntry', $$dir) \
     } elseif ($$marker -and $$marker.GetValue('PathEntry') -eq $$dir) { \
-      $$index = [Array]::LastIndexOf([string[]]$$entries, $$dir); \
+      $$index = $$entries.Count - 1; \
+      while ($$index -ge 0 -and -not [string]::Equals($$entries[$$index], $$dir, [StringComparison]::OrdinalIgnoreCase)) { $$index-- }; \
       if ($$index -ge 0) { \
         $$remaining = [System.Collections.Generic.List[string]]::new([string[]]$$entries); \
         $$remaining.RemoveAt($$index); \

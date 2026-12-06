@@ -148,6 +148,7 @@ export class PluginRuntime {
             }
             case 'finish': {
                 if (typeof payload.taskId !== 'string') throw new Error('任务编号无效。')
+                if (payload.error !== undefined && typeof payload.error !== 'string') throw new Error('任务结果无效。')
                 const result = await api.finish({
                     pluginId: manifest.id,
                     taskId: payload.taskId,

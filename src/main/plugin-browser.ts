@@ -68,6 +68,7 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
             throw new Error('窗口已关闭')
         }
         contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
+        await contents.loadURL('about:blank')
         for (const cookie of options.auth ? accounts.pluginBrowserCookies() : []) {
             check()
             if (!cookieOriginAllowed(cookie.url, cookie.domain, origins)) continue

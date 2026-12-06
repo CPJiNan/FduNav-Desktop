@@ -31,10 +31,17 @@ export function requestedReads(question: string) {
     for (const match of text.matchAll(/(?:^|请|并|再|先|帮我|，|。|；|：)(?:读取|阅读|读一下|读一读)\s*([^。！？；]{0,120})/g)) {
         const target = match[1].split(/(?:然后|之后|并且|并请|并(?:搜索|检索|总结|比较))/)[0]
         const web = [...target.matchAll(/\b(W[1-9]\d{0,5})\b/gi)].map(item => item[1].toUpperCase())
-        const campus = [...target.matchAll(/(?:洞号\s*#?\s*|#\s*)([1-9]\d*)|\b(C[1-9]\d{0,5})\b/gi)].map(item => item[1] ?? item[2].toUpperCase())
-        if (campus.length || /帖子|树洞|上下文/.test(target)) reads.set('read_campus_thread', new Set([...(reads.get('read_campus_thread') ?? []), ...campus]))
-        if (/(?:课评|课程评价)/.test(target)) reads.set('read_course_reviews', reads.get('read_course_reviews') ?? new Set())
-        if (web.length || /网页|页面|官网/.test(target) || (!campus.length && !/帖子|树洞|上下文|课评|课程评价/.test(target) && /正文/.test(target))) {
+        const course = [...target.matchAll(/\b(D[1-9]\d{0,5})\b/gi)].map(item => item[1].toUpperCase())
+        const otherTargets = target.replace(/课程组\s*(?:ID|编号|号)?\s*[#＃]?\s*[1-9]\d*(?:\s*(?:、|，|和|及)\s*[#＃]\s*[1-9]\d*)*/gi, group => {
+            course.push(...group.match(/[1-9]\d*/g)!)
+            return ''
+        })
+        const courseRead = course.length > 0 || /课评|课程评价|课程组/.test(target)
+        const campusText = courseRead && !/树洞|帖子|洞号|上下文/.test(otherTargets) ? otherTargets.replace(/[#＃]\s*\d+/g, '') : otherTargets
+        const campus = [...campusText.matchAll(/(?:洞号\s*[#＃]?\s*|[#＃]\s*)([1-9]\d*)|\b(C[1-9]\d{0,5})\b/gi)].map(item => item[1] ?? item[2].toUpperCase())
+        if (campus.length || /帖子|树洞|上下文/.test(otherTargets)) reads.set('read_campus_thread', new Set([...(reads.get('read_campus_thread') ?? []), ...campus]))
+        if (courseRead) reads.set('read_course_reviews', new Set([...(reads.get('read_course_reviews') ?? []), ...course]))
+        if (web.length || /网页|页面|官网/.test(target) || (!courseRead && !campus.length && !/帖子|树洞|上下文/.test(target) && /正文/.test(target))) {
             reads.set('read_web', new Set([...(reads.get('read_web') ?? []), ...web]))
         }
     }
