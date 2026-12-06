@@ -2,7 +2,7 @@ import type {Result} from './accounts'
 import type {CalendarEvent, CalendarEventInput} from './calendar'
 import type {Todo, TodoInput} from './todos'
 import type {NoticeRef} from './notices'
-import {validDate} from './timetable.ts'
+import {dateAfter, validDate} from './timetable.ts'
 
 export const dailySources = {
     calendar: '课表及日历', todos: '待办及 eLearning', notices: '校园通知', mail: '邮箱',
@@ -96,7 +96,9 @@ export function parseExtraction(raw: unknown, source: Citation, body: string): O
     return raw.map(v => {
         if (!v || !['event', 'todo', 'news'].includes(v.kind) || typeof v.title !== 'string' || !v.title.trim() ||
             typeof v.evidence !== 'string' || !v.evidence.trim() || !body.includes(v.evidence) ||
-            (v.date && !validDate(v.date)) || (v.time && !clock(v.time)) || (v.end && !clock(v.end)))
+            (v.date !== undefined && v.date !== '' && !validDate(v.date)) ||
+            (v.time !== undefined && v.time !== '' && !clock(v.time)) ||
+            (v.end !== undefined && v.end !== '' && !clock(v.end)))
             throw new Error('事项缺少有效的原文依据或时间。')
         return {
             kind: v.kind,
@@ -112,6 +114,15 @@ export function parseExtraction(raw: unknown, source: Citation, body: string): O
     })
 }
 
+export function dailyEndDate(item: DailyItem) {
+    return item.kind === 'event' && item.date && item.time && item.end && item.end < item.time
+        ? dateAfter(item.date, 1) : item.date
+}
+
+function citationKey(c: Citation) {
+    return c.notice ? JSON.stringify([c.notice.sourceId, c.notice.url]) : c.mailId ?? c.label
+}
+
 export function mergeItems(items: DailyItem[]): DailyItem[] {
     const groups = new Map<string, DailyItem[]>()
     const rows: DailyItem[] = []
@@ -125,7 +136,8 @@ export function mergeItems(items: DailyItem[]): DailyItem[] {
         } else {
             const row = {...item, citations: [...item.citations], candidateIds: [...item.candidateIds]}
             rows.push(row)
-            groups.set(key, [...matches, row])
+            matches.push(row)
+            groups.set(key, matches)
         }
     }
     const versions = new Map<string, DailyItem[]>()
@@ -133,17 +145,25 @@ export function mergeItems(items: DailyItem[]): DailyItem[] {
         const key = JSON.stringify([row.kind, row.title, row.date])
         const related = versions.get(key) ?? []
         for (const previous of related) {
-            const differentTimes = previous.time && row.time && previous.time !== row.time
+            const differentTimes = (previous.time && row.time && previous.time !== row.time) ||
+                (previous.end && row.end && previous.end !== row.end)
             if (differentTimes && (previous.candidateIds.length || row.candidateIds.length) &&
-                previous.citations.every(c => row.citations.every(other => other.label !== c.label))) {
+                previous.citations.some(c => row.citations.some(other => citationKey(other) !== citationKey(c)))) {
                 previous.sourceConflict = row.sourceConflict = true
             }
         }
         related.push(row)
         versions.set(key, related)
     }
-    for (const row of rows.filter(r => r.kind === 'event' && r.time && r.end))
-        row.conflict = rows.some(r => r !== row && r.kind === 'event' && r.date === row.date && !!r.time && !!r.end && r.time < row.end && row.time < r.end)
+    const intervals = rows.filter(row => row.kind === 'event' && row.date && row.time && row.end && row.time !== row.end)
+        .map(row => ({row, start: row.date + 'T' + row.time, end: dailyEndDate(row) + 'T' + row.end}))
+        .sort((a, b) => a.start.localeCompare(b.start))
+    let longest: typeof intervals[number] | undefined
+    for (const interval of intervals) {
+        interval.row.conflict = !!longest && longest.end > interval.start
+        if (interval.row.conflict && longest) longest.row.conflict = true
+        if (!longest || interval.end > longest.end) longest = interval
+    }
     return rows.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') ||
         (a.time || (a.allDay ? '' : '99')).localeCompare(b.time || (b.allDay ? '' : '99')) || a.title.localeCompare(b.title, 'zh-CN'))
 }

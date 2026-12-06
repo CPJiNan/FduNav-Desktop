@@ -13,6 +13,7 @@ const settleMs = 250
 interface Rule {
     name: string
     method: CaptureMethod
+    pattern: string
     match: (url: string) => boolean
 }
 
@@ -51,6 +52,7 @@ export function captureRules(options: CaptureOptions, origins: Set<string>) {
         return {
             name: rule.name,
             method: method as CaptureMethod,
+            pattern: rule.urlPattern,
             match: (value: string) => {
                 try {
                     if (new URL(value).origin !== url.origin) return false
@@ -74,16 +76,26 @@ export class ResponseCollector {
     private responseHeaders = responseHeaderNames(undefined)
     private totalBytes = 0
     private generation = 0
+    private configuration = ''
 
     constructor(private api: Debugger, private origins: Set<string>, private check: () => void) {
     }
 
+    private configure(options: CaptureOptions) {
+        const rules = captureRules(options, this.origins)
+        const headers = responseHeaderNames(options.responseHeaders)
+        const multiple = options.multiple === true
+        const signature = JSON.stringify([rules.map(r => [r.name, r.method, r.pattern]).sort(), [...headers].sort(), multiple])
+        if (signature !== this.configuration) this.reset()
+        this.configuration = signature
+        this.rules = rules
+        this.multiple = multiple
+        this.responseHeaders = headers
+        return rules
+    }
+
     async start(initial?: CaptureOptions) {
-        if (initial) {
-            this.rules = captureRules(initial, this.origins)
-            this.multiple = initial.multiple === true
-            this.responseHeaders = responseHeaderNames(initial.responseHeaders)
-        }
+        if (initial) this.configure(initial)
         this.api.attach()
         this.api.on('message', this.message)
         await this.api.sendCommand('Network.enable', {
@@ -94,12 +106,9 @@ export class ResponseCollector {
 
     async capture(options: CaptureOptions): Promise<CaptureResult> {
         if (this.closed || this.waiting) throw new Error('窗口已关闭或已有采集等待中')
-        const rules = captureRules(options, this.origins)
         const duration = timeout(options.timeoutMs, 30000, 300000)
-        const multiple = options.multiple === true
-        this.rules = rules
-        this.multiple = multiple
-        this.responseHeaders = responseHeaderNames(options.responseHeaders)
+        const rules = this.configure(options)
+        const multiple = this.multiple
         const ready = () => rules.every(rule => (this.results.get(rule.name)?.length ?? 0) > 0)
         this.waiting = true
         try {
@@ -215,6 +224,7 @@ export class ResponseCollector {
 
     private reset() {
         this.generation++
+        this.configuration = ''
         this.rules = []
         this.pending.clear()
         this.results.clear()

@@ -27,7 +27,7 @@ async function readText(stream, maxBytes) {
 async function parseArgs([domain, action, ...args]) {
     if (domain === 'commands' && action === undefined) return {command: domain}
     const word = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
-    if (!word.test(domain) || !action || !word.test(action)) throw new Error('请提供有效的领域和操作。')
+    if (!word.test(domain) || !action || !action.split('.').every(part => word.test(part))) throw new Error('请提供有效的领域和操作。')
     const command = `${domain}:${action}`
     if (!args.length) return {command}
 

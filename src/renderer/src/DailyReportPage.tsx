@@ -3,6 +3,7 @@ import {
     type DailyItem,
     type DailySettings,
     type DailySource,
+    dailyEndDate,
     dailySources,
     type DailyView
 } from '../../shared/daily-report'
@@ -57,7 +58,7 @@ export function DailySettingsPanel() {
                 setSaving(false)
             }
         }}>
-            <fieldset className="general-setting-group">
+            <fieldset className="general-setting-group" disabled={saving}>
                 <legend>分析来源</legend>
                 <div className="daily-source-grid">
                     {(Object.keys(dailySources) as DailySource[]).map(key =>
@@ -108,16 +109,25 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     const [showIgnored, setIgnored] = useState(false), [saving, setSaving] = useState(false), [dialogError, setDialogError] = useState('')
     const [draft, setDraft] = useState<TodoInput | null>(null), [event, setEvent] = useState<CalendarEventInput | null>(null)
     const [selected, select] = useState<DailyItem | null>(null)
-    const request = useRef(0), api = window.dailyReport
+    const request = useRef(0), selectedDate = useRef(''), mounted = useRef(false), api = window.dailyReport
+    const [loadError, setLoadError] = useState('')
+    useEffect(() => {
+        mounted.current = true
+        return () => { mounted.current = false }
+    }, [])
     const reload = useCallback(async () => {
+        if (!mounted.current) return
         const seq = ++request.current
         try {
-            const next = unwrap(await api?.view(history || undefined))
-            if (seq === request.current) setView(next)
+            const next = unwrap(await api?.view(selectedDate.current || undefined))
+            if (seq === request.current) {
+                setView(next)
+                setLoadError('')
+            }
         } catch (e) {
-            if (seq === request.current) setError(message(e))
+            if (seq === request.current) setLoadError(message(e))
         }
-    }, [api, history])
+    }, [api])
     useEffect(() => {
         void reload()
         const timer = window.setInterval(() => {
@@ -133,7 +143,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         }
     }, [reload, history, working, !!view?.progress])
     const report = view?.report, today = report?.date ?? localToday(), items = report?.items ?? [],
-        busy = working || !!view?.progress
+        busy = !history && (working || !!view?.progress)
     const todayItems = items.filter(i => i.kind !== 'news' && (!i.date || i.date <= today))
     const future = items.filter(i => i.kind !== 'news' && i.date > today)
     const futureByDate = new Map<string, DailyItem[]>()
@@ -145,12 +155,13 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     const news = items.filter(i => i.kind === 'news')
 
     async function act(fn: () => Promise<void>) {
+        const date = selectedDate.current
         setError('')
         try {
             await fn()
             await reload()
         } catch (e) {
-            setError(message(e))
+            if (mounted.current && date === selectedDate.current) setError(message(e))
         }
     }
 
@@ -175,7 +186,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         else setEvent(i.event ?? {
             title: i.title,
             startDate: i.date,
-            endDate: i.date,
+            endDate: dailyEndDate(i),
             startTime: i.time,
             endTime: i.end,
             allDay: i.allDay ?? false,
@@ -274,7 +285,10 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             </div>
             <div className="daily-toolbar">
                 <label className="daily-history-select"><span>历史</span><select value={history} onChange={event => {
-                    setHistory(event.target.value)
+                    selectedDate.current = event.target.value
+                    request.current++
+                    setHistory(selectedDate.current)
+                    setLoadError('')
                     setView(null)
                     setIgnored(false)
                     setFilter('全部')
@@ -289,7 +303,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     </button>}
             </div>
         </header>
-        {error && <p className="daily-alert is-error" role="alert"><Icon name="info"/>{error}</p>}
+        {(error || loadError) && <p className="daily-alert is-error" role="alert"><Icon name="info"/>{error || loadError}</p>}
         {!history && busy && <div className="daily-progress" role="status">
             <Icon name="refresh"/>
             <span>{view?.progress || '正在生成日报'}</span>
@@ -300,8 +314,8 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         </div>}
         {view && !report && !busy && <div className="daily-empty">
             <Icon name="book"/>
-            <h2>今天还没有日报</h2>
-            <button className="primary-button" onClick={() => void generate()}><Icon name="sparkles"/>生成日报</button>
+            <h2>{history ? '这一天没有日报' : '今天还没有日报'}</h2>
+            {!history && <button className="primary-button" onClick={() => void generate()}><Icon name="sparkles"/>生成日报</button>}
         </div>}
         {report && <>
             <section className="daily-card daily-overview">

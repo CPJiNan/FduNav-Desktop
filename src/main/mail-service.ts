@@ -19,6 +19,11 @@ export class MailService {
     constructor(private accounts: MailAccounts, private client: MailClient, private transport: MailTransport = createMailTransport()) {
     }
 
+    settingsRevision(owner: string) {
+        this.accounts.owner(owner)
+        return this.accounts.revision(owner)
+    }
+
     async list(owner: string, input: MailListInput = {}, signal?: AbortSignal): Promise<MailListResult> {
         this.accounts.owner(owner)
         const revision = this.accounts.revision(owner)

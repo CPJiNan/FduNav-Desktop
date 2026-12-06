@@ -68,9 +68,9 @@ export interface CampusLoginInput {
 }
 
 export interface ResearchAPI {
-    posts(before: string | null): Promise<Result<unknown>>
+    posts(before?: string | null): Promise<Result<unknown>>
 
-    searchCandidates(query: string, accurate: boolean, offset: number, endTime: number | null): Promise<Result<unknown>>
+    searchCandidates(query: string, accurate: boolean, offset: number, endTime?: number | null): Promise<Result<unknown>>
 
     floors(id: number, offset: number): Promise<Result<unknown>>
 

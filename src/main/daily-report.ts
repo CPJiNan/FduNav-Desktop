@@ -20,6 +20,7 @@ import {
     type DailyReport,
     type DailySettings,
     type DailySource,
+    dailyEndDate,
     dailySources,
     type DailyView,
     defaultDailySettings,
@@ -52,13 +53,22 @@ interface Catalog {
     items: DailyItem[]
 }
 
+type SourceGroups = Map<DailySource, Map<string, string>>
+
 interface Entry {
     state: 'ignored' | 'confirmed' | 'pending';
     target?: string
 }
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+const sourceLabels = new Map<string, string>(Object.entries(dailySources))
 const problem = (e: unknown) => e instanceof Error ? e.message : '操作失败，请重试。'
+
+function publicationDay(value: string) {
+    if (validDate(value)) return value
+    const time = new Date(value)
+    return Number.isFinite(time.getTime()) ? time.toLocaleDateString('sv-SE') : ''
+}
 
 export function registerDailyReport(db: AppDatabase, accounts: AccountService, llm: LlmSettingsService,
                                     mail: MailService, call: Call, register: RegisterBusinessHandler,
@@ -67,6 +77,7 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                                     }, saveTodo: (owner: string, input: unknown) => { id: string },
                                     complete: typeof completeLlm = completeLlm) {
     const jobs = new Map<string, { controller: AbortController; progress: string }>()
+    const settingsRevisions = new Map<string, number>()
     const owner = () => {
         const account = accounts.getState()
         if (account.status !== 'signed-in' || !account.username) throw new Error('请先登录校园账号。')
@@ -80,6 +91,70 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
         const result = await call(channel, input)
         if (!result.ok) throw new Error(result.error)
         return result.data as T
+    }
+
+    function sessionCheck(user: string, options: DailySettings) {
+        const login = accounts.getState().lastLogin
+        const wanted = settingsRevisions.get(user)
+        const revision = options.sources.includes('mail') ? mail.settingsRevision(user) : undefined
+        return () => {
+            if (owner() !== user || accounts.getState().lastLogin !== login) throw new Error('账号已变化，请重新操作。')
+            if (settingsRevisions.get(user) !== wanted || revision !== undefined && revision !== mail.settingsRevision(user)) {
+                throw new Error('日报设置或邮箱授权已变化，请重试。')
+            }
+        }
+    }
+
+    async function sourceGroups(sources: readonly DailySource[], check: () => void, errors?: string[]) {
+        const groups = new Map<DailySource, Map<string, string>>()
+        for (const source of sources) {
+            check()
+            try {
+                if (source === 'notices') {
+                    groups.set(source, new Map(db.getSources().filter(s => s.enabled).map(s => [s.id, s.name])))
+                } else if (source === 'mail') {
+                    const list = await read<MailAccount[]>('mail:accounts')
+                    groups.set(source, new Map(list.filter(a => a.enabled).map(a => ['mail:' + a.id, a.address])))
+                } else if (source === 'plugins') {
+                    const list = await read<PluginState>('plugins:get')
+                    groups.set(source, new Map(list.safeMode ? [] : list.installed.filter(p => p.enabled)
+                        .map(p => [p.manifest.id, p.manifest.name])))
+                }
+            } catch (error) {
+                errors?.push((sourceLabels.get(source) ?? source) + '  ' + problem(error))
+            }
+            check()
+        }
+        return groups
+    }
+
+    function permitted(docs: Catalog[], groups: SourceGroups) {
+        return docs.filter(doc => groups.get(doc.source)?.has(doc.group))
+    }
+
+    function generationInputs(user: string) {
+        const {dailyInstructions, dailyExtractPrompt, dailyGenerationPrompt} = llm.get()
+        return {
+            dailyExtractPrompt, dailyGenerationPrompt,
+            profile: {
+                preferences: db.getMessagePreferences(), instructions: dailyInstructions,
+                memories: db.getMemoryEnabled(user) ? selectMemories(db.getMemories(user), '日报 课程 考试 作业 邮件 ' + dailyInstructions).map(m => m.text) : []
+            }
+        }
+    }
+
+    function scopeKey(options: DailySettings, groups: SourceGroups) {
+        return hash([...options.sources].sort().map(source => {
+            const selected = groups.get(source)
+            return [source, selected ? [...selected].sort() : null]
+        }))
+    }
+
+    function headline(d: Document): Catalog {
+        return {id: d.id, source: d.source, group: d.group, items: [{
+            id: d.id, title: d.title, kind: 'news', date: publicationDay(d.published),
+            time: '', end: '', place: '', citations: [d.citation], candidateIds: []
+        }]}
     }
 
     function formal(user: string, date: string, options: DailySettings): DailyItem[] {
@@ -123,16 +198,16 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
     function visible(items: DailyItem[], date: string) {
         const now = new Date()
         const minute = now.toTimeString().slice(0, 5)
-        const expired = (i: DailyItem) => !!i.date && (i.date < date ||
-            (i.date === date && !!(i.end || i.time) && (i.end || i.time) < minute))
+        const expired = (i: DailyItem) => !!i.date && (dailyEndDate(i) < date ||
+            (dailyEndDate(i) === date && !!(i.end || i.time) && (i.end || i.time) < minute))
         return items.filter(i => !(i.expiresAtDeadline && expired(i)) && !(i.kind === 'event' && i.end && expired(i))).filter(i => i.kind === 'news' ? (!i.date || i.date >= dateAfter(date, -6)) :
-            (!i.date || i.date <= dateAfter(date, 7)) && !(i.kind === 'event' && i.date && i.date < date))
+            (!i.date || i.date <= dateAfter(date, 7)) && !(i.kind === 'event' && i.date && dailyEndDate(i) < date))
     }
 
-    function live(user: string, date: string, opts: DailySettings, docs = catalog(user)) {
+    function live(user: string, date: string, opts: DailySettings, docs: Catalog[],
+                  decisions = new Map(db.dailyEntries<Entry>(user, 'decision'))) {
         const rows = formal(user, date, opts)
         const pending: DailyItem[] = []
-        const decisions = new Map(db.dailyEntries<Entry>(user, 'decision'))
         for (const doc of docs.filter(d => opts.sources.includes(d.source))) {
             for (const item of doc.items) {
                 const decision = decisions.get(item.id)
@@ -158,48 +233,96 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
 
     handle('settings', settings)
     handle('configure', (user, input) => {
-        const v = input as DailySettings
-        if (!v || !Array.isArray(v.sources) || !v.sources.every(k => Object.hasOwn(dailySources, k))) throw new Error('日报设置无效。')
+        const list = (input as { sources?: unknown } | null)?.sources
+        if (!Array.isArray(list) || !list.every((k: unknown): k is DailySource => typeof k === 'string' && sourceLabels.has(k))) {
+            throw new Error('日报设置无效。')
+        }
+        const next = {sources: [...new Set(list)]}
+        const current = settings(user)
+        if (scopeKey(next, new Map()) === scopeKey(current, new Map())) return null
         jobs.get(user)?.controller.abort()
-        db.dailyWrite(user, 'settings', 'current', {sources: [...new Set(v.sources)]})
+        db.dailyWrite(user, 'settings', 'current', next)
+        settingsRevisions.set(user, (settingsRevisions.get(user) ?? 0) + 1)
+        db.onAgendaChanged?.(user)
         return null
     })
-    handle('view', (user, input): DailyView => {
-        const today = localToday(), date = input ?? today
+    handle('view', async (user, input): Promise<DailyView> => {
+        const date = input ?? localToday()
         if (!validDate(date)) throw new Error('日期无效。')
+        const history = input != null
+        const dates = db.dailyKeys(user, 'snapshot')
+        if (history) return {report: db.dailyRead<DailyReport>(user, 'snapshot', date), dates, progress: '', ignored: []}
+        const opts = settings(user)
+        const check = sessionCheck(user, opts)
+        if (!dates.includes(date) && !catalog(user).length) return {report: null, dates, progress: jobs.get(user)?.progress ?? '', ignored: []}
+        const groups = await sourceGroups(opts.sources, check)
+        check()
+        const docs = permitted(catalog(user), groups)
+        const decisions = new Map(db.dailyEntries<Entry>(user, 'decision'))
         const report = db.dailyRead<DailyReport>(user, 'snapshot', date)
-        const docs = catalog(user), opts = settings(user)
-        if (report && !input) report.items = live(user, date, opts, docs)
+        if (report) {
+            const current = live(user, date, opts, docs, decisions)
+            const sameScope = db.dailyRead<string>(user, 'scope', date) === hash([scopeKey(opts, groups), generationInputs(user)])
+            if (!sameScope || JSON.stringify(current) !== JSON.stringify(report.items)) {
+                report.overview = ''
+                report.advice = []
+            }
+            if (!sameScope) {
+                report.statuses = []
+                report.aiError = ''
+            }
+            report.items = current
+        }
         return {
-            report, dates: db.dailyKeys(user, 'snapshot'), progress: jobs.get(user)?.progress ?? '',
-            ignored: input ? [] : docs.filter(d => opts.sources.includes(d.source)).flatMap(d => d.items).filter(i => state(user, i.id) === 'ignored')
+            report, dates, progress: jobs.get(user)?.progress ?? '',
+            ignored: docs.flatMap(d => d.items).filter(i => decisions.get(i.id)?.state === 'ignored')
         }
     })
 
-    function candidates(user: string, ids: unknown) {
+    function candidates(docs: Catalog[], ids: unknown) {
         if (!Array.isArray(ids) || !ids.length || !ids.every(k => typeof k === 'string')) throw new Error('事项编号无效。')
-        const found = catalog(user).filter(d => settings(user).sources.includes(d.source)).flatMap(d => d.items).filter(i => ids.includes(i.id))
-        if (found.length !== new Set(ids).size) throw new Error('事项已变化，请刷新。')
+        const wanted = new Set(ids)
+        const found = docs.flatMap(d => d.items).filter(i => wanted.has(i.id))
+        if (found.length !== wanted.size || wanted.size !== ids.length) throw new Error('事项已变化，请刷新。')
         return found
     }
 
-    handle('decide', (user, input) => {
+    handle('decide', async (user, input) => {
         const v = input as { ids: string[]; state: string }
         if (!['ignored', 'pending'].includes(v?.state)) throw new Error('事项状态无效。')
+        const opts = settings(user)
+        const check = sessionCheck(user, opts)
+        const groups = await sourceGroups(opts.sources, check)
+        check()
         db.transaction(() => {
-            for (const i of candidates(user, v.ids)) {
+            for (const i of candidates(permitted(catalog(user), groups), v.ids)) {
                 if (state(user, i.id) === 'confirmed') throw new Error('事项已经确认。')
                 db.dailyWrite(user, 'decision', i.id, {state: v.state})
             }
         })
+        db.onAgendaChanged?.(user)
         return null
     })
-    handle('confirm', (user, input) => {
-        const v = input as { ids: string[]; kind: string; draft: { id?: string } }
+    handle('confirm', async (user, input) => {
+        const v = input as { ids: string[]; kind?: string; draft?: unknown } | null
+        const draft = v?.draft
+        if (!v || (v.kind !== 'todo' && v.kind !== 'event') || !draft || typeof draft !== 'object' || ('id' in draft && draft.id)) {
+            throw new Error('请重新选择待确认事项。')
+        }
+        const opts = settings(user)
+        const check = sessionCheck(user, opts)
+        const groups = await sourceGroups(opts.sources, check)
+        check()
         db.transaction(() => {
-            const items = candidates(user, v.ids)
-            if (!['todo', 'event'].includes(v.kind) || !v.draft || v.draft.id || !items.every(i => i.kind === v.kind && state(user, i.id) === 'pending')) throw new Error('请重新选择待确认事项。')
-            const target = (v.kind === 'todo' ? saveTodo : saveEvent)(user, v.draft)
+            const docs = permitted(catalog(user), groups)
+            const items = candidates(docs, v.ids)
+            const formalSource = v.kind === 'todo' ? 'todos' : 'calendar'
+            const options = opts.sources.includes(formalSource) ? opts : {...opts, sources: [...opts.sources, formalSource] as DailySource[]}
+            const rows = live(user, localToday(), options, docs)
+            const selected = new Set(v.ids)
+            if (!rows.some(row => row.kind === v.kind && row.candidateIds.length === selected.size &&
+                row.candidateIds.every(id => selected.has(id)))) throw new Error('事项已变化，请刷新。')
+            const target = (v.kind === 'todo' ? saveTodo : saveEvent)(user, draft)
             for (const i of items) db.dailyWrite(user, 'decision', i.id, {state: 'confirmed', target: target.id})
         })
         return null
@@ -211,33 +334,57 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
     handle('generate', async user => {
         if (jobs.has(user)) throw new Error('日报正在生成。')
         const job = {controller: new AbortController(), progress: '正在刷新来源'}
-        jobs.set(user, job)
-        const login = accounts.getState().lastLogin, date = localToday(), last = dateAfter(date, -6),
-            signal = job.controller.signal
-        const check = () => {
-            if (signal.aborted) throw new Error('已取消生成。')
-            if (owner() !== user || accounts.getState().lastLogin !== login || localToday() !== date) throw new Error('账号或日期已变化，请重新生成。')
+        const date = localToday(), last = dateAfter(date, -6), signal = job.controller.signal
+        const options = settings(user)
+        const session = sessionCheck(user, options)
+        const changed = () => {
+            try {
+                session()
+            } catch (error) {
+                job.controller.abort(error)
+            }
         }
+        const check = () => {
+            if (signal.aborted) throw signal.reason instanceof Error && signal.reason.name !== 'AbortError' ? signal.reason : new Error('已取消生成。')
+            session()
+            if (localToday() !== date) throw new Error('日期已变化，请重新生成。')
+        }
+        accounts.sessionEvents.on('change', changed)
+        jobs.set(user, job)
         try {
-            const options = settings(user), prompts = llm.get(), documents: Document[] = [], statuses: string[] = [],
+            db.onAgendaChanged?.(user)
+            const documents: Document[] = [], statuses: string[] = [],
                 life: Record<string, unknown> = {}
+            const inputs = generationInputs(user)
             const old = db.dailyRead<DailyReport>(user, 'snapshot', date)
             const previous = catalog(user)
-            const activeGroups = new Map<DailySource, Set<string>>()
+            const activeGroups = await awaitWithAbort(sourceGroups(options.sources, check, statuses), signal)
+            if (old && statuses.length) throw new Error('已保留上次日报。' + statuses.join(' '))
+            const docs = new Map(previous.filter(d => activeGroups.get(d.source)?.has(d.group) ?? true).map(d => [d.id, d]))
+            const extracts = new Map<string, Extract>()
             const checkpoints = new Set<string>()
-            const since = (group: string) => {
-                const saved = db.dailyRead<string>(user, 'cursor', group)
-                if (saved) return saved
-                db.dailyWrite(user, 'cursor', group, last)
-                return last
+            const initialCursors = new Map(db.dailyEntries<string>(user, 'cursor'))
+            const since = (group: string) => initialCursors.get(group) ?? last
+            const verifySources = async (sources: DailySource[]) => {
+                const expected = new Map([...activeGroups].filter(([key]) => sources.includes(key)))
+                const latest = await awaitWithAbort(sourceGroups([...expected.keys()], check), signal)
+                check()
+                for (const [key, initial] of expected) {
+                    const current = latest.get(key)
+                    if (!current || current.size !== initial.size || [...initial].some(([id, label]) => current.get(id) !== label)) {
+                        job.controller.abort(new Error('日报来源授权已变化，请重新生成。'))
+                        check()
+                    }
+                }
             }
 
-            async function source(label: string, work: () => Promise<void>) {
+            const source = async (label: string, work: () => Promise<void>, success = '已同步') => {
                 check();
                 job.progress = '正在刷新 ' + label
                 try {
-                    await awaitWithAbort(work(), signal);
-                    statuses.push(label + '  已同步')
+                    await awaitWithAbort(work(), signal)
+                    check()
+                    statuses.push(label + '  ' + success)
                 } catch (e) {
                     check();
                     statuses.push(label + '  ' + problem(e))
@@ -257,16 +404,15 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
             })
             if (options.sources.includes('notices')) await source('校园通知', async () => {
                 const list = await read<NoticeList>('notices:list', true)
-                const enabled = list.sources.filter(s => s.enabled)
-                activeGroups.set('notices', new Set(enabled.map(s => s.id)))
+                check()
+                const enabled = list.sources.filter(s => s.enabled && activeGroups.get('notices')?.has(s.id))
                 for (const s of enabled) {
                     statuses.push(s.name + '  ' + (s.lastError ? s.lastError + '  缓存 ' + (s.updatedAt ?? '无') : '已同步'))
-                    since(s.id)
                     if (!s.lastError) checkpoints.add(s.id)
                 }
                 for (const n of list.items) {
                     const id = hash([n.sourceId, n.url])
-                    if (n.published < since(n.sourceId) && !previous.some(d => d.id === id)) continue
+                    if (!activeGroups.get('notices')?.has(n.sourceId) || (n.published < since(n.sourceId) && !docs.has(id))) continue
                     const ref = {sourceId: n.sourceId, url: n.url}
                     documents.push({
                         id,
@@ -282,108 +428,112 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                         }
                     })
                 }
-            })
-            activeGroups.set('mail', new Set())
-            activeGroups.set('notices', new Set(db.getSources().filter(s => s.enabled).map(s => s.id)))
-            activeGroups.set('plugins', new Set())
-            if (options.sources.includes('mail')) await source('邮箱', async () => {
-                const allowed = (await read<MailAccount[]>('mail:accounts')).filter(a => a.enabled)
-                activeGroups.set('mail', new Set(allowed.map(a => 'mail:' + a.id)))
-                for (const a of allowed) await source(a.address, async () => {
-                    const group = 'mail:' + a.id
+            }, '来源列表已同步')
+            const mailGroups = activeGroups.get('mail')
+            if (mailGroups) {
+                for (const [group, address] of mailGroups) await source(address, async () => {
                     for (let from = since(group); from <= date; from = dateAfter(from, 365)) {
                         const end = dateAfter(from, 364)
                         let cursor: string | null = null
+                        const seen = new Set<string>()
                         do {
                             check()
                             const page = await mail.list(user, cursor ? {cursor, limit: 10} : {
-                                from,
-                                to: end < date ? end : date,
-                                account: a.id,
-                                limit: 10
+                                from, to: end < date ? end : date, account: group.slice(5), limit: 10
                             }, signal)
+                            check()
                             for (const m of page.items) documents.push({
-                                id: hash(m.id),
-                                source: 'mail',
-                                group,
-                                title: m.subject,
-                                published: m.receivedAt ?? date,
-                                citation: {label: a.address, mailId: m.id},
+                                id: hash(m.id), source: 'mail', group, title: m.subject,
+                                published: m.receivedAt ?? m.sentAt ?? date,
+                                citation: {label: address, mailId: m.id},
                                 body: async () => {
-                                    let body = '', offset: number | null = 0
+                                    let body = '', offset: number | null = 0, partial = false
                                     do {
                                         check()
-                                        const part = await mail.read(user, {id: m.id, offset}, signal)
+                                        const part = await mail.read(user, {id: m.id, offset, limit: Math.min(6000, 24000 - body.length)}, signal)
+                                        check()
                                         body += part.body
+                                        if (part.nextOffset !== null && (!Number.isSafeInteger(part.nextOffset) || part.nextOffset <= offset || !part.body.length)) {
+                                            throw new Error('邮件正文分页未前进。')
+                                        }
                                         offset = part.nextOffset
-                                    } while (offset !== null && body.length <= 24000)
+                                        partial ||= part.bodyTruncated || offset !== null && body.length >= 24000
+                                    } while (offset !== null && body.length < 24000)
+                                    if (partial) statuses.push(m.subject + '  仅取得部分正文')
                                     return body
                                 }
                             })
+                            if (page.warnings?.length || (page.hasMore && !page.nextCursor) || (page.nextCursor && seen.has(page.nextCursor))) {
+                                throw new Error('邮件列表不完整，稍后将重新同步。')
+                            }
                             cursor = page.nextCursor
+                            if (cursor) seen.add(cursor)
                         } while (cursor)
                     }
                     checkpoints.add(group)
                 })
-            })
-            if (options.sources.includes('plugins')) await source('插件', async () => {
-                const p = await read<PluginState>('plugins:get')
-                const enabled = p.safeMode ? [] : p.installed.filter(i => i.enabled)
-                activeGroups.set('plugins', new Set(enabled.map(i => i.manifest.id)))
-                for (const {manifest} of enabled) {
+            }
+            const plugins = activeGroups.get('plugins')
+            if (plugins) {
+                for (const [id, name] of plugins) await source(name, async () => {
+                    const value = await read<unknown>('plugins:storage-get', {id, key: 'daily-report:' + user})
                     check()
-                    const value = await read<unknown>('plugins:storage-get', {
-                        id: manifest.id,
-                        key: 'daily-report:' + user
-                    })
+                    const documentId = hash(['plugin', id])
                     if (typeof value !== 'string' || !value.trim()) {
-                        activeGroups.get('plugins')!.delete(manifest.id);
-                        continue
+                        docs.delete(documentId)
+                        return
                     }
                     documents.push({
-                        source: 'plugins', group: manifest.id, id: hash(['plugin', manifest.id]),
-                        citation: {label: manifest.name}, published: date, title: manifest.name, body: async () => value
+                        source: 'plugins', group: id, id: documentId, citation: {label: name},
+                        published: date, title: name, body: async () => value
                     })
-                }
-            })
+                })
+            }
             for (const [key, channel] of [['weather', 'weather:forecast'], ['card', 'campus-card:balance'], ['library', 'library:crowding']] as const)
                 if (options.sources.includes(key)) await source(dailySources[key], async () => {
                     life[dailySources[key]] = await read(channel, true)
                 })
             check()
-            const docs = new Map(previous.filter(d => !activeGroups.has(d.source) || activeGroups.get(d.source)!.has(d.group)).map(d => [d.id, d]))
-            const profile = {
-                preferences: db.getMessagePreferences(), instructions: prompts.dailyInstructions,
-                memories: db.getMemoryEnabled(user) ? selectMemories(db.getMemories(user), '日报 课程 考试 作业 邮件 ' + prompts.dailyInstructions).map(m => m.text) : []
+            const uniqueDocuments = [...new Map(documents.map(d => [d.id, d])).values()]
+            const {profile, dailyExtractPrompt, dailyGenerationPrompt} = inputs
+            const profileKey = hash(inputs)
+            const checkProfile = () => {
+                if (hash(generationInputs(user)) !== profileKey) {
+                    job.controller.abort(new Error('日报资料、记忆或提示词已变化，请重新生成。'))
+                    check()
+                }
             }
+            let summaryItems: DailyItem[] | undefined
             let overview = '', advice: Advice[] = [], aiError = ''
             try {
-                const connection = await llm.getConnection()
+                const connection = await awaitWithAbort(llm.getConnection(), signal)
                 try {
                     const requestSignal = AbortSignal.any([signal, llm.getRequestSignal()])
 
                     async function ask(prompt: string, data: unknown) {
                         check()
-                        const raw = await complete(connection, [{role: 'system', content: prompt}, {
+                        checkProfile()
+                        const raw = await awaitWithAbort(complete(connection, [{role: 'system', content: prompt}, {
                             role: 'user',
                             content: JSON.stringify({profile, data})
-                        }], requestSignal)
+                        }], requestSignal), requestSignal)
                         check()
                         return JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')) as unknown
                     }
 
-                    for (const [index, d] of documents.entries()) {
+                    for (const [index, d] of uniqueDocuments.entries()) {
                         check();
-                        job.progress = '正在分析 ' + (index + 1) + '/' + documents.length + '  ' + d.title
+                        job.progress = '正在分析 ' + (index + 1) + '/' + uniqueDocuments.length + '  ' + d.title
                         try {
                             const fullText = await awaitWithAbort(d.body(), signal)
                             const body = fullText.slice(0, 24000)
                             if (body.length < fullText.length) statuses.push(d.title + '  已分析前 24000 字')
                             check()
-                            const fingerprint = hash([d.title, d.published, body, profile, prompts.dailyExtractPrompt, connection.model, connection.baseUrl])
+                            const fingerprint = hash([d.title, d.published, d.citation, body, profile, dailyExtractPrompt, connection.model, connection.baseUrl])
                             let cached = db.dailyRead<Extract>(user, 'extract', d.id)
                             if (cached?.fingerprint !== fingerprint) {
-                                const parsed = parseExtraction(await ask(prompts.dailyExtractPrompt, {
+                                await verifySources([d.source])
+                                const parsed = parseExtraction(await ask(dailyExtractPrompt, {
                                     title: d.title,
                                     published: d.published,
                                     body
@@ -393,28 +543,26 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                                     return {
                                         ...i,
                                         id,
-                                        date: i.kind === 'news' ? d.published.slice(0, 10) : i.date,
+                                        date: i.kind === 'news' ? publicationDay(d.published) : i.date,
                                         candidateIds: i.kind === 'news' ? [] : [id]
                                     }
                                 })
                                 cached = {fingerprint, items: [...new Map(items.map(i => [i.id, i])).values()]}
-                                db.dailyWrite(user, 'extract', d.id, cached)
+                                extracts.set(d.id, cached)
                             }
                             docs.set(d.id, {id: d.id, source: d.source, group: d.group, items: cached.items})
                         } catch (e) {
                             check();
-                            checkpoints.delete(d.group);
+                            requestSignal.throwIfAborted()
+                            checkpoints.delete(d.group)
+                            if (!docs.has(d.id)) docs.set(d.id, headline(d))
                             statuses.push(d.title + '  ' + problem(e))
                         }
                     }
                     job.progress = '正在生成处理建议'
-                    const items = live(user, date, options, [...docs.values()])
-                    if (activeGroups.get('mail')?.size) {
-                        const allowed = (await read<MailAccount[]>('mail:accounts')).filter(a => a.enabled).map(a => 'mail:' + a.id)
-                        if ([...(activeGroups.get('mail') ?? [])].some(group => !allowed.includes(group)))
-                            throw new Error('邮箱授权已变化，请重新生成。')
-                    }
-                    const summary = await ask(prompts.dailyGenerationPrompt, {
+                    await verifySources(options.sources)
+                    const items = live(user, date, options, permitted([...docs.values()], activeGroups))
+                    const summary = await ask(dailyGenerationPrompt, {
                         date,
                         life,
                         items: items.map(({
@@ -444,6 +592,7 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                         }))
                     }) as { overview: string; advice: Advice[] }
                     if (typeof summary?.overview !== 'string' || !Array.isArray(summary.advice)) throw new Error('综合建议格式无效。')
+                    summaryItems = items
                     overview = summary.overview.replaceAll('·', ' ')
                     advice = summary.advice.filter(a => a && typeof a.text === 'string' && typeof a.itemId === 'string' &&
                         (!a.itemId || items.some(i => i.id === a.itemId))).map(a => ({
@@ -459,39 +608,44 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                 aiError = problem(e);
                 checkpoints.clear()
                 if (old) throw new Error('已保留上次日报。' + aiError)
-                for (const d of documents.filter(d => !docs.has(d.id))) docs.set(d.id, {
-                    id: d.id, source: d.source, group: d.group, items: [{
-                        id: d.id,
-                        title: d.title,
-                        kind: 'news',
-                        date: d.published.slice(0, 10),
-                        time: '',
-                        end: '',
-                        place: '',
-                        citations: [d.citation],
-                        candidateIds: []
-                    }]
-                })
+                for (const d of uniqueDocuments) if (!docs.has(d.id)) docs.set(d.id, headline(d))
             }
+            await verifySources(options.sources)
             check()
+            checkProfile()
             const entries = [...docs.values()]
+            const finalItems = live(user, date, options, permitted(entries, activeGroups))
+            if (summaryItems && JSON.stringify(summaryItems) !== JSON.stringify(finalItems)) {
+                overview = ''
+                advice = []
+                aiError = '事项已变化，请重新生成处理建议。'
+            }
             const report: DailyReport = {
                 date,
                 generated: new Date().toISOString(),
-                items: live(user, date, options, entries),
+                items: finalItems,
                 overview,
                 advice,
                 statuses,
                 aiError
             }
             db.transaction(() => {
+                for (const doc of previous) if (!docs.has(doc.id)) db.dailyDelete(user, 'extract', doc.id)
+                for (const group of initialCursors.keys()) {
+                    const allowed = activeGroups.get(group.startsWith('mail:') ? 'mail' : 'notices')
+                    if (allowed && !allowed.has(group)) db.dailyDelete(user, 'cursor', group)
+                }
+                for (const [id, value] of extracts) db.dailyWrite(user, 'extract', id, value)
+                db.dailyWrite(user, 'scope', date, hash([scopeKey(options, activeGroups), inputs]))
                 db.dailyWrite(user, 'snapshot', date, report)
                 db.dailyWrite(user, 'catalog', 'current', entries)
                 for (const group of checkpoints) db.dailyWrite(user, 'cursor', group, date)
             })
             return null
         } finally {
+            accounts.sessionEvents.off('change', changed)
             jobs.delete(user)
+            db.onAgendaChanged?.(user)
         }
     })
 }
