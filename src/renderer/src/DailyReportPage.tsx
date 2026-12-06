@@ -21,17 +21,6 @@ function unwrap<T>(r: Result<T> | undefined): T {
     return r.data
 }
 const message = (e: unknown) => e instanceof Error ? e.message : '操作失败，请重试。'
-const sourceHints: Record<DailySource, string> = {
-    calendar: '课表、日程与考试安排',
-    todos: '待办事项与 eLearning 作业',
-    notices: '校园通知与部门公告',
-    mail: '已授权邮箱中的相关邮件',
-    weather: '天气与出行提示',
-    card: '校园卡余额',
-    library: '图书馆拥挤度',
-    plugins: '插件在日报存储中提供的内容'
-}
-
 export function DailySettingsPanel() {
     const [value, set] = useState<DailySettings | null>(null), [status, feedback] = useState('')
     const [saving, setSaving] = useState(false)
@@ -50,7 +39,7 @@ export function DailySettingsPanel() {
         }
     }, [])
     if (!value) return <div className="general-panel daily-settings">
-        <p className="daily-settings-help" role="status">{status || '正在读取日报设置…'}</p>
+        <p role="status">{status || '正在读取日报设置…'}</p>
     </div>
     return <div className="general-panel daily-settings">
         <form onSubmit={async event => {
@@ -68,11 +57,10 @@ export function DailySettingsPanel() {
         }}>
             <fieldset className="general-setting-group">
                 <legend>分析来源</legend>
-                <p className="daily-settings-help">选择参与日报生成的数据来源，未选择的内容不会进入分析。</p>
                 <div className="daily-source-grid">
                     {(Object.keys(dailySources) as DailySource[]).map(key =>
                         <label key={key}
-                               className={`daily-source-option ${value.sources.includes(key) ? 'is-selected' : ''}`}>
+                               className="daily-source-option">
                             <input type="checkbox" checked={value.sources.includes(key)} onChange={event => {
                                 feedback('')
                                 set({
@@ -82,22 +70,19 @@ export function DailySettingsPanel() {
                                         : value.sources.filter(item => item !== key)
                                 })
                             }}/>
-                            <span><strong>{dailySources[key]}</strong><small>{sourceHints[key]}</small></span>
+                            <span>{dailySources[key]}</span>
                         </label>)}
                 </div>
             </fieldset>
             <fieldset className="general-setting-group">
-                <legend>生成要求</legend>
-                <label className="daily-instructions" htmlFor="daily-instructions">
-                    <span>补充说明</span>
+                <legend><label htmlFor="daily-instructions">生成要求</label></legend>
+                <div className="daily-instructions">
                     <textarea id="daily-instructions" rows={5} maxLength={2000} value={value.instructions}
-                              placeholder="例如：优先提醒与课程、考试和作业相关的事项。"
                               onChange={event => {
                                   feedback('')
                                   set({...value, instructions: event.target.value})
                               }}/>
-                    <small>{value.instructions.length} / 2000</small>
-                </label>
+                </div>
             </fieldset>
             <div className="daily-settings-footer">
                 <button className="primary-button" disabled={saving}>{saving ? '保存中…' : '保存设置'}</button>
@@ -159,6 +144,12 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         busy = working || !!view?.progress
     const todayItems = items.filter(i => i.kind !== 'news' && (!i.date || i.date <= today))
     const future = items.filter(i => i.kind !== 'news' && i.date > today)
+    const futureByDate = new Map<string, DailyItem[]>()
+    for (const item of future) {
+        const group = futureByDate.get(item.date)
+        if (group) group.push(item)
+        else futureByDate.set(item.date, [item])
+    }
     const news = items.filter(i => i.kind === 'news')
     async function act(fn: () => Promise<void>) {
         setError('')
@@ -237,7 +228,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                 <div className="daily-meta">
                     <span>{i.kind === 'event' ? '日程' : i.kind === 'todo' ? '待办' : '动态'}</span>
                     {i.place && <span><Icon name="map-pin"/>{i.place}</span>}
-                    <span className="daily-sources">{[...new Set(i.citations.map(c => c.label))].join(' · ')}</span>
+                    <span className="daily-sources">{[...new Set(i.citations.map(c => c.label))].join('　')}</span>
                 </div>
                 {(i.conflict || overdue || i.date === today && i.kind === 'todo') && report?.advice.find(a => a.itemId === i.id)?.text &&
                     <p className="daily-row-advice">{report.advice.find(a => a.itemId === i.id)?.text}</p>}
@@ -261,7 +252,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     {!history && (pending || i.todo || i.event) &&
                         <button className="daily-link-button"
                                 onClick={() => edit(i)}>{pending ? (i.kind === 'event' ? '加入日历' : '加入待办') : '编辑'}</button>}
-                    {!history && pending && <button className="daily-link-button is-muted"
+                    {!history && pending && <button className="daily-link-button"
                                                     onClick={() => void decide(i, 'ignored')}>忽略</button>}
                 </div>
             </div>
@@ -272,7 +263,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     return <section className="daily-page" aria-label="日报">
         <header className="daily-header">
             <div className="daily-heading">
-                <span className="daily-heading-icon"><Icon name="book"/></span>
+                <Icon name="book"/>
                 <div>
                     <div className="daily-title-line"><h1>{history ? '历史日报' : '日报'}</h1>{busy &&
                         <span className="daily-live">生成中</span>}</div>
@@ -295,7 +286,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     <option value="">当前日报</option>
                     {view?.dates.map(date => <option key={date}>{date}</option>)}
                 </select></label>
-                {!history &&
+                {!history && (report || busy) &&
                     <button className="primary-button" disabled={busy || !view} onClick={() => void generate()}>
                         <Icon name={report ? 'refresh' : 'sparkles'}/>{report ? '重新生成' : '生成日报'}
                     </button>}
@@ -303,7 +294,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         </header>
         {error && <p className="daily-alert is-error" role="alert"><Icon name="info"/>{error}</p>}
         {!history && busy && <div className="daily-progress" role="status">
-            <span className="daily-spinner" aria-hidden="true"/>
+            <Icon name="refresh"/>
             <span>{view?.progress || '正在生成日报'}</span>
             <button className="daily-link-button" onClick={() => void act(async () => {
                 unwrap(await api?.cancel())
@@ -311,13 +302,13 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             </button>
         </div>}
         {view && !report && !busy && <div className="daily-empty">
-            <span className="daily-empty-icon"><Icon name="book"/></span>
+            <Icon name="book"/>
             <h2>今天还没有日报</h2>
-            <p>生成后会汇总日程、待办、通知和邮件中的相关事项。</p>
             <button className="primary-button" onClick={() => void generate()}><Icon name="sparkles"/>生成日报</button>
         </div>}
         {report && <>
             <section className="daily-card daily-overview">
+                <h2>今日概览</h2>
                 <div className="daily-stat-grid">
                     <div className="daily-stat"><Icon
                         name="calendar"/><strong>{todayItems.filter(i => i.kind === 'event').length}</strong><span>日程</span>
@@ -338,8 +329,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             </section>
             <section className="daily-card">
                 <div className="daily-card-head">
-                    <div><h2>今日事项</h2><p>{pendingCount ? `${pendingCount} 项待确认` : '今天没有待确认事项'}</p>
-                    </div>
+                    <h2>今日事项</h2>
                     <div className="daily-filters" role="group" aria-label="筛选事项">
                         {filters.map(name => <button key={name}
                                                      className={`daily-filter ${filter === name ? 'is-active' : ''}`}
@@ -356,32 +346,29 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             </section>
             <section className="daily-card">
                 <div className="daily-card-head">
-                    <div><h2>未来七天</h2><p>临近的日程、待办和课程安排</p></div>
+                    <h2>未来七天</h2>
                 </div>
                 <div className="daily-list">
-                    {[...new Set(future.map(i => i.date))].map(date => <div className="daily-day-group" key={date}>
-                        <div className="daily-day-heading">
-                            <strong>{dayText(date)}</strong><span>{future.filter(i => i.date === date).length} 项</span>
-                        </div>
-                        {future.filter(i => i.date === date && (!i.course || i.conflict)).map(row)}
-                        {future.some(i => i.date === date && i.course && !i.conflict) &&
-                            <details className="daily-course-details">
-                                <summary>查看普通课程</summary>
-                                {future.filter(i => i.date === date && i.course && !i.conflict).map(row)}
-                            </details>}
-                    </div>)}
+                    {[...futureByDate].map(([date, entries]) =>
+                        <section className="daily-day-group" key={date}>
+                            <header className="daily-day-heading">
+                                <h3><time dateTime={date}>{dayText(date)}</time></h3>
+                                <span>{entries.length} 项</span>
+                            </header>
+                            {entries.map(row)}
+                        </section>)}
                     {!future.length && <p className="daily-empty-line">暂无近期事项</p>}
                 </div>
             </section>
             {!!news.length && <section className="daily-card">
                 <div className="daily-card-head">
-                    <div><h2>重要动态</h2><p>近期通知与邮件中的重点变化</p></div>
+                    <h2>重要动态</h2>
                 </div>
                 <div className="daily-list">{news.map(row)}</div>
             </section>}
             {!!report.advice.length && <section className="daily-card">
                 <div className="daily-card-head">
-                    <div><h2>AI 处理建议</h2><p>结合当前事项生成的行动提示</p></div>
+                    <h2>AI 处理建议</h2>
                 </div>
                 <div className="daily-advice-list">
                     {report.advice.map((advice, index) => <article className="daily-advice-card" key={index}>
@@ -391,11 +378,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                                 <button className="daily-link-button" onClick={() => {
                                     const item = items.find(i => i.id === advice.itemId)!
                                     setFilter(item.todo?.completed ? '已完成' : '全部')
-                                    requestAnimationFrame(() => {
-                                        const element = document.getElementById('daily-' + item.id)
-                                        element?.closest('details')?.setAttribute('open', '')
-                                        related(item.id)
-                                    })
+                                    requestAnimationFrame(() => related(item.id))
                                 }}>查看关联事项</button>}
                             {!history && advice.action && <button className="daily-link-button" onClick={() => {
                                 select(null)
@@ -419,7 +402,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             </section>}
         </>}
         {!history && !!view?.ignored.length && <section className="daily-card daily-ignored">
-            <button className="daily-ignored-toggle" onClick={() => setIgnored(!showIgnored)}>
+            <button className="daily-ignored-toggle" aria-expanded={showIgnored} onClick={() => setIgnored(!showIgnored)}>
                 <Icon name="chevron"/><span>已忽略事项</span><b>{view.ignored.length}</b>
             </button>
             {showIgnored && <div className="daily-ignored-list">
