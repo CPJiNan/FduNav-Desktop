@@ -14,6 +14,13 @@ export interface DailySettings {
     sources: DailySource[]
 }
 
+export function mergeDailySources(previous: readonly DailySource[], draft: readonly DailySource[], latest: readonly DailySource[]) {
+    return (Object.keys(dailySources) as DailySource[]).filter(key => {
+        const selected = draft.includes(key)
+        return selected === previous.includes(key) ? latest.includes(key) : selected
+    })
+}
+
 export const defaultDailySettings: DailySettings = {
     sources: ['calendar', 'todos', 'notices', 'mail', 'weather', 'card', 'library']
 }
@@ -74,7 +81,7 @@ export interface DailyAPI {
 
     settings(): Promise<Result<DailySettings>>
 
-    configure(value: DailySettings): Promise<Result<null>>
+    configure(value: DailySettings & {previousSources?: DailySource[]}): Promise<Result<null>>
 
     generate(): Promise<Result<null>>
 

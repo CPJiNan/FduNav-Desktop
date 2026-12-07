@@ -24,6 +24,7 @@ import {
     dailySources,
     type DailyView,
     defaultDailySettings,
+    mergeDailySources,
     mergeItems,
     parseExtraction
 } from '../shared/daily-report'
@@ -235,12 +236,13 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
 
     handle('settings', settings)
     handle('configure', (user, input) => {
-        const list = (input as { sources?: unknown } | null)?.sources
-        if (!Array.isArray(list) || !list.every((k: unknown): k is DailySource => typeof k === 'string' && sourceLabels.has(k))) {
-            throw new Error('日报设置无效。')
-        }
-        const next = {sources: [...new Set(list)]}
+        const value = input as { sources?: unknown; previousSources?: unknown } | null
+        const list = value?.sources, previous = value?.previousSources
+        const valid = (v: unknown): v is DailySource[] =>
+            Array.isArray(v) && v.every((key: unknown) => typeof key === 'string' && sourceLabels.has(key))
+        if (!valid(list) || (previous !== undefined && !valid(previous))) throw new Error('日报设置无效。')
         const current = settings(user)
+        const next = {sources: previous ? mergeDailySources(previous, list, current.sources) : [...new Set(list)]}
         if (scopeKey(next, new Map()) === scopeKey(current, new Map())) return null
         jobs.get(user)?.controller.abort()
         db.dailyWrite(user, 'settings', 'current', next)

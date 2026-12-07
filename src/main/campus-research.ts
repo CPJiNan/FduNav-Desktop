@@ -216,6 +216,19 @@ export function redactCampusText(text: string): { text: string; redacted: boolea
     return {text: cleaned, redacted: cleaned !== text}
 }
 
+interface DatedReview {
+    item: CourseReviewItem
+    published: number
+    revised: number
+}
+
+function reviewTime(value: unknown) {
+    const text = textOf(value, 64)
+    if (!text) return null
+    const stamp = Date.parse(text)
+    return Number.isFinite(stamp) ? {text, stamp} : null
+}
+
 function reviewRecord(value: unknown, context: {
     group: CourseGroupSummary
     courseId: number
@@ -223,28 +236,33 @@ function reviewRecord(value: unknown, context: {
     courseName: string | null
     teachers: string
     term: string
-}, maxContentChars: number): CourseReviewItem | null {
+}, maxContentChars: number): DatedReview | null {
     if (!isRecord(value) || !positiveInteger(value.id)) return null
     if (value.deleted === true) return null
     const content = typeof value.content === 'string' ? value.content : ''
     if (!content.trim()) return null
     const cleaned = redactCampusText(content)
+    const updated = reviewTime(value.time_updated) ?? reviewTime(value.timeUpdated)
+    const created = reviewTime(value.time_created) ?? reviewTime(value.timeCreated) ?? updated
     return {
-        courseGroupId: context.group.id,
-        courseId: context.courseId,
-        reviewId: value.id,
-        courseCode: context.courseCode,
-        courseName: context.courseName,
-        teachers: context.teachers,
-        term: context.term,
-        title: textOf(value.title, 200) ?? '',
-        content: cleaned.text.slice(0, maxContentChars),
-        rank: rankText(value.rank),
-        helpful: countOf(value.remark) ?? 0,
-        timeCreated: textOf(value.time_created, 64) ?? textOf(value.timeCreated, 64)
-            ?? textOf(value.time_updated, 64) ?? textOf(value.timeUpdated, 64),
-        truncated: cleaned.text.length > maxContentChars,
-        redacted: cleaned.redacted,
+        published: created?.stamp ?? -Infinity,
+        revised: updated?.stamp ?? created?.stamp ?? -Infinity,
+        item: {
+            courseGroupId: context.group.id,
+            courseId: context.courseId,
+            reviewId: value.id,
+            courseCode: context.courseCode,
+            courseName: context.courseName,
+            teachers: context.teachers,
+            term: context.term,
+            title: textOf(value.title, 200) ?? '',
+            content: cleaned.text.slice(0, maxContentChars),
+            rank: rankText(value.rank),
+            helpful: countOf(value.remark) ?? 0,
+            timeCreated: created?.text ?? null,
+            truncated: cleaned.text.length > maxContentChars,
+            redacted: cleaned.redacted,
+        }
     }
 }
 
@@ -323,8 +341,7 @@ export class CampusResearchService {
             throw new ResearchError('campus_invalid_response', '旦挞未返回课程列表。', 502)
         }
         const courses = payload.course_list
-        const seen = new Set<number>()
-        const reviews: CourseReviewItem[] = []
+        const reviews = new Map<number, DatedReview>()
         for (const courseValue of courses) {
             if (!isRecord(courseValue) || !positiveInteger(courseValue.id)) continue
             const courseCode = textOf(courseValue.code, 64)
@@ -333,24 +350,26 @@ export class CampusResearchService {
             const term = termText(courseValue.year, courseValue.semester)
             const reviewList = Array.isArray(courseValue.review_list) ? courseValue.review_list : []
             for (const reviewValue of reviewList) {
-                const item = reviewRecord(reviewValue, {
+                const review = reviewRecord(reviewValue, {
                     group, courseId: courseValue.id, courseCode, courseName, teachers, term,
                 }, reviewChars)
-                if (!item || seen.has(item.reviewId)) continue
-                seen.add(item.reviewId)
-                reviews.push(item)
+                if (!review) continue
+                const id = review.item.reviewId
+                const previous = reviews.get(id)
+                if (!previous || review.revised > previous.revised) reviews.set(id, review)
             }
         }
-        reviews.sort((a, b) => (b.timeCreated ?? '').localeCompare(a.timeCreated ?? '') || b.reviewId - a.reviewId)
-        const page = reviews.slice(range.offset, range.offset + range.limit)
+        const ordered = [...reviews.values()].sort((a, b) =>
+            a.published === b.published ? b.item.reviewId - a.item.reviewId : b.published - a.published)
+        const page = ordered.slice(range.offset, range.offset + range.limit).map(review => review.item)
         return {
             group,
             results: page,
             offset: range.offset,
             limit: range.limit,
             rawCount: page.length,
-            totalCount: reviews.length,
-            nextOffset: range.offset + page.length < reviews.length ? range.offset + page.length : null,
+            totalCount: reviews.size,
+            nextOffset: range.offset + page.length < reviews.size ? range.offset + page.length : null,
             complete: false,
         }
     }
