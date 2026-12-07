@@ -186,6 +186,7 @@
 | `plugins set-enabled`        | `{id: string, enabled: boolean}`                               | `PluginState`                    |
 | `plugins select-application` | `string / null`                                                | `PluginState`                    |
 | `plugins remove`             | `string`（插件 ID）                                            | `PluginState`                    |
+| `plugins open-manager`       | `{tab?: "local" / "market", reload?: boolean, host?: boolean}`（可选） | `null`                   |
 | `plugins enter-safe-mode`    | —                                                              | `null`                           |
 | `plugins exit-safe-mode`     | —                                                              | `PluginState`                    |
 | `plugins storage-get`        | `{id: string, key: string}`                                    | JSON 值，键不存在时为 `null`     |

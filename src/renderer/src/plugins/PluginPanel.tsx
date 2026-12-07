@@ -48,8 +48,7 @@ const viewLabels: Record<PluginView, string> = {
 }
 
 function reloadManager(tab: PanelTab = 'local') {
-    window.location.hash = tab === 'market' ? 'plugins/market' : 'plugins'
-    window.location.reload()
+    void window.plugins?.openManager({tab, reload: true})
 }
 
 type PluginTag = { label: string; value?: string }
@@ -126,8 +125,8 @@ function DownloadStatus({progress}: { progress: PluginDownloadProgress }) {
     </div>
 }
 
-export function PluginPanel({startupError, initialTab = 'local'}: {
-    startupError?: string; initialTab?: PanelTab
+export function PluginPanel({startupError, initialTab = 'local', managerSequence}: {
+    startupError?: string; initialTab?: PanelTab; managerSequence?: number
 }) {
     const api = window.plugins
     const [state, setState] = useState(emptyPluginState)
@@ -145,6 +144,10 @@ export function PluginPanel({startupError, initialTab = 'local'}: {
     const [marketError, setMarketError] = useState('')
     const [marketLoading, setMarketLoading] = useState(!!api)
     const [download, setDownload] = useState<PluginDownloadProgress | null>(null)
+
+    useEffect(() => {
+        setTab(initialTab)
+    }, [initialTab, managerSequence])
 
     useEffect(() => {
         if (!api?.onDownloadProgress) return

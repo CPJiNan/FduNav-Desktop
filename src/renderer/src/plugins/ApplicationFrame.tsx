@@ -1,11 +1,13 @@
 import {type ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react'
-import type {PluginDragRegion, PluginRoute} from '../../../shared/plugins'
+import type {PluginDragRegion, PluginManagerTab, PluginRoute, PluginViewState} from '../../../shared/plugins'
 import {PluginFrame, type PluginPageActions, type PluginPageNavigation} from './PluginFrame'
 import type {PluginFrameSpec, PluginRuntime} from './runtime'
 
 interface Props {
     runtime: PluginRuntime
     spec: PluginFrameSpec
+    state?: PluginViewState
+    managerRequest?: { tab: PluginManagerTab; seq: number } | null
     fallback: (error: string) => ReactNode
 }
 
@@ -22,7 +24,7 @@ function viewportRegion(region: PluginDragRegion): PluginDragRegion {
     }
 }
 
-export function ApplicationFrame({runtime, spec, fallback}: Props) {
+export function ApplicationFrame({runtime, spec, state, managerRequest, fallback}: Props) {
     const [page, setPage] = useState<{ route: string; region: PluginDragRegion } | null>(null)
     const listeners = useRef(new Set<(route: PluginRoute) => void>())
     const navigation = useMemo<PluginPageNavigation>(() => ({
@@ -51,8 +53,14 @@ export function ApplicationFrame({runtime, spec, fallback}: Props) {
         if (page && !pageSpec) setPage(null)
     }, [page, pageSpec])
 
+    useEffect(() => {
+        if (!managerRequest || managerRequest.seq === 0) return
+        setPage(null)
+        navigation.publish('settings.plugins')
+    }, [managerRequest, navigation])
+
     return <>
-        <PluginFrame runtime={runtime} spec={spec} pageActions={actions} pageNavigation={navigation}
+        <PluginFrame runtime={runtime} spec={spec} state={state} pageActions={actions} pageNavigation={navigation}
                      onError={closePage} fallback={fallback}/>
         {page && pageSpec && <div className="plugin-page-layer"
                                   style={{

@@ -65,8 +65,12 @@ const railItems: Record<SidebarItemId, RailItem> = {
     todos: {label: '待办', icon: 'todo'},
 }
 
-export default function App({runtime, openPlugins = false, pluginTab = 'local', pluginStartupError}: {
-    runtime: PluginRuntime; openPlugins?: boolean; pluginTab?: 'local' | 'market'; pluginStartupError?: string
+export default function App({runtime, openPlugins = false, pluginTab = 'local', managerRequest, pluginStartupError}: {
+    runtime: PluginRuntime
+    openPlugins?: boolean
+    pluginTab?: 'local' | 'market'
+    managerRequest?: { tab: 'local' | 'market'; seq: number } | null
+    pluginStartupError?: string
 }) {
     const [settings, setSettings] = useState(openPlugins)
     const [page, setPage] = useState<BuiltinPage | `plugin.${string}`>('dashboard')
@@ -115,6 +119,12 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
             active = false
         }
     }, [])
+
+    useEffect(() => {
+        if (!managerRequest || managerRequest.seq === 0) return
+        setTab('plugins')
+        setSettings(true)
+    }, [managerRequest])
 
     useEffect(() => {
         if (needsLogin) setTab(current => current === 'plugins' ? current : 'account')
@@ -314,7 +324,7 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
                                                                                                  onChange={setAccount}/>, {}, showSettings)}
                                     {tab === 'about' && view('settings.about', <AboutPanel/>, {}, showSettings)}
                                     {tab === 'plugins' && showSettings &&
-                                        <PluginPanel startupError={pluginStartupError} initialTab={pluginTab}/>}
+                                        <PluginPanel startupError={pluginStartupError} initialTab={pluginTab} managerSequence={managerRequest?.seq}/>}
                                     <div className="plugin-settings-content"
                                          hidden={tab !== 'mail'}>{tab === 'mail' && showSettings &&
                                         view('settings.mail', <MailPanel key={account?.username}

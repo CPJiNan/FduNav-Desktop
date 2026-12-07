@@ -1,5 +1,5 @@
 import type {
-    PluginManagerAPI,
+    PluginAccessBridge,
     PluginSecretsBridge,
     PluginServices,
     PluginStorageBridge,
@@ -9,8 +9,7 @@ import type {
 declare global {
     interface Window extends Partial<PluginServices> {
         fdunavServices?: PluginServices
-        dailyReport?: import('../../shared/daily-report').DailyAPI
-        plugins?: PluginManagerAPI
+        pluginAccess?: PluginAccessBridge
         pluginStorage?: PluginStorageBridge
         pluginSecrets?: PluginSecretsBridge
         windowControls?: WindowControlsAPI

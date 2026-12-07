@@ -3,6 +3,7 @@ import type {AppInfoAPI} from './app-info'
 import type {CalendarAPI, CalendarView} from './calendar'
 import type {CampusCardAPI} from './campus-card'
 import type {ChatAPI} from './chat'
+import type {DailyAPI} from './daily-report'
 import type {GeneralSettingsAPI} from './general-settings'
 import type {LibraryAPI} from './library'
 import type {LlmAPI} from './llm'
@@ -27,6 +28,7 @@ export interface PluginServices {
     calendar: CalendarAPI
     campusCard: CampusCardAPI
     chat: ChatAPI
+    dailyReport: DailyAPI
     generalSettings: GeneralSettingsAPI
     library: LibraryAPI
     llm: LlmAPI
@@ -35,6 +37,7 @@ export interface PluginServices {
     messagePreferences: MessagePreferencesAPI
     notices: NoticesAPI
     notificationSettings: NotificationSettingsAPI
+    plugins: PluginManagerAPI
     research: ResearchAPI
     tasks: PluginTasksAPI
     sources: SourcesAPI
@@ -49,6 +52,7 @@ export const pluginPermissions: Record<keyof PluginServices, string> = {
     calendar: '日历',
     campusCard: '校园卡',
     chat: '聊天与会话记录',
+    dailyReport: '日报',
     generalSettings: '通用设置',
     library: '图书馆',
     llm: 'LLM 设置',
@@ -57,6 +61,7 @@ export const pluginPermissions: Record<keyof PluginServices, string> = {
     messagePreferences: '消息偏好',
     notices: '通知与摘要',
     notificationSettings: '通知设置',
+    plugins: '插件管理',
     research: '旦挞与检索设置',
     tasks: '后台任务',
     sources: '消息来源',
@@ -154,12 +159,26 @@ export interface InstalledPlugin {
     enabled: boolean
 }
 
+export type PluginManagerTab = 'local' | 'market'
+
+export interface OpenPluginManagerOptions {
+    tab?: PluginManagerTab
+    reload?: boolean
+    host?: boolean
+}
+
+export interface OpenPluginManagerEvent {
+    tab: PluginManagerTab
+    host: boolean
+}
+
 export interface PluginState {
     installed: InstalledPlugin[]
     application: string | null
     safeMode: boolean
     issues: string[]
     installedReadmes?: string[]
+    openManager?: OpenPluginManagerEvent
 }
 
 export interface MarketEntry {
@@ -210,9 +229,11 @@ export interface PluginSecretsBridge {
     keys(pluginId: string): Promise<Result<string[]>>
 }
 
-export interface PluginManagerAPI {
+export interface PluginAccessBridge {
     access(pluginId: string, action: string, input: unknown): Promise<Result<unknown>>
+}
 
+export interface PluginManagerAPI {
     get(startup?: boolean): Promise<Result<PluginState>>
 
     hasReadme(id: string): Promise<Result<boolean>>
@@ -245,6 +266,10 @@ export interface PluginManagerAPI {
 
     remove(id: string): Promise<Result<PluginState>>
 
+    openManager(options?: OpenPluginManagerOptions): Promise<Result<void>>
+
+    onOpenManager(callback: (options: OpenPluginManagerEvent) => void): () => void
+
     enterSafeMode(): Promise<Result<void>>
 
     exitSafeMode(): Promise<Result<void>>
@@ -268,6 +293,9 @@ export interface PluginViewState {
     notice?: Notice | null
     mail?: MailItem | null
     pages?: PluginPageLink[]
+    openPlugins?: boolean
+    managerSequence?: number
+    pluginTab?: PluginManagerTab
 }
 
 export interface PluginDragRegion {

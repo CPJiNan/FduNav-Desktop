@@ -54,7 +54,10 @@ const frameState = (state: PluginViewState | undefined, spec: PluginFrameSpec, r
     calendarView: state?.calendarView,
     notice: spec.manifest.permissions.includes('notices') ? state?.notice : undefined,
     mail: spec.manifest.permissions.includes('mail') ? state?.mail : undefined,
-    pages: spec.surface === 'app' ? pluginPageLinks(runtime, spec.manifest.id) : undefined
+    pages: spec.surface === 'app' ? pluginPageLinks(runtime, spec.manifest.id) : undefined,
+    managerSequence: spec.surface === 'app' ? state?.managerSequence : undefined,
+    openPlugins: spec.surface === 'app' ? state?.openPlugins : undefined,
+    pluginTab: spec.surface === 'app' ? state?.pluginTab : undefined
 })
 
 function dragRegion(input: unknown): PluginDragRegion {
@@ -145,8 +148,8 @@ export function PluginFrame({
                 case 'call':
                     return runtime.call(manifest, name, input)
                 case 'access': {
-                    if (!window.plugins || typeof name !== 'string') throw new Error('插件访问接口不可用')
-                    const result = await window.plugins.access(manifest.id, name, input)
+                    if (!window.pluginAccess || typeof name !== 'string') throw new Error('插件访问接口不可用')
+                    const result = await window.pluginAccess.access(manifest.id, name, input)
                     if (!result.ok) throw new Error(result.error)
                     return result.data
                 }
@@ -291,7 +294,7 @@ export function PluginFrame({
                         case 'setDragRegions':
                             return setRegions(dragRegions(input))
                         case 'openPluginManager': {
-                            const result = await window.plugins?.enterSafeMode()
+                            const result = await window.plugins?.openManager({host: true})
                             if (result && !result.ok) throw new Error(result.error)
                             return
                         }

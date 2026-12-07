@@ -82,7 +82,7 @@ function ensureTray() {
             {
                 label: '管理插件', click: () => {
                     showMainWindow()
-                    plugins?.enterSafeMode(mainWindow)
+                    plugins?.openManager(mainWindow)
                 }
             },
             {type: 'separator'},
@@ -212,7 +212,10 @@ const ready = app.whenReady().then(async () => {
         const todos = registerTodoHandlers(database, accounts, register, showMainWindow)
         const llm = registerLlmHandlers(database, register)
         const research = registerResearchHandlers(database, accounts, register)
-        plugins = await registerPluginHandlers(register, accounts, research.campus)
+        plugins = await registerPluginHandlers(register, accounts, research.campus, () => {
+            showMainWindow()
+            return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
+        })
         const notices = registerNoticeHandlers(database, accounts, llm, register, showMainWindow)
         const mail = registerMailHandlers(database, accounts, register)
         registerDailyReport(database, accounts, llm, mail, business.call, register, calendar.save, todos.save)

@@ -19,6 +19,8 @@ import type {WeatherAPI} from '../shared/weather'
 import type {MailAPI} from '../shared/mail'
 import type {ResearchAPI} from '../shared/research'
 import type {
+    OpenPluginManagerEvent,
+    PluginAccessBridge,
     PluginDownloadProgress,
     PluginManagerAPI,
     PluginSecretsBridge,
@@ -41,7 +43,6 @@ const daily: import('../shared/daily-report').DailyAPI = {
     decide: input => ipcRenderer.invoke('daily:decide', input),
     confirm: input => ipcRenderer.invoke('daily:confirm', input)
 }
-contextBridge.exposeInMainWorld('dailyReport', daily)
 
 const mail: MailAPI = {
     accounts: () => ipcRenderer.invoke('mail:accounts'),
@@ -254,14 +255,7 @@ const accounts: AccountAPI = {
     setTheme: theme => ipcRenderer.invoke('preferences:set-theme', theme),
 }
 
-const services: PluginServices = {
-    accounts, appInfo, calendar, campusCard, chat, generalSettings, library, llm, mail, memory,
-    messagePreferences, notices, tasks, notificationSettings, research, sources, timetable, todos, weather
-}
-contextBridge.exposeInMainWorld('fdunavServices', services)
-
 const plugins: PluginManagerAPI = {
-    access: (pluginId, action, input) => ipcRenderer.invoke('plugins:access', {pluginId, action, input}),
     get: startup => ipcRenderer.invoke('plugins:get', startup),
     hasReadme: id => ipcRenderer.invoke('plugins:has-readme', id),
     readme: id => ipcRenderer.invoke('plugins:readme', {id}),
@@ -282,10 +276,26 @@ const plugins: PluginManagerAPI = {
     setEnabled: (id, enabled) => ipcRenderer.invoke('plugins:set-enabled', {id, enabled}),
     selectApplication: id => ipcRenderer.invoke('plugins:select-application', id),
     remove: id => ipcRenderer.invoke('plugins:remove', id),
+    openManager: options => ipcRenderer.invoke('plugins:open-manager', options),
+    onOpenManager: callback => {
+        const listener = (_event: IpcRendererEvent, options: OpenPluginManagerEvent) => callback(options)
+        ipcRenderer.on('plugins:open-manager', listener)
+        return () => ipcRenderer.removeListener('plugins:open-manager', listener)
+    },
     enterSafeMode: () => ipcRenderer.invoke('plugins:enter-safe-mode'),
     exitSafeMode: () => ipcRenderer.invoke('plugins:exit-safe-mode'),
 }
-contextBridge.exposeInMainWorld('plugins', plugins)
+
+const services: PluginServices = {
+    accounts, appInfo, calendar, campusCard, chat, dailyReport: daily, generalSettings, library, llm, mail, memory,
+    messagePreferences, notices, tasks, notificationSettings, plugins, research, sources, timetable, todos, weather
+}
+contextBridge.exposeInMainWorld('fdunavServices', services)
+
+const pluginAccess: PluginAccessBridge = {
+    access: (pluginId, action, input) => ipcRenderer.invoke('plugins:access', {pluginId, action, input}),
+}
+contextBridge.exposeInMainWorld('pluginAccess', pluginAccess)
 
 const pluginStorage: PluginStorageBridge = {
     get: (pluginId, key) => ipcRenderer.invoke('plugins:storage-get', {id: pluginId, key}),

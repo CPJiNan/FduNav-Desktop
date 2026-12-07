@@ -4,7 +4,14 @@ import {rm} from 'node:fs/promises'
 import {extname, isAbsolute, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import type {Result} from '../shared/accounts'
-import {type InstalledPlugin, type PluginDownloadProgress, pluginScheme, pluginWebLink} from '../shared/plugins'
+import {
+    type InstalledPlugin,
+    type OpenPluginManagerEvent,
+    type PluginDownloadProgress,
+    type PluginManagerTab,
+    pluginScheme,
+    pluginWebLink
+} from '../shared/plugins'
 import {isPluginId} from './plugin-manifest'
 import {downloadPluginArchive} from './plugin-download'
 import {PluginRegistry} from './plugin-registry'
@@ -94,11 +101,14 @@ export function registerPluginScheme() {
     }])
 }
 
-export async function registerPluginHandlers(register: RegisterBusinessHandler, accounts: AccountService, forum: CampusAuthService) {
+export async function registerPluginHandlers(register: RegisterBusinessHandler, accounts: AccountService,
+                                             forum: CampusAuthService, showWindow?: () => BrowserWindow | null) {
     const store = new PluginStore(join(app.getPath('userData'), 'plugins'))
     await store.load()
     let activeDownload: AbortController | null = null
     const pendingReadmes = new WeakMap<WebContents, Set<string>>()
+    const pendingManagers = new WeakMap<WebContents, OpenPluginManagerEvent>()
+    const readyWindows = new WeakSet<WebContents>()
     const registry = new PluginRegistry(store)
     const storage = new PluginStorage(join(app.getPath('userData'), 'plugins', 'storage'))
     let safeMode = app.commandLine.hasSwitch('safe-mode')
@@ -154,7 +164,44 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         safeModeRevision++
         closeAllTasks('已进入插件安全模式。')
         access.invalidate()
-        if (window && !window.isDestroyed()) window.webContents.reload()
+        if (window && !window.isDestroyed()) {
+            readyWindows.delete(window.webContents)
+            window.webContents.reload()
+        }
+    }
+    const openManager = (window: BrowserWindow | null, input?: unknown) => {
+        let tab: PluginManagerTab = 'local'
+        let reload = false
+        let host = false
+        if (input !== undefined && input !== null) {
+            if (typeof input !== 'object' || Array.isArray(input)) throw new Error('插件管理参数无效。')
+            const options = input as Record<string, unknown>
+            if (options.tab !== undefined) {
+                if (options.tab !== 'local' && options.tab !== 'market') throw new Error('插件管理标签页无效。')
+                tab = options.tab
+            }
+            if (options.reload !== undefined) {
+                if (typeof options.reload !== 'boolean') throw new Error('插件管理重载参数无效。')
+                reload = options.reload
+            }
+            if (options.host !== undefined) {
+                if (typeof options.host !== 'boolean') throw new Error('插件管理视图参数无效。')
+                host = options.host
+            }
+        }
+        if (!window || window.isDestroyed()) throw new Error('插件管理窗口不可用。')
+        const payload: OpenPluginManagerEvent = {tab, host}
+        if (reload) {
+            readyWindows.delete(window.webContents)
+            pendingManagers.set(window.webContents, payload)
+            window.webContents.reload()
+            return
+        }
+        if (!readyWindows.has(window.webContents)) {
+            pendingManagers.set(window.webContents, payload)
+            return
+        }
+        window.webContents.send('plugins:open-manager', payload)
     }
     const requirePath = (input: unknown) => {
         if (typeof input !== 'string' || !isAbsolute(input)) throw new Error('请提供插件包的绝对路径。')
@@ -217,9 +264,16 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('get', (startup, event) => {
         const state = snapshot()
         if (startup === true && event.source === 'renderer' && event.sender) {
+            readyWindows.add(event.sender)
             const ids = pendingReadmes.get(event.sender)
             pendingReadmes.delete(event.sender)
-            if (ids?.size) return {...state, installedReadmes: [...ids]}
+            const manager = pendingManagers.get(event.sender)
+            pendingManagers.delete(event.sender)
+            return {
+                ...state,
+                ...(ids?.size ? {installedReadmes: [...ids]} : {}),
+                ...(manager ? {openManager: manager} : {})
+            }
         }
         return state
     })
@@ -369,6 +423,10 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         closePluginTasks(id, '插件已卸载。', true)
         return changed(event)
     })
+    handle('open-manager', (input, event) => {
+        const target = event.source === 'cli' ? showWindow?.() ?? event.window : event.window
+        openManager(target, input)
+    })
     handle('enter-safe-mode', (_input, event) => enterSafeMode(event.window))
     handle('exit-safe-mode', (_input, event) => {
         safeMode = false
@@ -422,12 +480,16 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
 
     return {
         enterSafeMode,
+        openManager,
         attach(window: BrowserWindow) {
             const workerLost = () => closeAllTasks('插件工作页已关闭。', true)
             window.webContents.on('render-process-gone', workerLost)
             window.webContents.on('destroyed', workerLost)
             window.webContents.on('did-start-navigation', navigation => {
-                if (navigation.isMainFrame && !navigation.isSameDocument) workerLost()
+                if (navigation.isMainFrame && !navigation.isSameDocument) {
+                    readyWindows.delete(window.webContents)
+                    workerLost()
+                }
             })
             window.webContents.on('will-frame-navigate', event => {
                 const previous = [event.frame?.url, event.initiator?.url].find(isPluginUrl)
