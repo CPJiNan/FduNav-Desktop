@@ -326,17 +326,13 @@ export class CampusResearchService {
         const seen = new Set<number>()
         const reviews: CourseReviewItem[] = []
         for (const courseValue of courses) {
-            if (!isRecord(courseValue) || !positiveInteger(courseValue.id) || !Array.isArray(courseValue.review_list)) {
-                throw new ResearchError('campus_invalid_response', '旦挞返回的课评列表不完整。', 502)
-            }
+            if (!isRecord(courseValue) || !positiveInteger(courseValue.id)) continue
             const courseCode = textOf(courseValue.code, 64)
             const courseName = textOf(courseValue.name, 200)
             const teachers = textOf(courseValue.teachers, 300) ?? ''
             const term = termText(courseValue.year, courseValue.semester)
-            for (const reviewValue of courseValue.review_list) {
-                if (!isRecord(reviewValue) || !positiveInteger(reviewValue.id)) {
-                    throw new ResearchError('campus_invalid_response', '旦挞返回的课评记录格式无效。', 502)
-                }
+            const reviewList = Array.isArray(courseValue.review_list) ? courseValue.review_list : []
+            for (const reviewValue of reviewList) {
                 const item = reviewRecord(reviewValue, {
                     group, courseId: courseValue.id, courseCode, courseName, teachers, term,
                 }, reviewChars)
