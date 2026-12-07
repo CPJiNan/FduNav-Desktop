@@ -324,7 +324,8 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
                                                                                                  onChange={setAccount}/>, {}, showSettings)}
                                     {tab === 'about' && view('settings.about', <AboutPanel/>, {}, showSettings)}
                                     {tab === 'plugins' && showSettings &&
-                                        <PluginPanel startupError={pluginStartupError} initialTab={pluginTab} managerSequence={managerRequest?.seq}/>}
+                                        <PluginPanel startupError={pluginStartupError} initialTab={pluginTab}
+                                                     managerSequence={managerRequest?.seq}/>}
                                     <div className="plugin-settings-content"
                                          hidden={tab !== 'mail'}>{tab === 'mail' && showSettings &&
                                         view('settings.mail', <MailPanel key={account?.username}

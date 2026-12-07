@@ -9,9 +9,9 @@ import {emptyPluginState, PluginRuntime} from './plugins/runtime'
 import './styles/base.css'
 import {initializeTheme} from './theme'
 
-type ManagerRequest = OpenPluginManagerEvent & {seq: number}
+type ManagerRequest = OpenPluginManagerEvent & { seq: number }
 
-function Root({runtime, managerRequest}: {runtime: PluginRuntime; managerRequest: ManagerRequest | null}) {
+function Root({runtime, managerRequest}: { runtime: PluginRuntime; managerRequest: ManagerRequest | null }) {
     const appSupportsPlugins = !!runtime.application?.manifest.permissions.includes('plugins')
     const useHostApp = !runtime.application || !!managerRequest?.host || (!!managerRequest && !appSupportsPlugins)
 
@@ -23,7 +23,11 @@ function Root({runtime, managerRequest}: {runtime: PluginRuntime; managerRequest
                    pluginTab={managerRequest?.tab ?? 'local'}
                    managerRequest={managerRequest}/>
             : <ApplicationFrame runtime={runtime} spec={runtime.application!}
-                                state={managerRequest ? {openPlugins: true, pluginTab: managerRequest.tab, managerSequence: managerRequest.seq} : undefined}
+                                state={managerRequest ? {
+                                    openPlugins: true,
+                                    pluginTab: managerRequest.tab,
+                                    managerSequence: managerRequest.seq
+                                } : undefined}
                                 managerRequest={managerRequest}
                                 fallback={error => <App runtime={runtime} openPlugins
                                                         pluginTab={managerRequest?.tab ?? 'local'}

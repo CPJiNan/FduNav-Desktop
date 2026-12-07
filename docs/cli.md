@@ -162,38 +162,38 @@
 
 ## plugins
 
-| 命令                         | 参数                                                           | 返回                             |
-|------------------------------|----------------------------------------------------------------|----------------------------------|
-| `plugins get`                | —                                                              | `PluginState`                    |
-| `plugins reload`             | —                                                              | `PluginState`                    |
-| `plugins market`             | `boolean`（强制刷新，可选）                                    | `MarketState`                    |
-| `plugins stars`              | `string`（GitHub 仓库 URL）                                    | `number / null`                  |
-| `plugins install-market`     | `{id: string}`                                                 | `PluginState`                    |
-| `plugins cancel-install`     | —                                                              | `null`                           |
-| `plugins has-readme`         | `string`（插件 ID）                                            | `boolean`                        |
-| `plugins readme`             | `{id: string}`                                                 | `{name, markdown, repo?} / null` |
-| `plugins open-link`          | `string`（HTTP 或 HTTPS 链接）                                 | `null`                           |
-| `plugins tasks.start`        | `{pluginId, type, input?}`                                     | `{taskId: string}`               |
-| `plugins tasks.list`         | `string`（插件 ID）                                            | `TaskSnapshot[]`                 |
-| `plugins tasks.get`          | `{pluginId, taskId}`                                           | `TaskSnapshot / null`            |
-| `plugins tasks.cancel`       | `{pluginId, taskId}`                                           | `{requested: boolean}`           |
-| `plugins tasks.take`         | `string`（插件 ID）                                            | `{taskId, type, input?} / null`  |
-| `plugins tasks.progress`     | `{pluginId, taskId, progress: {step, total, label?, nextAt?}}` | `null`                           |
-| `plugins tasks.finish`       | `{pluginId, taskId, result?, error?}`                          | `null`                           |
-| `plugins install-directory`  | `string`（绝对路径）                                           | `PluginState`                    |
-| `plugins install-archive`    | `string`（绝对路径）                                           | `PluginState`                    |
-| `plugins install-url`        | `string`（URL）                                                | `PluginState`                    |
-| `plugins set-enabled`        | `{id: string, enabled: boolean}`                               | `PluginState`                    |
-| `plugins select-application` | `string / null`                                                | `PluginState`                    |
-| `plugins remove`             | `string`（插件 ID）                                            | `PluginState`                    |
-| `plugins open-manager`       | `{tab?: "local" / "market", reload?: boolean, host?: boolean}`（可选） | `null`                   |
-| `plugins enter-safe-mode`    | —                                                              | `null`                           |
-| `plugins exit-safe-mode`     | —                                                              | `PluginState`                    |
-| `plugins storage-get`        | `{id: string, key: string}`                                    | JSON 值，键不存在时为 `null`     |
-| `plugins storage-set`        | `{id: string, key: string, value: JSON}`                       | `null`                           |
-| `plugins storage-delete`     | `{id: string, key: string}`                                    | `null`                           |
-| `plugins storage-clear`      | `{id: string}`                                                 | `null`                           |
-| `plugins storage-keys`       | `{id: string}`                                                 | `string[]`                       |
+| 命令                         | 参数                                                                   | 返回                             |
+|------------------------------|------------------------------------------------------------------------|----------------------------------|
+| `plugins get`                | —                                                                      | `PluginState`                    |
+| `plugins reload`             | —                                                                      | `PluginState`                    |
+| `plugins market`             | `boolean`（强制刷新，可选）                                            | `MarketState`                    |
+| `plugins stars`              | `string`（GitHub 仓库 URL）                                            | `number / null`                  |
+| `plugins install-market`     | `{id: string}`                                                         | `PluginState`                    |
+| `plugins cancel-install`     | —                                                                      | `null`                           |
+| `plugins has-readme`         | `string`（插件 ID）                                                    | `boolean`                        |
+| `plugins readme`             | `{id: string}`                                                         | `{name, markdown, repo?} / null` |
+| `plugins open-link`          | `string`（HTTP 或 HTTPS 链接）                                         | `null`                           |
+| `plugins tasks.start`        | `{pluginId, type, input?}`                                             | `{taskId: string}`               |
+| `plugins tasks.list`         | `string`（插件 ID）                                                    | `TaskSnapshot[]`                 |
+| `plugins tasks.get`          | `{pluginId, taskId}`                                                   | `TaskSnapshot / null`            |
+| `plugins tasks.cancel`       | `{pluginId, taskId}`                                                   | `{requested: boolean}`           |
+| `plugins tasks.take`         | `string`（插件 ID）                                                    | `{taskId, type, input?} / null`  |
+| `plugins tasks.progress`     | `{pluginId, taskId, progress: {step, total, label?, nextAt?}}`         | `null`                           |
+| `plugins tasks.finish`       | `{pluginId, taskId, result?, error?}`                                  | `null`                           |
+| `plugins install-directory`  | `string`（绝对路径）                                                   | `PluginState`                    |
+| `plugins install-archive`    | `string`（绝对路径）                                                   | `PluginState`                    |
+| `plugins install-url`        | `string`（URL）                                                        | `PluginState`                    |
+| `plugins set-enabled`        | `{id: string, enabled: boolean}`                                       | `PluginState`                    |
+| `plugins select-application` | `string / null`                                                        | `PluginState`                    |
+| `plugins remove`             | `string`（插件 ID）                                                    | `PluginState`                    |
+| `plugins open-manager`       | `{tab?: "local" / "market", reload?: boolean, host?: boolean}`（可选） | `null`                           |
+| `plugins enter-safe-mode`    | —                                                                      | `null`                           |
+| `plugins exit-safe-mode`     | —                                                                      | `PluginState`                    |
+| `plugins storage-get`        | `{id: string, key: string}`                                            | JSON 值，键不存在时为 `null`     |
+| `plugins storage-set`        | `{id: string, key: string, value: JSON}`                               | `null`                           |
+| `plugins storage-delete`     | `{id: string, key: string}`                                            | `null`                           |
+| `plugins storage-clear`      | `{id: string}`                                                         | `null`                           |
+| `plugins storage-keys`       | `{id: string}`                                                         | `string[]`                       |
 
 ## preferences
 
