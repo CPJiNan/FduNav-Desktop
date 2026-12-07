@@ -11,18 +11,24 @@ import {initializeTheme} from './theme'
 
 type ManagerRequest = OpenPluginManagerEvent & { seq: number }
 
-function Root({runtime, managerRequest}: { runtime: PluginRuntime; managerRequest: ManagerRequest | null }) {
-    const appSupportsPlugins = !!runtime.application?.manifest.permissions.includes('plugins')
-    const useHostApp = !runtime.application || !!managerRequest?.host || (!!managerRequest && !appSupportsPlugins)
+function Root({runtime, managerRequest, returnToApp, startupError}: {
+    runtime: PluginRuntime
+    managerRequest: ManagerRequest | null
+    returnToApp: () => void
+    startupError?: string
+}) {
+    const application = runtime.application
+    const hostManager = !!managerRequest && (managerRequest.host || !application?.manifest.permissions.includes('plugins'))
 
     return <PluginReadmes initialIds={runtime.state.installedReadmes ?? []}>
         {[...runtime.providers].map(([id, provider]) => <PluginFrame key={id} runtime={runtime}
                                                                      spec={provider.frame}/>)}
-        {useHostApp
+        {!application || hostManager
             ? <App runtime={runtime} openPlugins={!!managerRequest}
                    pluginTab={managerRequest?.tab ?? 'local'}
-                   managerRequest={managerRequest}/>
-            : <ApplicationFrame runtime={runtime} spec={runtime.application!}
+                   managerRequest={managerRequest} pluginStartupError={startupError}
+                   onReturnToApplication={application && hostManager ? returnToApp : undefined}/>
+            : <ApplicationFrame runtime={runtime} spec={application}
                                 state={managerRequest ? {
                                     openPlugins: true,
                                     pluginTab: managerRequest.tab,
@@ -43,7 +49,9 @@ async function start() {
         managerRequest = {...options, seq: (managerRequest?.seq ?? 0) + 1}
         render?.()
     })
-    const result = await api?.get(true).catch(() => undefined)
+    const result = await api?.get(true).catch((error: unknown) => ({
+        ok: false as const, error: error instanceof Error ? error.message : '无法读取插件目录。'
+    }))
     const runtime = new PluginRuntime(result?.ok ? result.data : emptyPluginState)
     runtime.installServices()
     await initializeTheme()
@@ -51,7 +59,13 @@ async function start() {
     if (runtime.state.safeMode || result?.ok === false) managerRequest ??= {tab: 'local', host: true, seq: 0}
 
     const root = createRoot(document.getElementById('root')!)
-    render = () => root.render(<StrictMode><Root runtime={runtime} managerRequest={managerRequest}/></StrictMode>)
+    const returnToApp = () => {
+        managerRequest = null
+        render?.()
+    }
+    render = () => root.render(<StrictMode><Root runtime={runtime} managerRequest={managerRequest}
+                                                  returnToApp={returnToApp}
+                                                  startupError={result?.ok === false ? result.error : undefined}/></StrictMode>)
     render()
 }
 

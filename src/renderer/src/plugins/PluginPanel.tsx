@@ -47,10 +47,6 @@ const viewLabels: Record<PluginView, string> = {
     'settings.about': '关于'
 }
 
-function reloadManager(tab: PanelTab = 'local') {
-    void window.plugins?.openManager({tab, reload: true})
-}
-
 type PluginTag = { label: string; value?: string }
 
 function pluginTags(plugin: InstalledPlugin) {
@@ -125,8 +121,8 @@ function DownloadStatus({progress}: { progress: PluginDownloadProgress }) {
     </div>
 }
 
-export function PluginPanel({startupError, initialTab = 'local', managerSequence}: {
-    startupError?: string; initialTab?: PanelTab; managerSequence?: number
+export function PluginPanel({startupError, initialTab = 'local', managerSequence, hostManager = false}: {
+    startupError?: string; initialTab?: PanelTab; managerSequence?: number; hostManager?: boolean
 }) {
     const api = window.plugins
     const [state, setState] = useState(emptyPluginState)
@@ -157,7 +153,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     useEffect(() => {
         if (!installer) return
         const close = (event: KeyboardEvent) => {
-            if (event.key === 'Escape' && !busy) setInstaller(null)
+            if (event.key !== 'Escape') return
+            event.preventDefault()
+            if (!busy) setInstaller(null)
         }
         const outside = (event: MouseEvent) => {
             if (installer !== 'menu') return
@@ -195,7 +193,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         }
     }, [api])
 
-    async function run<T>(action: () => Promise<Result<T>>, onSuccess: (value: T) => void) {
+    async function run<T>(action: () => Promise<Result<T>>, onSuccess: (value: T) => void | Promise<void>) {
         if (busy) return
         setBusy(true)
         setError('')
@@ -204,14 +202,19 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             const result = await action()
             setConfirmation(null)
             if (!result.ok) setError(result.error)
-            else onSuccess(result.data)
-        } catch {
+            else await onSuccess(result.data)
+        } catch (cause) {
             setConfirmation(null)
-            setError('插件操作失败，请重试。')
+            setError(cause instanceof Error ? cause.message : '插件操作失败，请重试。')
         } finally {
             setBusy(false)
             setDownload(null)
         }
+    }
+
+    async function reloadManager(nextTab: PanelTab = 'local') {
+        const result = await api?.openManager({tab: nextTab, reload: true, host: hostManager})
+        if (!result?.ok) throw new Error(result ? result.error : '插件管理窗口不可用。')
     }
 
     async function refresh() {
@@ -228,15 +231,21 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             setState(result.data)
             setInstalledReady(true)
             // 重载后应停留在当前的插件管理/插件市场视图，而不是退回到插件管理。
-            reloadManager(tab)
-        } catch {
-            setError('无法读取已安装的插件。')
+            await reloadManager(tab)
+        } catch (cause) {
+            setError(cause instanceof Error ? cause.message : '无法读取已安装的插件。')
         } finally {
             setBusy(false)
         }
     }
 
-    const update = (action: () => Promise<Result<PluginState>>) => void run(action, () => reloadManager())
+    function showUpdatedState(value: PluginState, nextTab: PanelTab = 'local') {
+        setState(value)
+        setInstalledReady(true)
+        return reloadManager(nextTab)
+    }
+
+    const update = (action: () => Promise<Result<PluginState>>) => void run(action, value => showUpdatedState(value))
     const blocked = !api || loading || busy
 
     async function loadMarket(force = false) {
@@ -265,7 +274,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         if (!api) return
         void run(() => api.installFromMarket(id), value => {
             const hasReadme = value.installed.some(plugin => plugin.manifest.id === id && plugin.hasReadme)
-            reloadManager(hasReadme ? 'market' : 'local')
+            return showUpdatedState(value, hasReadme ? 'market' : 'local')
         })
     }
 
@@ -277,7 +286,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     function install(action: () => Promise<Result<PluginState | null>>) {
         setInstaller(null)
         void run(action, value => {
-            if (value) reloadManager()
+            if (value) return showUpdatedState(value)
         })
     }
 
@@ -288,7 +297,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         void run(() => api.installFromUrl(source), value => {
             setUrl('')
             setInstaller(null)
-            if (value) reloadManager()
+            if (value) return showUpdatedState(value)
         })
     }
 
@@ -426,7 +435,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                 <div className="plugin-card-actions">
                                     {enabled && manifest.views?.app && !current &&
                                         <button type="button" className="secondary-button" disabled={blocked}
-                                                onClick={() => update(() => api!.selectApplication(manifest.id))}>使用整窗界面</button>}
+                                                onClick={() => void run(() => api!.selectApplication(manifest.id), () => window.location.reload())}>使用整窗界面</button>}
                                     <button type="button" className="secondary-button" disabled={blocked}
                                             onClick={() => {
                                                 if (enabled) update(() => api!.setEnabled(manifest.id, false))

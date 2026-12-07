@@ -108,7 +108,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     let activeDownload: AbortController | null = null
     const pendingReadmes = new WeakMap<WebContents, Set<string>>()
     const pendingManagers = new WeakMap<WebContents, OpenPluginManagerEvent>()
-    const readyWindows = new WeakSet<WebContents>()
+    const rendererState = new WeakMap<WebContents, 'ready' | 'crashed'>()
     const registry = new PluginRegistry(store)
     const storage = new PluginStorage(join(app.getPath('userData'), 'plugins', 'storage'))
     let safeMode = app.commandLine.hasSwitch('safe-mode')
@@ -165,11 +165,11 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         closeAllTasks('已进入插件安全模式。')
         access.invalidate()
         if (window && !window.isDestroyed()) {
-            readyWindows.delete(window.webContents)
+            rendererState.delete(window.webContents)
             window.webContents.reload()
         }
     }
-    const openManager = (window: BrowserWindow | null, input?: unknown) => {
+    const openManager = (window: BrowserWindow | null, input?: unknown, activate = false) => {
         let tab: PluginManagerTab = 'local'
         let reload = false
         let host = false
@@ -189,19 +189,20 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
                 host = options.host
             }
         }
-        if (!window || window.isDestroyed()) throw new Error('插件管理窗口不可用。')
+        const target = activate ? showWindow?.() ?? window : window
+        if (!target || target.isDestroyed() || target.webContents.isDestroyed()) throw new Error('插件管理窗口不可用。')
+        const contents = target.webContents
+        const state = rendererState.get(contents)
         const payload: OpenPluginManagerEvent = {tab, host}
-        if (reload) {
-            readyWindows.delete(window.webContents)
-            pendingManagers.set(window.webContents, payload)
-            window.webContents.reload()
+        if (state === 'ready' && !reload) {
+            contents.send('plugins:open-manager', payload)
             return
         }
-        if (!readyWindows.has(window.webContents)) {
-            pendingManagers.set(window.webContents, payload)
-            return
+        pendingManagers.set(contents, payload)
+        if (state !== undefined) {
+            rendererState.delete(contents)
+            contents.reload()
         }
-        window.webContents.send('plugins:open-manager', payload)
     }
     const requirePath = (input: unknown) => {
         if (typeof input !== 'string' || !isAbsolute(input)) throw new Error('请提供插件包的绝对路径。')
@@ -262,20 +263,24 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     }
 
     handle('get', (startup, event) => {
-        const state = snapshot()
-        if (startup === true && event.source === 'renderer' && event.sender) {
-            readyWindows.add(event.sender)
-            const ids = pendingReadmes.get(event.sender)
-            pendingReadmes.delete(event.sender)
-            const manager = pendingManagers.get(event.sender)
-            pendingManagers.delete(event.sender)
+        const contents = event.sender
+        if (startup !== true || event.source !== 'renderer' || !contents) return snapshot()
+        rendererState.set(contents, 'ready')
+        const manager = pendingManagers.get(contents)
+        pendingManagers.delete(contents)
+        try {
+            const state = snapshot()
+            const ids = pendingReadmes.get(contents)
+            pendingReadmes.delete(contents)
             return {
                 ...state,
                 ...(ids?.size ? {installedReadmes: [...ids]} : {}),
                 ...(manager ? {openManager: manager} : {})
             }
+        } catch (error) {
+            if (manager) contents.send('plugins:open-manager', manager)
+            throw error
         }
-        return state
     })
     handle('has-readme', id => isPluginId(id) ? registry.hasReadme(id) : false)
     handle('readme', input => {
@@ -424,8 +429,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         return changed(event)
     })
     handle('open-manager', (input, event) => {
-        const target = event.source === 'cli' ? showWindow?.() ?? event.window : event.window
-        openManager(target, input)
+        openManager(event.window, input, event.source === 'cli')
     })
     handle('enter-safe-mode', (_input, event) => enterSafeMode(event.window))
     handle('exit-safe-mode', (_input, event) => {
@@ -483,11 +487,14 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         openManager,
         attach(window: BrowserWindow) {
             const workerLost = () => closeAllTasks('插件工作页已关闭。', true)
-            window.webContents.on('render-process-gone', workerLost)
+            window.webContents.on('render-process-gone', () => {
+                rendererState.set(window.webContents, 'crashed')
+                workerLost()
+            })
             window.webContents.on('destroyed', workerLost)
             window.webContents.on('did-start-navigation', navigation => {
                 if (navigation.isMainFrame && !navigation.isSameDocument) {
-                    readyWindows.delete(window.webContents)
+                    rendererState.delete(window.webContents)
                     workerLost()
                 }
             })

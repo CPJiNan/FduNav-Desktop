@@ -6,7 +6,8 @@ import {
     type DailySource,
     dailySources,
     type DailyView,
-    defaultDailySettings
+    defaultDailySettings,
+    mergeDailySources
 } from '../../shared/daily-report'
 import {type CalendarEventInput, localToday} from '../../shared/calendar'
 import type {MailItem} from '../../shared/mail'
@@ -40,6 +41,13 @@ function unwrap<T>(r: Result<T> | undefined): T {
 
 const message = (e: unknown) => e instanceof Error ? e.message : '操作失败，请重试。'
 
+const syncSucceeded = (status: string) => status.endsWith('  已同步') || status.endsWith('  来源列表已同步')
+
+function scrollToDaily(element: HTMLElement | null, block: ScrollLogicalPosition) {
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    element?.scrollIntoView({behavior, block})
+}
+
 function sameSources(a: readonly DailySource[], b: readonly DailySource[]) {
     return a.length === b.length && a.every(item => b.includes(item))
 }
@@ -48,21 +56,33 @@ export function DailySettingsPanel() {
     const [value, set] = useState<DailySettings | null>(null)
     const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
     const [saving, setSaving] = useState(false)
+    const saved = useRef<DailySettings | null>(null), request = useRef(0), submitting = useRef(false)
+    const mounted = useRef(false), api = window.dailyReport
+    const refresh = useCallback(async () => {
+        const seq = ++request.current
+        try {
+            const latest = unwrap(await api?.settings())
+            if (!mounted.current || request.current !== seq) return
+            const previous = saved.current
+            if (previous && sameSources(previous.sources, latest.sources)) return
+            saved.current = latest
+            set(draft => previous && draft ? {sources: mergeDailySources(previous.sources, draft.sources, latest.sources)} : latest)
+            setStatus(null)
+        } catch (e) {
+            if (mounted.current && request.current === seq && !saved.current) setStatus({kind: 'error', text: message(e)})
+        }
+    }, [api])
 
     useEffect(() => {
-        let active = true
-        void (async () => {
-            try {
-                const result = unwrap(await window.dailyReport?.settings())
-                if (active) set(result)
-            } catch (e) {
-                if (active) setStatus({kind: 'error', text: message(e)})
-            }
-        })()
+        mounted.current = true
+        const unsubscribe = api?.onChanged(refresh)
+        void refresh()
         return () => {
-            active = false
+            mounted.current = false
+            request.current++
+            unsubscribe?.()
         }
-    }, [])
+    }, [api, refresh])
 
     if (!value) {
         return <div className="general-panel daily-settings">
@@ -79,15 +99,26 @@ export function DailySettingsPanel() {
     return <div className="general-panel daily-settings">
         <form className="daily-settings-form" onSubmit={async event => {
             event.preventDefault()
+            const previous = saved.current
+            if (!previous || submitting.current) return
+            submitting.current = true
             setSaving(true)
             setStatus(null)
             try {
-                unwrap(await window.dailyReport?.configure(value))
+                unwrap(await api?.configure({...value, previousSources: previous.sources}))
+                if (!mounted.current) return
+                request.current++
+                const latest = saved.current ?? previous
+                const next = {sources: mergeDailySources(previous.sources, value.sources, latest.sources)}
+                saved.current = next
+                set(next)
                 setStatus({kind: 'ok', text: '日报设置已保存'})
+                void refresh()
             } catch (e) {
-                setStatus({kind: 'error', text: message(e)})
+                if (mounted.current) setStatus({kind: 'error', text: message(e)})
             } finally {
-                setSaving(false)
+                submitting.current = false
+                if (mounted.current) setSaving(false)
             }
         }}>
             <fieldset className="general-setting-group daily-sources-group" disabled={saving}>
@@ -175,6 +206,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     const [draft, setDraft] = useState<TodoInput | null>(null), [event, setEvent] = useState<CalendarEventInput | null>(null)
     const [selected, select] = useState<DailyItem | null>(null)
     const [highlightedId, setHighlightedId] = useState('')
+    const [dates, setDates] = useState<string[]>([])
     const request = useRef(0), selectedDate = useRef(''), mounted = useRef(false), api = window.dailyReport
     const highlightTimer = useRef<number | undefined>(undefined)
     const [loadError, setLoadError] = useState('')
@@ -194,6 +226,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             const next = unwrap(await api?.view(selectedDate.current || undefined))
             if (seq === request.current) {
                 setView(next)
+                setDates(next.dates)
                 setLoadError('')
             }
         } catch (e) {
@@ -216,7 +249,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         }
     }, [reload, history, working, !!view?.progress])
 
-    const report = view?.report, today = report?.date ?? localToday(), items = report?.items ?? [],
+    const report = view?.report, today = report?.date ?? (history || localToday()), items = report?.items ?? [],
         busy = !history && (working || !!view?.progress)
     const todayItems = items.filter(i => i.kind !== 'news' && (!i.date || i.date <= today))
     const future = items.filter(i => i.kind !== 'news' && i.date > today)
@@ -237,7 +270,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     const todoCount = todayItems.filter(i => i.kind === 'todo' && !i.todo?.completed).length
     const pendingCount = todayItems.filter(i => i.candidateIds.length).length
 
-    const okStatuses = report?.statuses.filter(s => s.includes('已同步')).length ?? 0
+    const okStatuses = report?.statuses.filter(syncSucceeded).length ?? 0
     const attentionStatuses = (report?.statuses.length ?? 0) - okStatuses
     const hasSideColumn = !!report && (report.advice.length > 0 || news.length > 0)
 
@@ -295,7 +328,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     const related = (id: string) => {
         const target = document.getElementById('daily-' + id)
         if (!target) return
-        target.scrollIntoView({behavior: 'smooth', block: 'center'})
+        scrollToDaily(target, 'center')
         setHighlightedId(id)
         window.clearTimeout(highlightTimer.current)
         highlightTimer.current = window.setTimeout(() => {
@@ -305,7 +338,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
 
     const jumpToFilter = (next: Filter) => {
         setFilter(next)
-        document.getElementById('daily-today-card')?.scrollIntoView({behavior: 'smooth', block: 'nearest'})
+        scrollToDaily(document.getElementById('daily-today-card'), 'nearest')
     }
 
     function row(i: DailyItem) {
@@ -444,7 +477,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                         setError('')
                     }}>
                         <option value="">当前日报</option>
-                        {view?.dates.map(date => <option key={date} value={date}>{date}</option>)}
+                        {(history && !dates.includes(history) ? [history, ...dates] : dates).map(date => <option key={date} value={date}>{date}</option>)}
                     </select>
                 </label>
                 {!history && (report || busy) &&
@@ -548,7 +581,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     </summary>
                     <div className="daily-sync-list">
                         {report.statuses.map((item, index) => <p key={index}
-                                                                 className={item.includes('已同步') ? 'is-ok' : 'is-attention'}>
+                                                                 className={syncSucceeded(item) ? 'is-ok' : 'is-attention'}>
                             <span>{item}</span>
                         </p>)}
                     </div>

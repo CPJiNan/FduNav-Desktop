@@ -65,12 +65,13 @@ const railItems: Record<SidebarItemId, RailItem> = {
     todos: {label: '待办', icon: 'todo'},
 }
 
-export default function App({runtime, openPlugins = false, pluginTab = 'local', managerRequest, pluginStartupError}: {
+export default function App({runtime, openPlugins = false, pluginTab = 'local', managerRequest, pluginStartupError, onReturnToApplication}: {
     runtime: PluginRuntime
     openPlugins?: boolean
     pluginTab?: 'local' | 'market'
     managerRequest?: { tab: 'local' | 'market'; seq: number } | null
     pluginStartupError?: string
+    onReturnToApplication?: () => void
 }) {
     const [settings, setSettings] = useState(openPlugins)
     const [page, setPage] = useState<BuiltinPage | `plugin.${string}`>('dashboard')
@@ -184,13 +185,14 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
 
     useEffect(() => {
         function onKey(event: globalThis.KeyboardEvent) {
-            if (event.defaultPrevented || document.querySelector('dialog:modal')) return
-            if (event.key === 'Escape' && (!needsSetup || pluginPage)) setSettings(false)
+            if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog:modal')) return
+            if (settings && tab === 'plugins' && onReturnToApplication) onReturnToApplication()
+            else if (!needsSetup || pluginPage) setSettings(false)
         }
 
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
-    }, [needsSetup, pluginPage])
+    }, [needsSetup, pluginPage, settings, tab, onReturnToApplication])
 
     function openPage(next: BuiltinPage | `plugin.${string}`, calendarView: CalendarView = 'week') {
         if (next === 'calendar') setCalendarInitialView(calendarView)
@@ -325,7 +327,8 @@ export default function App({runtime, openPlugins = false, pluginTab = 'local', 
                                     {tab === 'about' && view('settings.about', <AboutPanel/>, {}, showSettings)}
                                     {tab === 'plugins' && showSettings &&
                                         <PluginPanel startupError={pluginStartupError} initialTab={pluginTab}
-                                                     managerSequence={managerRequest?.seq}/>}
+                                                     managerSequence={managerRequest?.seq}
+                                                     hostManager={!!onReturnToApplication || !!pluginStartupError}/>}
                                     <div className="plugin-settings-content"
                                          hidden={tab !== 'mail'}>{tab === 'mail' && showSettings &&
                                         view('settings.mail', <MailPanel key={account?.username}

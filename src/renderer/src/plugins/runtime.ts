@@ -30,6 +30,10 @@ interface Provider {
 
 type ServiceChange = { type: 'account'; value: AccountState } | { type: 'preferences'; value: MessagePreferences }
 type Method = (...args: unknown[]) => unknown
+const managerMutations = new Set([
+    'plugins.setEnabled', 'plugins.selectApplication', 'plugins.remove', 'plugins.reload',
+    'plugins.installFromMarket', 'plugins.installFromArchive', 'plugins.installFromDirectory', 'plugins.installFromUrl'
+])
 
 export const emptyPluginState: PluginState = {installed: [], application: null, safeMode: false, issues: []}
 
@@ -40,6 +44,7 @@ export class PluginRuntime {
     readonly providers = new Map<string, Provider>()
     readonly application?: PluginFrameSpec
     private readonly overrides = new Map<string, Provider>()
+    private reloadPending = false
     private readonly listeners = new Set<(change: ServiceChange) => void>()
 
     constructor(readonly state: PluginState, private readonly services = window.fdunavServices) {
@@ -172,7 +177,8 @@ export class PluginRuntime {
 
     async call(manifest: PluginManifest, name: unknown, args: unknown) {
         if (!Array.isArray(args)) throw new Error('插件服务参数无效。')
-        const result = await this.serviceMember(manifest, name, false)(...args) as Result<unknown>
+        const member = this.serviceMember(manifest, name, false)
+        const result = await (name === 'plugins.get' ? member() : member(...args)) as Result<unknown>
         if (result?.ok) {
             if (name === 'accounts.login' || name === 'accounts.verify' || name === 'accounts.logout') {
                 for (const listener of this.listeners) listener({type: 'account', value: result.data as AccountState})
@@ -182,6 +188,14 @@ export class PluginRuntime {
                     value: result.data as MessagePreferences
                 })
             } else if (name === 'accounts.setTheme') applyTheme(result.data as Theme)
+            else if (!this.reloadPending && typeof name === 'string' && managerMutations.has(name) && result.data) {
+                const next = result.data as PluginState
+                if (name.startsWith('plugins.install') || this.state.application !== next.application ||
+                    this.state.safeMode !== next.safeMode || JSON.stringify(this.state.installed) !== JSON.stringify(next.installed)) {
+                    this.reloadPending = true
+                    window.setTimeout(() => { window.location.reload() }, 0)
+                }
+            }
         }
         return result
     }
