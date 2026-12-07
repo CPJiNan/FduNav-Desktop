@@ -193,7 +193,9 @@ export class PluginRuntime {
                 if (name.startsWith('plugins.install') || this.state.application !== next.application ||
                     this.state.safeMode !== next.safeMode || JSON.stringify(this.state.installed) !== JSON.stringify(next.installed)) {
                     this.reloadPending = true
-                    window.setTimeout(() => { window.location.reload() }, 0)
+                    window.setTimeout(() => {
+                        window.location.reload()
+                    }, 0)
                 }
             }
         }

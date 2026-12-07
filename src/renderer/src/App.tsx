@@ -65,7 +65,14 @@ const railItems: Record<SidebarItemId, RailItem> = {
     todos: {label: '待办', icon: 'todo'},
 }
 
-export default function App({runtime, openPlugins = false, pluginTab = 'local', managerRequest, pluginStartupError, onReturnToApplication}: {
+export default function App({
+                                runtime,
+                                openPlugins = false,
+                                pluginTab = 'local',
+                                managerRequest,
+                                pluginStartupError,
+                                onReturnToApplication
+                            }: {
     runtime: PluginRuntime
     openPlugins?: boolean
     pluginTab?: 'local' | 'market'

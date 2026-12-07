@@ -436,7 +436,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                     {enabled && manifest.views?.app && !current &&
                                         <button type="button" className="secondary-button" disabled={blocked}
                                                 onClick={() => {
-                                                    if (api) void run(() => api.selectApplication(manifest.id), () => { window.location.reload() })
+                                                    if (api) void run(() => api.selectApplication(manifest.id), () => {
+                                                        window.location.reload()
+                                                    })
                                                 }}>使用整窗界面</button>}
                                     <button type="button" className="secondary-button" disabled={blocked}
                                             onClick={() => {

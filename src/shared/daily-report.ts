@@ -81,7 +81,7 @@ export interface DailyAPI {
 
     settings(): Promise<Result<DailySettings>>
 
-    configure(value: DailySettings & {previousSources?: DailySource[]}): Promise<Result<null>>
+    configure(value: DailySettings & { previousSources?: DailySource[] }): Promise<Result<null>>
 
     generate(): Promise<Result<null>>
 

@@ -216,6 +216,12 @@ export function redactCampusText(text: string): { text: string; redacted: boolea
     return {text: cleaned, redacted: cleaned !== text}
 }
 
+const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+function isPng(bytes: Buffer): boolean {
+    return bytes.length >= pngSignature.length && bytes.subarray(0, pngSignature.length).equals(pngSignature)
+}
+
 interface DatedReview {
     item: CourseReviewItem
     published: number
@@ -439,8 +445,9 @@ export class CampusResearchService {
             if (mapped) throw new ResearchError(...mapped)
             throw new ResearchError('campus_upstream_error', '旦挞服务返回异常状态。', 502)
         }
-        const type = (response.headers.get('content-type') ?? '').split(';')[0].toLowerCase()
-        if (!/^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(type)) {
+        const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+        const mislabeledPng = type === 'text/plain' && url.hostname === 'image.fduhole.com'
+        if (!mislabeledPng && !/^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(type)) {
             await response.body.cancel()
             throw new ResearchError('campus_invalid_response', '树洞图片类型无法识别。', 502)
         }
@@ -453,6 +460,12 @@ export class CampusResearchService {
             if (error instanceof RangeError) throw new ResearchError('campus_invalid_response', '树洞图片过大。', 502)
             throw error
         })
+        if (mislabeledPng) {
+            if (!isPng(bytes)) {
+                throw new ResearchError('campus_invalid_response', '树洞图片类型无法识别。', 502)
+            }
+            return `data:image/png;base64,${bytes.toString('base64')}`
+        }
         return `data:${type};base64,${bytes.toString('base64')}`
     }
 

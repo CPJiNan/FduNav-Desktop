@@ -69,7 +69,10 @@ export function DailySettingsPanel() {
             set(draft => previous && draft ? {sources: mergeDailySources(previous.sources, draft.sources, latest.sources)} : latest)
             setStatus(null)
         } catch (e) {
-            if (mounted.current && request.current === seq && !saved.current) setStatus({kind: 'error', text: message(e)})
+            if (mounted.current && request.current === seq && !saved.current) setStatus({
+                kind: 'error',
+                text: message(e)
+            })
         }
     }, [api])
 
@@ -477,7 +480,8 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                         setError('')
                     }}>
                         <option value="">当前日报</option>
-                        {(history && !dates.includes(history) ? [history, ...dates] : dates).map(date => <option key={date} value={date}>{date}</option>)}
+                        {(history && !dates.includes(history) ? [history, ...dates] : dates).map(date => <option
+                            key={date} value={date}>{date}</option>)}
                     </select>
                 </label>
                 {!history && (report || busy) &&

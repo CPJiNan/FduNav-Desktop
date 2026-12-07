@@ -47,15 +47,15 @@
 
 ## daily
 
-| 命令              | 参数                                                                             | 返回            |
-|-------------------|----------------------------------------------------------------------------------|-----------------|
-| `daily settings`  | —                                                                                | `DailySettings` |
-| `daily configure` | `{sources: string[], previousSources?: string[]}`（提供原选择时，仅更新已改动的来源）                                                            | `null`          |
-| `daily view`      | 可选日期字符串 `YYYY-MM-DD`。省略时读取当前实时视图                              | `DailyView`     |
-| `daily generate`  | —                                                                                | 完成时为 `null` |
-| `daily cancel`    | —                                                                                | `null`          |
-| `daily decide`    | `{ids: string[], state: "ignored" / "pending"}`                                  | `null`          |
-| `daily confirm`   | `{ids: string[], kind: "event" / "todo", draft: CalendarEventInput / TodoInput}` | `null`          |
+| 命令              | 参数                                                                                  | 返回            |
+|-------------------|---------------------------------------------------------------------------------------|-----------------|
+| `daily settings`  | —                                                                                     | `DailySettings` |
+| `daily configure` | `{sources: string[], previousSources?: string[]}`（提供原选择时，仅更新已改动的来源） | `null`          |
+| `daily view`      | 可选日期字符串 `YYYY-MM-DD`。省略时读取当前实时视图                                   | `DailyView`     |
+| `daily generate`  | —                                                                                     | 完成时为 `null` |
+| `daily cancel`    | —                                                                                     | `null`          |
+| `daily decide`    | `{ids: string[], state: "ignored" / "pending"}`                                       | `null`          |
+| `daily confirm`   | `{ids: string[], kind: "event" / "todo", draft: CalendarEventInput / TodoInput}`      | `null`          |
 
 ## campus-card
 
