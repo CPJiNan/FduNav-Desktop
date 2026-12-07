@@ -63,9 +63,12 @@ async function start() {
         managerRequest = null
         render?.()
     }
-    render = () => root.render(<StrictMode><Root runtime={runtime} managerRequest={managerRequest}
-                                                  returnToApp={returnToApp}
-                                                  startupError={result?.ok === false ? result.error : undefined}/></StrictMode>)
+    render = () => {
+        root.render(<StrictMode>
+            <Root runtime={runtime} managerRequest={managerRequest} returnToApp={returnToApp}
+                  startupError={result?.ok === false ? result.error : undefined}/>
+        </StrictMode>)
+    }
     render()
 }
 

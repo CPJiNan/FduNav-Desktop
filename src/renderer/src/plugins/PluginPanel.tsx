@@ -297,7 +297,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         void run(() => api.installFromUrl(source), value => {
             setUrl('')
             setInstaller(null)
-            if (value) return showUpdatedState(value)
+            return showUpdatedState(value)
         })
     }
 
@@ -435,7 +435,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                 <div className="plugin-card-actions">
                                     {enabled && manifest.views?.app && !current &&
                                         <button type="button" className="secondary-button" disabled={blocked}
-                                                onClick={() => void run(() => api!.selectApplication(manifest.id), () => window.location.reload())}>使用整窗界面</button>}
+                                                onClick={() => {
+                                                    if (api) void run(() => api.selectApplication(manifest.id), () => { window.location.reload() })
+                                                }}>使用整窗界面</button>}
                                     <button type="button" className="secondary-button" disabled={blocked}
                                             onClick={() => {
                                                 if (enabled) update(() => api!.setEnabled(manifest.id, false))
