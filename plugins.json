@@ -31,6 +31,12 @@
       "name": "跑步模拟器",
       "description": "跑步模拟器：桌面端跑步模拟小工具，设置场景、圈数与配速即可开始一段模拟，可随时取消。",
       "repo": "https://github.com/luminescence-dev/FduNav-Plugin-RunSim"
+    },
+    {
+      "id": "com.github.narcissus.calendar",
+      "name": "桌面日历",
+      "description": "桌面半透明日历",
+      "repo": "https://github.com/luminescence-dev/FduNav-Plugin-Calendar"
     }
   ]
 }
