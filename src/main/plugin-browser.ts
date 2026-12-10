@@ -45,11 +45,13 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
     const collector = new ResponseCollector(contents.debugger, captureOrigins, check)
     let stopNetwork: (() => void) | undefined
     let cleanup: Promise<void> | undefined
+
     function closeFromEvent() {
         void close().catch(error => {
             console.error('无法清理插件网页会话', error)
         })
     }
+
     function close() {
         if (!cleanup) {
             parent.removeListener('closed', closeFromEvent)
@@ -62,6 +64,7 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
         }
         return cleanup
     }
+
     win.once('closed', closeFromEvent)
     parent.once('closed', closeFromEvent)
     signal.addEventListener('abort', closeFromEvent, {once: true})

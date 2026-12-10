@@ -450,10 +450,11 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                 </div>
                                 <div className="plugin-card-actions">
                                     {enabled && manifest.widgets?.map(widget => <button key={widget.id} type="button"
-                                        className="primary-button" disabled={blocked}
-                                        onClick={() => {
-                                            openWidget(manifest.id, widget.id)
-                                        }}>打开 {widget.title}</button>)}
+                                                                                        className="primary-button"
+                                                                                        disabled={blocked}
+                                                                                        onClick={() => {
+                                                                                            openWidget(manifest.id, widget.id)
+                                                                                        }}>打开 {widget.title}</button>)}
                                     {enabled && manifest.views?.app && !current &&
                                         <button type="button" className="secondary-button" disabled={blocked}
                                                 onClick={() => {

@@ -61,38 +61,3 @@ npm run build:win
 ```
 
 5. 修改 `plugins.json` 并提交 Pull Request。
-
-## 4. 通用插件桌面组件
-
-插件在清单中声明 `widgets` 权限及一个或多个桌面组件：
-
-```json
-{
-  "permissions": ["widgets"],
-  "widgets": [
-    {"id": "clock", "title": "时钟", "entry": "clock.html", "width": 360, "height": 240, "transparent": true}
-  ]
-}
-```
-
-组件通过 `connectPlugin()` 获得 SDK，运行界面为 `widget.<id>`。使用原有 iframe 隔离与权限检查。
-
-| SDK | 行为 |
-| --- | --- |
-| widgets.open(id) / show(id) | 创建或显示组件 |
-| widgets.hide(id) / close(id) | 隐藏或销毁组件 |
-| widgets.getState(id) / list() | 获取状态或本插件组件列表 |
-| widgets.setLocked(id, locked) | 锁定或请求用户确认解锁 |
-| widgets.setBounds(id, bounds) | 调整坐标、尺寸并限制在显示器工作区 |
-| widgets.setDragRegions(regions) | 设置当前组件拖动区域 |
-| widgets.setAlwaysOnTop(id, enabled) | 设置置顶 |
-| widgets.onChanged(callback) | 订阅本插件组件状态 |
-
-宿主保存组件显示状态、位置、锁定与置顶设置，重新启动时恢复可见组件。锁定时禁止组件发起修改，鼠标穿透；通过托盘或用户确认解锁。禁用或卸载插件时销毁窗口。透明组件使用独立窗口，不嵌入 Windows Explorer；部分平台对透明窗口的尺寸调整有限制。
-
-桌面组件仅获得清单声明的服务权限，组件窗口的插件管理接口只用于查询目录、说明和链接；安装、卸载、启用及安全模式管理应在主窗口完成。后台任务的领取、进度和完成仍仅由插件工作页处理。锁定或隐藏组件会取消该窗口发起的模型、网络代理请求和网页会话，不影响同一插件其他窗口的请求或后台任务。
-
-## 5. 通用模型生成
-
-声明 `llmGenerate` 权限即可调用 `client.llm.status()`、`complete({requestId,messages})`、`stream({requestId,messages}, onDelta)` 和 `cancel(requestId)`。
-messages 仅支持 system/user 角色；模型连接和凭据由宿主提供，不暴露 API Key，不执行工具调用。

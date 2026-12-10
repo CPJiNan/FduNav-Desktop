@@ -108,8 +108,13 @@ export function registerPluginScheme() {
 
 export async function registerPluginHandlers(register: RegisterBusinessHandler, accounts: AccountService,
                                              forum: CampusAuthService, showWindow: (() => BrowserWindow | null) | undefined,
-                                             options: {db: AppDatabase; llm: LlmSettingsService; mainWindow: () => BrowserWindow | null;
-                                                 prepareTray: () => void; changed: () => void}) {
+                                             options: {
+                                                 db: AppDatabase;
+                                                 llm: LlmSettingsService;
+                                                 mainWindow: () => BrowserWindow | null;
+                                                 prepareTray: () => void;
+                                                 changed: () => void
+                                             }) {
     const store = new PluginStore(join(app.getPath('userData'), 'plugins'))
     await store.load()
     let activeDownload: AbortController | null = null
@@ -249,12 +254,12 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     }, 'renderer')
     handle('widget-context', (_input, event) => widgets.context(event.sender), 'renderer')
     handle('widgets', (input, event) => {
-        const value = input as {pluginId?: unknown; action?: unknown; input?: unknown} | null
+        const value = input as { pluginId?: unknown; action?: unknown; input?: unknown } | null
         if (!value || !isPluginId(value.pluginId) || typeof value.action !== 'string' || !event.sender) throw new Error('桌面组件参数无效。')
         return widgets.invoke(value.pluginId, value.action, value.input, event.sender)
     }, 'renderer')
     handle('llm-generate', (input, event) => {
-        const value = input as {pluginId?: unknown; action?: unknown; input?: unknown} | null
+        const value = input as { pluginId?: unknown; action?: unknown; input?: unknown } | null
         if (!value || !isPluginId(value.pluginId) || typeof value.action !== 'string' || !event.sender) throw new Error('模型调用参数无效。')
         return generation.invoke(value.pluginId, value.action, value.input, event.sender)
     }, 'renderer')

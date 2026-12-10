@@ -81,9 +81,11 @@ function updateTrayMenu(target = tray) {
         {type: 'separator'},
         ...plugins?.widgets.trayItems() ?? [],
         {type: 'separator'},
-        {label: '退出 FduNav', click: () => {
-            app.quit()
-        }},
+        {
+            label: '退出 FduNav', click: () => {
+                app.quit()
+            }
+        },
     ]))
 }
 
@@ -214,9 +216,9 @@ function createWindow(): void {
 }
 
 const business = createBusinessHandlers((event, channel, input) => {
-    const window = senderWindow(event)
-    return window !== null && (window === mainWindow || plugins?.widgets.authorize(event, channel, input) === true)
-},
+        const window = senderWindow(event)
+        return window !== null && (window === mainWindow || plugins?.widgets.authorize(event, channel, input) === true)
+    },
     () => mainWindow && !mainWindow.isDestroyed() ? mainWindow : null)
 business.registerCli('app:quit', () => ({ok: true, data: null}))
 

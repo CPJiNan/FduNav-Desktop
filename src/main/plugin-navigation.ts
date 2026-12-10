@@ -16,7 +16,12 @@ function pluginId(url?: string): string | undefined {
 }
 
 export function restrictPluginNavigation(contents: WebContents, owner?: string) {
-    const allowed = (event: {isMainFrame: boolean; url: string; frame?: {url: string} | null; initiator?: {url: string} | null}) => {
+    const allowed = (event: {
+        isMainFrame: boolean;
+        url: string;
+        frame?: { url: string } | null;
+        initiator?: { url: string } | null
+    }) => {
         const frame = pluginId(event.frame?.url)
         const initiator = pluginId(event.initiator?.url)
         const source = owner ?? frame ?? initiator

@@ -196,7 +196,9 @@ export function PluginFrame({
                     } else if (name === 'window.maximized' && windowAccess && window.windowControls) {
                         unsubscribe = window.windowControls.onMaximizedChanged(publish)
                     } else if (name === 'widgets.changed' && manifest.permissions.includes('widgets') && window.pluginWidgets) {
-                        unsubscribe = window.pluginWidgets.onChanged(value => {if (value.pluginId === manifest.id) publish(value)})
+                        unsubscribe = window.pluginWidgets.onChanged(value => {
+                            if (value.pluginId === manifest.id) publish(value)
+                        })
                     } else {
                         unsubscribe = runtime.subscribe(manifest, name, publish)
                     }
@@ -360,9 +362,14 @@ export function PluginFrame({
                     onLoad={connect} onError={() => fail(`无法加载 ${spec.title}。`)} src={source} title={spec.title}
                     className="plugin-frame" inert={!ready || background || !!state?.widget?.locked}/>
             {ready && !state?.widget?.locked && regions.map(({x, y, width, height}, index) => <div aria-hidden="true"
-                                                                         className="plugin-drag-region"
-                                                                         key={index}
-                                                                         style={{left: x, top: y, width, height}}/>)}
+                                                                                                   className="plugin-drag-region"
+                                                                                                   key={index}
+                                                                                                   style={{
+                                                                                                       left: x,
+                                                                                                       top: y,
+                                                                                                       width,
+                                                                                                       height
+                                                                                                   }}/>)}
         </div>
     </>
 }

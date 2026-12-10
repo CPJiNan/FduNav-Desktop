@@ -8,7 +8,7 @@ import type {Compaction} from './chat-context'
 import {type AdditionalLlmPrompts, readAdditionalLlmPrompts} from '../shared/llm-prompts'
 import {defaultLlmResponseLimitMiB, isLlmResponseLimitMiB} from '../shared/llm'
 import type {Theme} from '../shared/accounts'
-import {type WidgetPreferences, validWidgetBounds} from '../shared/plugin-widgets'
+import {validWidgetBounds, type WidgetPreferences} from '../shared/plugin-widgets'
 import {type CloseAction, isCloseAction, normalizeSidebarItems, type SidebarItem} from '../shared/general-settings'
 import {
     isNoticeRefreshInterval,

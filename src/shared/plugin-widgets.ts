@@ -38,22 +38,35 @@ export interface WidgetHostContext {
 
 export interface PluginWidgetsAPI {
     open(id: string): Promise<WidgetState>
+
     close(id: string): Promise<WidgetState>
+
     show(id: string): Promise<WidgetState>
+
     hide(id: string): Promise<WidgetState>
+
     getState(id: string): Promise<WidgetState>
+
     setLocked(id: string, locked: boolean): Promise<WidgetState>
+
     onChanged(callback: (state: WidgetState) => void): Promise<() => void>
+
     setBounds(id: string, bounds: WidgetBounds): Promise<WidgetState>
+
     list(): Promise<WidgetState[]>
+
     setDragRegions(regions: PluginDragRegion[]): Promise<void>
+
     setAlwaysOnTop(id: string, enabled: boolean): Promise<WidgetState>
 }
 
 export interface PluginWidgetBridge {
     widget: boolean
+
     context(): Promise<Result<WidgetHostContext>>
+
     invoke(pluginId: string, action: string, input?: unknown): Promise<Result<unknown>>
+
     onChanged(callback: (state: WidgetState) => void): () => void
 }
 

@@ -144,7 +144,7 @@ export function connectPlugin(options: {
                     const {id, args} = value as { id: number; args: never[] }
                     subscribers.get(id)?.(...args)
                 } else if (name === 'llm-delta') {
-                    const delta = value as {requestId: string; text: string}
+                    const delta = value as { requestId: string; text: string }
                     streamListeners.get(delta.requestId)?.(delta.text)
                 }
             })

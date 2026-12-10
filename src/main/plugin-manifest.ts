@@ -5,9 +5,9 @@ import {
     pluginApiVersion,
     type PluginManifest,
     pluginOverrides,
+    type PluginPermission,
     pluginPermissions,
     type PluginServices,
-    type PluginPermission,
     type PluginView,
     pluginViews
 } from '../shared/plugins'
@@ -85,8 +85,10 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         if (!isLocalId(widget.id) || !text(widget.title, 48) || typeof widget.width !== 'number' ||
             typeof widget.height !== 'number' || !validWidgetSize(widget.width, widget.height) ||
             typeof widget.transparent !== 'boolean') throw new Error('桌面组件配置无效。')
-        return {id: widget.id, title: widget.title.trim(), entry: entry(widget.entry),
-            width: widget.width, height: widget.height, transparent: widget.transparent}
+        return {
+            id: widget.id, title: widget.title.trim(), entry: entry(widget.entry),
+            width: widget.width, height: widget.height, transparent: widget.transparent
+        }
     })
     if (widgets.length > 4 || new Set(widgets.map(widget => widget.id)).size !== widgets.length ||
         (widgets.length > 0 && !permissions.includes('widgets'))) throw new Error('桌面组件权限、数量或 ID 无效。')

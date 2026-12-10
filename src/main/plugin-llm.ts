@@ -63,13 +63,15 @@ export class PluginLlmManager {
             let content: string
             if (action === 'stream') {
                 let received = 0
-                const response = await this.stream(connection, value.messages, [], signal, {onDelta: text => {
-                    signal.throwIfAborted()
-                    received += text.length
-                    if (received > responseLimit) throw new Error('模型回复过长。')
-                    if (sender.isDestroyed()) throw new Error('插件连接已关闭。')
-                    sender.send('plugins:llm-delta', {pluginId, requestId: request.requestId, text})
-                }})
+                const response = await this.stream(connection, value.messages, [], signal, {
+                    onDelta: text => {
+                        signal.throwIfAborted()
+                        received += text.length
+                        if (received > responseLimit) throw new Error('模型回复过长。')
+                        if (sender.isDestroyed()) throw new Error('插件连接已关闭。')
+                        sender.send('plugins:llm-delta', {pluginId, requestId: request.requestId, text})
+                    }
+                })
                 if (response.tool_calls?.length || !response.content) throw new Error('模型未返回有效文本。')
                 content = response.content
             } else content = await this.complete(connection, value.messages, signal)

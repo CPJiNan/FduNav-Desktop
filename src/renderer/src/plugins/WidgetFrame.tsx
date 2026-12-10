@@ -1,10 +1,10 @@
 import {useEffect, useMemo, useState} from 'react'
 import type {WidgetHostContext} from '../../../shared/plugin-widgets'
 import {PluginFrame} from './PluginFrame'
-import {emptyPluginState, PluginRuntime, type PluginFrameSpec} from './runtime'
+import {emptyPluginState, type PluginFrameSpec, PluginRuntime} from './runtime'
 import '../styles/plugins.css'
 
-export function WidgetFrame({context}: {context: WidgetHostContext}) {
+export function WidgetFrame({context}: { context: WidgetHostContext }) {
     const [state, setState] = useState(context.state)
     const runtime = useMemo(() => new PluginRuntime(emptyPluginState), [])
     const spec = useMemo<PluginFrameSpec>(() => ({
