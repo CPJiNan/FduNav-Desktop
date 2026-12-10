@@ -34,6 +34,7 @@ function consentSignature(manifest: PluginManifest): string {
         accessPermissions: [...manifest.accessPermissions ?? []].sort(),
         views: Object.entries(manifest.views ?? {}).sort(([left], [right]) => left.localeCompare(right)),
         pages: (manifest.pages ?? []).map(page => [page.id, page.entry]).sort(([left], [right]) => left.localeCompare(right)),
+        widgets: (manifest.widgets ?? []).map(widget => [widget.id, widget.entry, widget.width, widget.height, widget.transparent]).sort(),
         operations: manifest.operations ? {
             entry: manifest.operations.entry,
             overrides: [...(manifest.operations.overrides ?? [])].sort(),

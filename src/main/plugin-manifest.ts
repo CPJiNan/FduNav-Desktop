@@ -7,6 +7,7 @@ import {
     pluginOverrides,
     pluginPermissions,
     type PluginServices,
+    type PluginPermission,
     type PluginView,
     pluginViews
 } from '../shared/plugins'
@@ -62,7 +63,7 @@ export function parsePluginManifest(value: unknown): PluginManifest {
     const {id, name, version, description} = input
     if (!isPluginId(id) || !text(name, 80) || !text(version, 40) ||
         (description !== undefined && !text(description, 280))) throw new Error('插件的 ID、名称、版本或简介格式无效。')
-    const permissions = uniqueList(input.permissions, (item): item is keyof PluginServices =>
+    const permissions = uniqueList(input.permissions, (item): item is PluginPermission =>
         typeof item === 'string' && Object.hasOwn(pluginPermissions, item), '服务权限')
     const views: PluginManifest['views'] = {}
     if (input.views !== undefined) {
@@ -78,6 +79,17 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         return {id: page.id, title: page.title.trim(), entry: entry(page.entry), icon: pageIcon(page.icon)}
     })
     if (new Set(pages.map(page => page.id)).size !== pages.length) throw new Error('插件页面 ID 重复。')
+
+    const widgets = uniqueList(input.widgets, (item): item is Record<string, unknown> => !!record(item), '桌面组件').map(widget => {
+        if (!isLocalId(widget.id) || !text(widget.title, 48) || typeof widget.width !== 'number' ||
+            typeof widget.height !== 'number' || !Number.isSafeInteger(widget.width) || !Number.isSafeInteger(widget.height) ||
+            widget.width < 160 || widget.width > 8192 || widget.height < 120 || widget.height > 8192 ||
+            typeof widget.transparent !== 'boolean') throw new Error('桌面组件配置无效。')
+        return {id: widget.id, title: widget.title.trim(), entry: entry(widget.entry),
+            width: widget.width, height: widget.height, transparent: widget.transparent}
+    })
+    if (widgets.length > 4 || new Set(widgets.map(widget => widget.id)).size !== widgets.length ||
+        (widgets.length > 0 && !permissions.includes('widgets'))) throw new Error('桌面组件权限、数量或 ID 无效。')
 
     let operations: PluginManifest['operations']
     if (input.operations !== undefined) {
@@ -96,7 +108,7 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         }
         operations = {entry: entry(declared.entry), overrides, commands, tasks: taskTypes}
     }
-    if (!Object.keys(views).length && !pages.length && !operations) throw new Error('插件需提供界面、页面或操作。')
+    if (!Object.keys(views).length && !pages.length && !widgets.length && !operations) throw new Error('插件需提供界面、页面、组件或操作。')
     return {
         apiVersion: pluginApiVersion,
         id,
@@ -109,11 +121,13 @@ export function parsePluginManifest(value: unknown): PluginManifest {
             typeof item === 'string' && Object.hasOwn(accessLabels, item), '外部访问权限'),
         views,
         pages,
+        widgets,
         operations
     }
 }
 
 export function pluginEntries(manifest: PluginManifest): string[] {
     return [...Object.values(manifest.views ?? {}), ...manifest.pages?.map(page => page.entry) ?? [],
+        ...manifest.widgets?.map(widget => widget.entry) ?? [],
         ...manifest.operations ? [manifest.operations.entry] : []]
 }

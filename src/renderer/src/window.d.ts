@@ -5,6 +5,8 @@ import type {
     PluginStorageBridge,
     WindowControlsAPI
 } from '../../shared/plugins'
+import type {PluginWidgetBridge} from '../../shared/plugin-widgets'
+import type {PluginLlmBridge} from '../../shared/plugin-llm'
 
 declare global {
     interface Window extends Partial<PluginServices> {
@@ -13,5 +15,7 @@ declare global {
         pluginStorage?: PluginStorageBridge
         pluginSecrets?: PluginSecretsBridge
         windowControls?: WindowControlsAPI
+        pluginWidgets?: PluginWidgetBridge
+        pluginLlm?: PluginLlmBridge
     }
 }

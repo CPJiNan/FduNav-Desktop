@@ -6,6 +6,8 @@ import type {SourcesAPI} from '../shared/sources'
 import type {LlmAPI} from '../shared/llm'
 import type {TimetableAPI} from '../shared/timetable'
 import type {CalendarAPI} from '../shared/calendar'
+import type {PluginWidgetBridge, WidgetState} from '../shared/plugin-widgets'
+import type {PluginLlmBridge, PluginLlmDelta} from '../shared/plugin-llm'
 import type {PluginTasksAPI} from '../shared/plugin-tasks'
 import type {TodosAPI} from '../shared/todos'
 import type {GeneralSettingsAPI, SidebarItem} from '../shared/general-settings'
@@ -156,11 +158,22 @@ const todos: TodosAPI = {
     list: () => ipcRenderer.invoke('todos:list'),
     save: input => ipcRenderer.invoke('todos:save', input),
     remove: id => ipcRenderer.invoke('todos:remove', id),
+    onChanged: callback => {
+        const listener = () => callback()
+        ipcRenderer.on('agenda:changed', listener)
+        return () => ipcRenderer.removeListener('agenda:changed', listener)
+    },
 }
 
 const calendar: CalendarAPI = {
     list: () => ipcRenderer.invoke('calendar:list'),
     save: input => ipcRenderer.invoke('calendar:save', input),
+    saveMany: input => ipcRenderer.invoke('calendar:save-many', input),
+    onChanged: callback => {
+        const listener = () => callback()
+        ipcRenderer.on('agenda:changed', listener)
+        return () => ipcRenderer.removeListener('agenda:changed', listener)
+    },
     remove: id => ipcRenderer.invoke('calendar:remove', id),
     syncExams: () => ipcRenderer.invoke('calendar:sync-exams'),
 }
@@ -286,6 +299,29 @@ const plugins: PluginManagerAPI = {
     exitSafeMode: () => ipcRenderer.invoke('plugins:exit-safe-mode'),
 }
 
+const widgetRenderer = process.argv.includes('--fdunav-plugin-widget')
+const pluginWidgets: PluginWidgetBridge = {
+    widget: widgetRenderer,
+    context: () => ipcRenderer.invoke('plugins:widget-context'),
+    invoke: (pluginId, action, input) => ipcRenderer.invoke('plugins:widgets', {pluginId, action, input}),
+    onChanged: callback => {
+        const listener = (_event: IpcRendererEvent, state: WidgetState) => callback(state)
+        ipcRenderer.on('plugins:widget-changed', listener)
+        return () => ipcRenderer.removeListener('plugins:widget-changed', listener)
+    }
+}
+contextBridge.exposeInMainWorld('pluginWidgets', pluginWidgets)
+
+const pluginLlm: PluginLlmBridge = {
+    invoke: (pluginId, action, input) => ipcRenderer.invoke('plugins:llm-generate', {pluginId, action, input}),
+    onDelta: callback => {
+        const listener = (_event: IpcRendererEvent, delta: PluginLlmDelta) => callback(delta)
+        ipcRenderer.on('plugins:llm-delta', listener)
+        return () => ipcRenderer.removeListener('plugins:llm-delta', listener)
+    }
+}
+contextBridge.exposeInMainWorld('pluginLlm', pluginLlm)
+
 const services: PluginServices = {
     accounts, appInfo, calendar, campusCard, chat, dailyReport: daily, generalSettings, library, llm, mail, memory,
     messagePreferences, notices, tasks, notificationSettings, plugins, research, sources, timetable, todos, weather
@@ -326,4 +362,4 @@ const windowControls: WindowControlsAPI = {
         return () => ipcRenderer.removeListener('window:maximized-changed', listener)
     },
 }
-contextBridge.exposeInMainWorld('windowControls', windowControls)
+if (!widgetRenderer) contextBridge.exposeInMainWorld('windowControls', windowControls)

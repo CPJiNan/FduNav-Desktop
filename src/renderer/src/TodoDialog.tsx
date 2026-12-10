@@ -1,15 +1,16 @@
-import {useEffect, useRef} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import type {TodoInput} from '../../shared/todos'
 import {type CalendarReminderMinutes, calendarReminderOptions} from '../../shared/calendar-reminders'
 import {Icon} from './Icon'
 import './styles/calendar.css'
 
-export function TodoDialog({draft, busy, error, onChange, onSave, onClose}: {
+export function TodoDialog({draft, busy, error, onChange, onSave, onClose, onRemove}: {
     draft: TodoInput; busy: boolean; error: string;
-    onChange: (draft: TodoInput) => void; onSave: () => void; onClose: () => void
+    onChange: (draft: TodoInput) => void; onSave: () => void; onClose: () => void; onRemove?: () => void
 }) {
     const dialog = useRef<HTMLDialogElement>(null)
     const title = useRef<HTMLInputElement>(null)
+    const [confirmRemove, setConfirmRemove] = useState(false)
     useEffect(() => {
         dialog.current?.showModal()
         title.current?.focus()
@@ -59,6 +60,9 @@ export function TodoDialog({draft, busy, error, onChange, onSave, onClose}: {
                                  onChange={event => onChange({...draft, notes: event.target.value})}/></label>
             {error && <p className="account-error" role="alert">{error}</p>}
             <div className="calendar-dialog-actions">
+                {draft.id && onRemove && <button type="button" className="secondary-button calendar-delete" disabled={busy}
+                    onClick={() => confirmRemove ? onRemove() : setConfirmRemove(true)}>
+                    {confirmRemove ? '确认删除' : '删除'}</button>}
                 <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>取消</button>
                 <button type="submit" className="primary-button" disabled={busy}>{busy ? '正在保存…' : '保存'}</button>
             </div>

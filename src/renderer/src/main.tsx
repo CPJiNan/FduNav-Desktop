@@ -8,6 +8,7 @@ import {PluginReadmes} from './plugins/PluginReadme'
 import {emptyPluginState, PluginRuntime} from './plugins/runtime'
 import './styles/base.css'
 import {initializeTheme} from './theme'
+import {WidgetFrame} from './plugins/WidgetFrame'
 
 type ManagerRequest = OpenPluginManagerEvent & { seq: number }
 
@@ -42,6 +43,14 @@ function Root({runtime, managerRequest, returnToApp, startupError}: {
 }
 
 async function start() {
+    if (window.pluginWidgets?.widget) {
+        document.documentElement.classList.add('plugin-widget-root')
+        const root = createRoot(document.getElementById('root')!)
+        const result = await window.pluginWidgets.context()
+        root.render(result.ok ? <StrictMode><WidgetFrame context={result.data}/></StrictMode>
+            : <div className="plugin-widget-error" role="alert">{result.error}</div>)
+        return
+    }
     const api = window.fdunavServices?.plugins
     let managerRequest: ManagerRequest | null = null
     let render: (() => void) | undefined

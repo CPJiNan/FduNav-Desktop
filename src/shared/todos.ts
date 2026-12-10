@@ -35,6 +35,8 @@ export interface TodosAPI {
 
     list(): Promise<Result<Todo[]>>
 
+    onChanged(callback: () => void): () => void
+
     save(input: TodoInput): Promise<Result<Todo>>
 
     remove(id: string): Promise<Result<null>>

@@ -57,6 +57,7 @@ function pluginTags(plugin: InstalledPlugin) {
         if (view !== 'app') tags.push({label: '替换', value: viewLabels[view as PluginView]})
     }
     for (const page of manifest.pages ?? []) tags.push({label: '页面', value: page.title})
+    for (const widget of manifest.widgets ?? []) tags.push({label: '桌面组件', value: widget.title})
     for (const override of manifest.operations?.overrides ?? []) tags.push({label: '覆盖', value: override})
     for (const command of manifest.operations?.commands ?? []) tags.push({label: '命令', value: command})
     return tags
@@ -433,6 +434,11 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                     <span>权限</span>{permissions.length ? permissions.join('、') : '无'}
                                 </p>
                                 <div className="plugin-card-actions">
+                                    {enabled && manifest.widgets?.map(widget => <button key={widget.id} type="button"
+                                        className="secondary-button" disabled={blocked}
+                                        onClick={() => void window.pluginWidgets?.invoke(manifest.id, 'open', {id: widget.id})
+                                            .then(result => {if (!result.ok) setError(result.error)})
+                                            .catch(() => setError('无法显示桌面组件。'))}>显示 {widget.title}</button>)}
                                     {enabled && manifest.views?.app && !current &&
                                         <button type="button" className="secondary-button" disabled={blocked}
                                                 onClick={() => {
