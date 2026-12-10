@@ -325,8 +325,6 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         <header className="plugins-header">
             <div className="plugins-heading">
                 <h2 className="settings-panel-title">插件</h2>
-            </div>
-            <div className="plugins-header-actions">
                 <div className="plugins-tabs" role="group" aria-label="插件视图">
                     <button type="button" className="plugins-tab" aria-pressed={tab === 'local'}
                             onClick={() => setTab('local')}>插件管理
@@ -335,6 +333,8 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                             onClick={() => setTab('market')}>插件市场
                     </button>
                 </div>
+            </div>
+            <div className="plugins-header-actions">
                 <button type="button" className="secondary-button" disabled={blocked}
                         onClick={() => void refresh()}><Icon name="refresh"/>{busy && !loading ? '刷新中…' : '刷新'}
                 </button>
@@ -423,16 +423,18 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                         {enabled ? '已启用' : '已禁用'}
                                     </span>
                                 </div>
-                                <p className="plugin-card-description">{manifest.description ?? '该插件未提供说明。'}</p>
-                                <p className="plugin-card-detail">
-                                    <span>版本</span>v{manifest.version}
-                                </p>
-                                {capabilities && <p className="plugin-card-detail">
-                                    <span>能力</span>{capabilities}
-                                </p>}
-                                <p className="plugin-card-detail">
-                                    <span>权限</span>{permissions.length ? permissions.join('、') : '无'}
-                                </p>
+                                <div className="plugin-card-body">
+                                    <p className="plugin-card-description">{manifest.description ?? '该插件未提供说明。'}</p>
+                                    <p className="plugin-card-detail">
+                                        <span>版本</span>v{manifest.version}
+                                    </p>
+                                    {capabilities && <p className="plugin-card-detail">
+                                        <span>能力</span>{capabilities}
+                                    </p>}
+                                    <p className="plugin-card-detail">
+                                        <span>权限</span>{permissions.length ? permissions.join('、') : '无'}
+                                    </p>
+                                </div>
                                 <div className="plugin-card-actions">
                                     {enabled && manifest.widgets?.map(widget => <button key={widget.id} type="button"
                                         className="secondary-button" disabled={blocked}
@@ -495,10 +497,12 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                         已安装
                                     </span>}
                                 </div>
-                                <p className="plugin-card-description">{item.description}</p>
-                                {installed && <p className="plugin-card-detail">
-                                    <span>版本</span>v{installed.manifest.version}
-                                </p>}
+                                <div className="plugin-card-body">
+                                    <p className="plugin-card-description">{item.description}</p>
+                                    {installed && <p className="plugin-card-detail">
+                                        <span>版本</span>v{installed.manifest.version}
+                                    </p>}
+                                </div>
                                 <div className="plugin-card-actions">
                                     <button type="button" className="secondary-button plugin-repo-button"
                                             title={item.repo}
