@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-02T04:42:12Z",
+  "updatedAt": "2026-12-08T00:00:00Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
@@ -19,6 +19,12 @@
       "name": "树洞推荐",
       "description": "树洞帖子、离线语义推荐、自定义专区与推荐仪表盘。",
       "repo": "https://github.com/Avenirlogos/FduNav-Plugin-Treehole"
+    },
+    {
+      "id": "io.github.greencherry2108.course-insights",
+      "name": "课程评价",
+      "description": "结合旦挞课评与树洞上下文，整理有原文依据的课程和教师评价，过滤资料交易。",
+      "repo": "https://github.com/Greencherry2108/FduNav-Plugin-CourseInsights"
     }
   ]
 }
