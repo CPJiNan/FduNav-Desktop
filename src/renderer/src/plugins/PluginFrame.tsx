@@ -1,6 +1,8 @@
 import {type ReactNode, useEffect, useRef, useState} from 'react'
 import {PluginConnection} from '../../../plugin-sdk/connection'
 import type {PluginHandshake} from '../../../plugin-sdk'
+import {PluginLlmConnection} from './llm-connection'
+import {validDragRegion} from '../../../shared/plugin-widgets'
 import {
     pluginApiVersion,
     type PluginDragRegion,
@@ -50,6 +52,7 @@ export function pluginPageLinks(runtime: PluginRuntime, pluginId: string): Plugi
 
 const startupTimeout = 8_000
 const frameState = (state: PluginViewState | undefined, spec: PluginFrameSpec, runtime: PluginRuntime): PluginViewState => ({
+    widget: spec.surface.startsWith('widget.') ? state?.widget : undefined,
     setup: state?.setup,
     calendarView: state?.calendarView,
     notice: spec.manifest.permissions.includes('notices') ? state?.notice : undefined,
@@ -61,21 +64,13 @@ const frameState = (state: PluginViewState | undefined, spec: PluginFrameSpec, r
 })
 
 function dragRegion(input: unknown): PluginDragRegion {
-    const fields = ['x', 'y', 'width', 'height'] as const
-    const region = input as Record<(typeof fields)[number], unknown> | null
-    if (!region || typeof region !== 'object' || fields.some(key => typeof region[key] !== 'number' ||
-        !Number.isFinite(region[key]) || region[key] < 0 || region[key] > 20_000)) throw new Error('窗口拖动区无效。')
-    return {
-        x: region.x as number,
-        y: region.y as number,
-        width: region.width as number,
-        height: region.height as number
-    }
+    if (!validDragRegion(input)) throw new Error('插件拖动区域无效。')
+    return {x: input.x, y: input.y, width: input.width, height: input.height}
 }
 
 function dragRegions(input: unknown): PluginDragRegion[] {
     if (!Array.isArray(input) || input.length > 16) throw new Error('窗口拖动区无效。')
-    return input.map(dragRegion)
+    return Array.from(input, dragRegion)
 }
 
 export function PluginFrame({
@@ -99,6 +94,7 @@ export function PluginFrame({
     const {manifest, surface} = spec
     const windowAccess = surface === 'app' || surface === 'titlebar'
     const background = surface === 'operations'
+    const widgetSurface = surface.startsWith('widget.')
 
     useEffect(() => {
         latest.current = {state, onNavigate, onError, pageActions, pageNavigation}
@@ -140,6 +136,8 @@ export function PluginFrame({
         let started = false
         let closed = false
         const claims = new Set<string>()
+        const llm = manifest.permissions.includes('llmGenerate') && window.pluginLlm
+            ? new PluginLlmConnection(window.pluginLlm, manifest.id) : undefined
         const release = (taskId: string) => {
             void runtime.tasks(manifest, 'finish', {taskId, error: '插件工作页已关闭。'}).catch(() => undefined)
         }
@@ -147,6 +145,20 @@ export function PluginFrame({
             switch (request) {
                 case 'call':
                     return runtime.call(manifest, name, input)
+                case 'widgets': {
+                    const bridge = window.pluginWidgets
+                    if (!bridge || !manifest.permissions.includes('widgets') || typeof name !== 'string') throw new Error('插件缺少桌面组件权限。')
+                    if (name === 'setDragRegions' && !widgetSurface) throw new Error('当前界面不是桌面组件。')
+                    const regions = name === 'setDragRegions' ? dragRegions(input) : undefined
+                    const result = await bridge.invoke(manifest.id, name, input)
+                    if (!result.ok) throw new Error(result.error)
+                    if (regions) setRegions(regions)
+                    return result.data
+                }
+                case 'llm': {
+                    if (!llm) throw new Error('插件缺少模型生成权限。')
+                    return llm.invoke(name, input)
+                }
                 case 'access': {
                     if (!window.pluginAccess || typeof name !== 'string') throw new Error('插件访问接口不可用')
                     const result = await window.pluginAccess.access(manifest.id, name, input)
@@ -183,6 +195,8 @@ export function PluginFrame({
                         unsubscribe = navigation.subscribe(publish as (route: PluginRoute) => void)
                     } else if (name === 'window.maximized' && windowAccess && window.windowControls) {
                         unsubscribe = window.windowControls.onMaximizedChanged(publish)
+                    } else if (name === 'widgets.changed' && manifest.permissions.includes('widgets') && window.pluginWidgets) {
+                        unsubscribe = window.pluginWidgets.onChanged(value => {if (value.pluginId === manifest.id) publish(value)})
                     } else {
                         unsubscribe = runtime.subscribe(manifest, name, publish)
                     }
@@ -310,11 +324,15 @@ export function PluginFrame({
             setReady(true)
         }, () => {
             closed = true
+            llm?.close()
             for (const id of claims) release(id)
             claims.clear()
             for (const unsubscribe of subscriptions.values()) unsubscribe()
             subscriptions.clear()
             if (peer.current === connection) fail(`${spec.title} 的连接已关闭。`)
+        })
+        llm?.subscribe(delta => {
+            connection.signal('llm-delta', delta)
         })
         peer.current = connection
         const handshake: PluginHandshake = {
@@ -336,12 +354,12 @@ export function PluginFrame({
     const source = `${pluginOrigin(manifest.id)}/${spec.entry.split('/').map(encodeURIComponent).join('/')}`
     return <>{preserved}
         <div
-            className={`plugin-host plugin-host-${surface === 'app' || surface === 'titlebar' || background ? surface : 'view'}`}>
+            className={`plugin-host plugin-host-${widgetSurface ? 'widget' : surface === 'app' || surface === 'titlebar' || background ? surface : 'view'}`}>
             {!ready && !background && <p className="plugin-loading" role="status">正在加载 {spec.title}…</p>}
             <iframe ref={frame} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"
                     onLoad={connect} onError={() => fail(`无法加载 ${spec.title}。`)} src={source} title={spec.title}
-                    className="plugin-frame" inert={!ready || background}/>
-            {ready && regions.map(({x, y, width, height}, index) => <div aria-hidden="true"
+                    className="plugin-frame" inert={!ready || background || !!state?.widget?.locked}/>
+            {ready && !state?.widget?.locked && regions.map(({x, y, width, height}, index) => <div aria-hidden="true"
                                                                          className="plugin-drag-region"
                                                                          key={index}
                                                                          style={{left: x, top: y, width, height}}/>)}

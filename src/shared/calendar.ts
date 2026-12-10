@@ -30,6 +30,10 @@ export interface CalendarAPI {
 
     save(input: CalendarEventInput): Promise<Result<CalendarEvent>>
 
+    saveMany(input: CalendarEventInput[]): Promise<Result<CalendarEvent[]>>
+
+    onChanged(callback: () => void): () => void
+
     remove(id: string): Promise<Result<null>>
 
     syncExams(): Promise<Result<{ added: number; updated: number; removed: number; total: number }>>

@@ -45,6 +45,10 @@ export function registerCalendarHandlers(db: AppDatabase, accounts: AccountServi
     }
 
     handle('calendar:save', save)
+    handle('calendar:save-many', (username, input) => {
+        if (!Array.isArray(input) || !input.length || input.length > 32) throw new AuthError('请提供 1–32 条日程。')
+        return db.transaction(() => input.map(item => save(username, item)))
+    })
     handle('calendar:remove', remove)
 
     register('calendar:sync-exams', async (_event): Promise<Result<{

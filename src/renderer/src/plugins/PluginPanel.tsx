@@ -57,6 +57,7 @@ function pluginTags(plugin: InstalledPlugin) {
         if (view !== 'app') tags.push({label: '替换', value: viewLabels[view as PluginView]})
     }
     for (const page of manifest.pages ?? []) tags.push({label: '页面', value: page.title})
+    for (const widget of manifest.widgets ?? []) tags.push({label: '桌面组件', value: widget.title})
     for (const override of manifest.operations?.overrides ?? []) tags.push({label: '覆盖', value: override})
     for (const command of manifest.operations?.commands ?? []) tags.push({label: '命令', value: command})
     return tags
@@ -140,6 +141,19 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     const [marketError, setMarketError] = useState('')
     const [marketLoading, setMarketLoading] = useState(!!api)
     const [download, setDownload] = useState<PluginDownloadProgress | null>(null)
+
+    function openWidget(pluginId: string, widgetId: string) {
+        const bridge = window.pluginWidgets
+        if (!bridge) {
+            setError('无法打开桌面组件。')
+            return
+        }
+        void bridge.invoke(pluginId, 'open', {id: widgetId}).then(result => {
+            if (!result.ok) setError(result.error)
+        }).catch(() => {
+            setError('无法打开桌面组件。')
+        })
+    }
 
     useEffect(() => {
         setTab(initialTab)
@@ -324,8 +338,6 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         <header className="plugins-header">
             <div className="plugins-heading">
                 <h2 className="settings-panel-title">插件</h2>
-            </div>
-            <div className="plugins-header-actions">
                 <div className="plugins-tabs" role="group" aria-label="插件视图">
                     <button type="button" className="plugins-tab" aria-pressed={tab === 'local'}
                             onClick={() => setTab('local')}>插件管理
@@ -334,6 +346,8 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                             onClick={() => setTab('market')}>插件市场
                     </button>
                 </div>
+            </div>
+            <div className="plugins-header-actions">
                 <button type="button" className="secondary-button" disabled={blocked}
                         onClick={() => void refresh()}><Icon name="refresh"/>{busy && !loading ? '刷新中…' : '刷新'}
                 </button>
@@ -422,17 +436,24 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                         {enabled ? '已启用' : '已禁用'}
                                     </span>
                                 </div>
-                                <p className="plugin-card-description">{manifest.description ?? '该插件未提供说明。'}</p>
-                                <p className="plugin-card-detail">
-                                    <span>版本</span>v{manifest.version}
-                                </p>
-                                {capabilities && <p className="plugin-card-detail">
-                                    <span>能力</span>{capabilities}
-                                </p>}
-                                <p className="plugin-card-detail">
-                                    <span>权限</span>{permissions.length ? permissions.join('、') : '无'}
-                                </p>
+                                <div className="plugin-card-body">
+                                    <p className="plugin-card-description">{manifest.description ?? '该插件未提供说明。'}</p>
+                                    <p className="plugin-card-detail">
+                                        <span>版本</span>v{manifest.version}
+                                    </p>
+                                    {capabilities && <p className="plugin-card-detail">
+                                        <span>能力</span>{capabilities}
+                                    </p>}
+                                    <p className="plugin-card-detail">
+                                        <span>权限</span>{permissions.length ? permissions.join('、') : '无'}
+                                    </p>
+                                </div>
                                 <div className="plugin-card-actions">
+                                    {enabled && manifest.widgets?.map(widget => <button key={widget.id} type="button"
+                                        className="primary-button" disabled={blocked}
+                                        onClick={() => {
+                                            openWidget(manifest.id, widget.id)
+                                        }}>打开 {widget.title}</button>)}
                                     {enabled && manifest.views?.app && !current &&
                                         <button type="button" className="secondary-button" disabled={blocked}
                                                 onClick={() => {
@@ -489,11 +510,19 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                         已安装
                                     </span>}
                                 </div>
-                                <p className="plugin-card-description">{item.description}</p>
-                                {installed && <p className="plugin-card-detail">
-                                    <span>版本</span>v{installed.manifest.version}
-                                </p>}
+                                <div className="plugin-card-body">
+                                    <p className="plugin-card-description">{item.description}</p>
+                                    {installed && <p className="plugin-card-detail">
+                                        <span>版本</span>v{installed.manifest.version}
+                                    </p>}
+                                </div>
                                 <div className="plugin-card-actions">
+                                    {installed?.enabled && installed.manifest.widgets?.map(widget =>
+                                        <button key={widget.id} type="button" className="primary-button"
+                                                disabled={!api || busy}
+                                                onClick={() => {
+                                                    openWidget(installed.manifest.id, widget.id)
+                                                }}>打开 {widget.title}</button>)}
                                     <button type="button" className="secondary-button plugin-repo-button"
                                             title={item.repo}
                                             onClick={() => void api?.openLink(item.repo).then(result => {

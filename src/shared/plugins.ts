@@ -18,6 +18,7 @@ import type {SourcesAPI} from './sources'
 import type {TimetableAPI} from './timetable'
 import type {TodosAPI} from './todos'
 import type {WeatherAPI} from './weather'
+import type {PluginWidget, WidgetState} from './plugin-widgets'
 
 export const pluginApiVersion = 1
 export const pluginScheme = 'fdunav-plugin'
@@ -46,7 +47,9 @@ export interface PluginServices {
     weather: WeatherAPI
 }
 
-export const pluginPermissions: Record<keyof PluginServices, string> = {
+export type PluginPermission = keyof PluginServices | 'widgets' | 'llmGenerate'
+
+export const pluginPermissions: Record<PluginPermission, string> = {
     accounts: '账号状态与主题',
     appInfo: '应用信息',
     calendar: '日历',
@@ -67,7 +70,9 @@ export const pluginPermissions: Record<keyof PluginServices, string> = {
     sources: '消息来源',
     timetable: '课表',
     todos: '待办',
-    weather: '天气'
+    weather: '天气',
+    widgets: '桌面组件与独立窗口',
+    llmGenerate: '调用宿主模型生成文本'
 }
 
 type ServiceMethod<T> = Extract<keyof T, string>
@@ -101,7 +106,7 @@ export const pluginViews: readonly PluginView[] = [
     ...pluginBuiltinSettings.map(id => `settings.${id}` as const)
 ]
 export type PluginRoute = `page.${BuiltinPage}` | `settings.${BuiltinSetting | 'plugins'}` | `plugin.${string}`
-export type PluginSurface = PluginView | `plugin.${string}` | 'operations'
+export type PluginSurface = PluginView | `plugin.${string}` | `widget.${string}` | 'operations'
 
 export const iconNames = [
     'search', 'mail', 'refresh', 'reset', 'map-pin', 'external', 'chevron', 'user', 'notices', 'calendar',
@@ -140,9 +145,10 @@ export interface PluginManifest {
     name: string
     version: string
     description?: string
-    permissions: (keyof PluginServices)[]
+    permissions: PluginPermission[]
     views?: Partial<Record<PluginView, string>>
     pages?: PluginPage[]
+    widgets?: PluginWidget[]
     operations?: { entry: string; overrides?: PluginOverride[]; commands?: string[]; tasks?: string[] }
 }
 
@@ -288,6 +294,7 @@ export interface WindowControlsAPI {
 }
 
 export interface PluginViewState {
+    widget?: WidgetState
     setup?: 'login' | 'preferences'
     calendarView?: CalendarView
     notice?: Notice | null

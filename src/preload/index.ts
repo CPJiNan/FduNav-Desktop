@@ -6,6 +6,8 @@ import type {SourcesAPI} from '../shared/sources'
 import type {LlmAPI} from '../shared/llm'
 import type {TimetableAPI} from '../shared/timetable'
 import type {CalendarAPI} from '../shared/calendar'
+import type {PluginWidgetBridge, WidgetState} from '../shared/plugin-widgets'
+import type {PluginLlmBridge, PluginLlmDelta} from '../shared/plugin-llm'
 import type {PluginTasksAPI} from '../shared/plugin-tasks'
 import type {TodosAPI} from '../shared/todos'
 import type {GeneralSettingsAPI, SidebarItem} from '../shared/general-settings'
@@ -156,11 +158,26 @@ const todos: TodosAPI = {
     list: () => ipcRenderer.invoke('todos:list'),
     save: input => ipcRenderer.invoke('todos:save', input),
     remove: id => ipcRenderer.invoke('todos:remove', id),
+    onChanged: callback => {
+        const listener = () => {
+            callback()
+        }
+        ipcRenderer.on('agenda:changed', listener)
+        return () => ipcRenderer.removeListener('agenda:changed', listener)
+    },
 }
 
 const calendar: CalendarAPI = {
     list: () => ipcRenderer.invoke('calendar:list'),
     save: input => ipcRenderer.invoke('calendar:save', input),
+    saveMany: input => ipcRenderer.invoke('calendar:save-many', input),
+    onChanged: callback => {
+        const listener = () => {
+            callback()
+        }
+        ipcRenderer.on('agenda:changed', listener)
+        return () => ipcRenderer.removeListener('agenda:changed', listener)
+    },
     remove: id => ipcRenderer.invoke('calendar:remove', id),
     syncExams: () => ipcRenderer.invoke('calendar:sync-exams'),
 }
@@ -286,16 +303,60 @@ const plugins: PluginManagerAPI = {
     exitSafeMode: () => ipcRenderer.invoke('plugins:exit-safe-mode'),
 }
 
+const widgetRenderer = process.argv.includes('--fdunav-plugin-widget')
+const widgetPermissions = new Set(process.argv.find(value => value.startsWith('--fdunav-widget-permissions='))
+    ?.slice('--fdunav-widget-permissions='.length).split(',') ?? [])
+const pluginWidgets: PluginWidgetBridge = {
+    widget: widgetRenderer,
+    context: () => ipcRenderer.invoke('plugins:widget-context'),
+    invoke: (pluginId, action, input) => ipcRenderer.invoke('plugins:widgets', {pluginId, action, input}),
+    onChanged: callback => {
+        const listener = (_event: IpcRendererEvent, state: WidgetState) => {
+            callback(state)
+        }
+        ipcRenderer.on('plugins:widget-changed', listener)
+        return () => ipcRenderer.removeListener('plugins:widget-changed', listener)
+    }
+}
+contextBridge.exposeInMainWorld('pluginWidgets', pluginWidgets)
+
+const pluginLlm: PluginLlmBridge = {
+    invoke: (pluginId, action, input) => ipcRenderer.invoke('plugins:llm-generate', {pluginId, action, input}),
+    onDelta: callback => {
+        const listener = (_event: IpcRendererEvent, delta: PluginLlmDelta) => {
+            callback(delta)
+        }
+        ipcRenderer.on('plugins:llm-delta', listener)
+        return () => ipcRenderer.removeListener('plugins:llm-delta', listener)
+    }
+}
+if (!widgetRenderer || widgetPermissions.has('llmGenerate')) contextBridge.exposeInMainWorld('pluginLlm', pluginLlm)
+
 const services: PluginServices = {
     accounts, appInfo, calendar, campusCard, chat, dailyReport: daily, generalSettings, library, llm, mail, memory,
     messagePreferences, notices, tasks, notificationSettings, plugins, research, sources, timetable, todos, weather
 }
-contextBridge.exposeInMainWorld('fdunavServices', services)
+const widgetServices: Record<string, object> = Object.fromEntries(Object.entries(services).filter(([name]) => widgetPermissions.has(name)))
+if (widgetPermissions.has('plugins')) widgetServices.plugins = {
+    get: startup => plugins.get(startup),
+    hasReadme: id => plugins.hasReadme(id),
+    readme: id => plugins.readme(id),
+    openLink: url => plugins.openLink(url),
+    market: force => plugins.market(force),
+    stars: repo => plugins.stars(repo)
+} satisfies Pick<PluginManagerAPI, 'get' | 'hasReadme' | 'readme' | 'openLink' | 'market' | 'stars'>
+if (widgetPermissions.has('tasks')) widgetServices.tasks = {
+    start: input => tasks.start(input),
+    list: pluginId => tasks.list(pluginId),
+    get: input => tasks.get(input),
+    cancel: input => tasks.cancel(input)
+} satisfies Pick<PluginTasksAPI, 'start' | 'list' | 'get' | 'cancel'>
+contextBridge.exposeInMainWorld('fdunavServices', widgetRenderer ? widgetServices : services)
 
 const pluginAccess: PluginAccessBridge = {
     access: (pluginId, action, input) => ipcRenderer.invoke('plugins:access', {pluginId, action, input}),
 }
-contextBridge.exposeInMainWorld('pluginAccess', pluginAccess)
+if (!widgetRenderer || process.argv.includes('--fdunav-widget-access')) contextBridge.exposeInMainWorld('pluginAccess', pluginAccess)
 
 const pluginStorage: PluginStorageBridge = {
     get: (pluginId, key) => ipcRenderer.invoke('plugins:storage-get', {id: pluginId, key}),
@@ -326,4 +387,4 @@ const windowControls: WindowControlsAPI = {
         return () => ipcRenderer.removeListener('window:maximized-changed', listener)
     },
 }
-contextBridge.exposeInMainWorld('windowControls', windowControls)
+if (!widgetRenderer) contextBridge.exposeInMainWorld('windowControls', windowControls)

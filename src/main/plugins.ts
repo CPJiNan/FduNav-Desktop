@@ -35,6 +35,11 @@ import {
 import type {AccountService} from './accounts'
 import type {CampusAuthService} from './campus-auth'
 import {createPluginAccess} from './plugin-access'
+import {PluginWidgetManager} from './plugin-widgets'
+import {restrictPluginNavigation} from './plugin-navigation'
+import {PluginLlmManager} from './plugin-llm'
+import type {AppDatabase} from './database'
+import type {LlmSettingsService} from './llm-settings'
 
 function requirePlugin(store: PluginStore, input: unknown): InstalledPlugin {
     if (typeof input !== 'string' || !isPluginId(input)) throw new Error('插件标识无效。')
@@ -102,7 +107,9 @@ export function registerPluginScheme() {
 }
 
 export async function registerPluginHandlers(register: RegisterBusinessHandler, accounts: AccountService,
-                                             forum: CampusAuthService, showWindow?: () => BrowserWindow | null) {
+                                             forum: CampusAuthService, showWindow: (() => BrowserWindow | null) | undefined,
+                                             options: {db: AppDatabase; llm: LlmSettingsService; mainWindow: () => BrowserWindow | null;
+                                                 prepareTray: () => void; changed: () => void}) {
     const store = new PluginStore(join(app.getPath('userData'), 'plugins'))
     await store.load()
     let activeDownload: AbortController | null = null
@@ -113,6 +120,10 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     const storage = new PluginStorage(join(app.getPath('userData'), 'plugins', 'storage'))
     let safeMode = app.commandLine.hasSwitch('safe-mode')
     let safeModeRevision = 0
+    const generation = new PluginLlmManager(options.llm, id => {
+        if (safeMode) throw new Error('安全模式已启用。')
+        return requirePlugin(store, id).manifest
+    })
     const renderer = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
     const hostOrigin = renderer ? new URL(renderer).origin : 'file:'
     const csp = `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; ` +
@@ -155,6 +166,11 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         if (safeMode) throw new Error('安全模式已启用')
         return requirePlugin(store, id).manifest
     })
+    const widgets = new PluginWidgetManager(options.db, () => store.snapshot(safeMode), options.mainWindow,
+        options.prepareTray, options.changed, (sender, window) => {
+            generation.cancelSender(sender)
+            access.cancelWindow(window)
+        })
     const snapshot = () => {
         access.invalidate()
         return store.snapshot(safeMode)
@@ -163,6 +179,8 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         safeMode = true
         safeModeRevision++
         closeAllTasks('已进入插件安全模式。')
+        generation.dispose()
+        widgets.reconcile()
         access.invalidate()
         if (window && !window.isDestroyed()) {
             rendererState.delete(window.webContents)
@@ -229,12 +247,26 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         const {pluginId, action, input: payload} = input as { pluginId: string; action: string; input: unknown }
         return access.invoke(pluginId, action, payload, event.window)
     }, 'renderer')
+    handle('widget-context', (_input, event) => widgets.context(event.sender), 'renderer')
+    handle('widgets', (input, event) => {
+        const value = input as {pluginId?: unknown; action?: unknown; input?: unknown} | null
+        if (!value || !isPluginId(value.pluginId) || typeof value.action !== 'string' || !event.sender) throw new Error('桌面组件参数无效。')
+        return widgets.invoke(value.pluginId, value.action, value.input, event.sender)
+    }, 'renderer')
+    handle('llm-generate', (input, event) => {
+        const value = input as {pluginId?: unknown; action?: unknown; input?: unknown} | null
+        if (!value || !isPluginId(value.pluginId) || typeof value.action !== 'string' || !event.sender) throw new Error('模型调用参数无效。')
+        return generation.invoke(value.pluginId, value.action, value.input, event.sender)
+    }, 'renderer')
     const changed = (event: BusinessContext) => {
+        widgets.reconcile()
         reloadCliWindow(event)
         return snapshot()
     }
 
     const installed = (id: string, event: BusinessContext) => {
+        generation.cancelPlugin(id)
+        widgets.closePlugin(id)
         closePluginTasks(id, '插件已重新安装。', true)
         const state = snapshot()
         const contents = event.window?.webContents
@@ -296,9 +328,16 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('reload', async (_input, event) => {
         try {
             await store.reload()
+            generation.dispose()
+            widgets.suspend()
+            void widgets.restore().catch(error => {
+                console.error('无法恢复桌面组件', error)
+            })
             reconcilePluginTasks(new Map(snapshot().installed.map(item => [item.manifest.id, item.enabled])))
         } catch (error) {
             access.invalidate()
+            generation.dispose()
+            widgets.suspend()
             closeAllTasks('无法重新加载插件。')
             throw error
         } finally {
@@ -414,7 +453,11 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         const value = input as { id?: unknown; enabled?: unknown } | null
         if (!isPluginId(value?.id) || typeof value.enabled !== 'boolean') throw new Error('插件状态无效。')
         await store.setEnabled(value.id, value.enabled)
-        if (!value.enabled) closePluginTasks(value.id, '插件已禁用。')
+        if (!value.enabled) {
+            closePluginTasks(value.id, '插件已禁用。')
+            generation.cancelPlugin(value.id)
+            widgets.closePlugin(value.id)
+        }
         return changed(event)
     })
     handle('select-application', async (id, event) => {
@@ -425,6 +468,8 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('remove', async (id, event) => {
         if (!isPluginId(id)) throw new Error('插件 ID 无效。')
         await store.remove(id)
+        generation.cancelPlugin(id)
+        widgets.closePlugin(id, true)
         closePluginTasks(id, '插件已卸载。', true)
         return changed(event)
     })
@@ -434,6 +479,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('enter-safe-mode', (_input, event) => enterSafeMode(event.window))
     handle('exit-safe-mode', (_input, event) => {
         safeMode = false
+        void widgets.restore().catch(error => {
+            console.error('无法恢复桌面组件', error)
+        })
         if (event.source === 'cli') return changed(event)
     })
 
@@ -483,10 +531,19 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     })
 
     return {
+        widgets,
+        dispose() {
+            generation.dispose()
+            widgets.dispose()
+        },
         enterSafeMode,
         openManager,
         attach(window: BrowserWindow) {
-            const workerLost = () => closeAllTasks('插件工作页已关闭。', true)
+            const contents = window.webContents
+            const workerLost = () => {
+                generation.cancelSender(contents)
+                closeAllTasks('插件工作页已关闭。', true)
+            }
             window.webContents.on('render-process-gone', () => {
                 rendererState.set(window.webContents, 'crashed')
                 workerLost()
@@ -498,13 +555,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
                     workerLost()
                 }
             })
-            window.webContents.on('will-frame-navigate', event => {
-                const previous = [event.frame?.url, event.initiator?.url].find(isPluginUrl)
-                if (!previous) return
-                const from = new URL(previous)
-                const allowed = !event.isMainFrame && isPluginUrl(event.url) && new URL(event.url).host === from.host
-                if (!allowed) event.preventDefault()
-            })
+            restrictPluginNavigation(contents)
             window.webContents.on('before-input-event', (event, input) => {
                 if (input.type === 'keyDown' && !input.isAutoRepeat && (input.control || input.meta) && input.shift &&
                     !input.alt && input.key.toLowerCase() === 'p') {

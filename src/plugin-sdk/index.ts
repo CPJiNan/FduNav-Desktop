@@ -15,10 +15,14 @@ import {
 } from '../shared/plugins'
 import {PluginConnection} from './connection'
 import type {PluginAccess} from '../shared/plugin-access'
+import type {PluginWidgetsAPI} from '../shared/plugin-widgets'
+import type {PluginLlmAPI, PluginLlmRequest} from '../shared/plugin-llm'
 
 export type {TaskSnapshot as PluginTaskSnapshot} from '../shared/plugin-tasks'
 
 export type {PluginManifest, PluginViewState} from '../shared/plugins'
+export type {PluginWidget, WidgetBounds, WidgetState, PluginWidgetsAPI} from '../shared/plugin-widgets'
+export type {PluginLlmMessage, PluginLlmRequest, PluginLlmAPI} from '../shared/plugin-llm'
 
 export interface PluginHandshake {
     type: 'fdunav:connect'
@@ -40,6 +44,8 @@ export type {
 } from '../shared/plugin-access'
 
 export interface PluginClient extends PluginAccess {
+    widgets: PluginWidgetsAPI
+    llm: PluginLlmAPI
     readonly pluginId: string
     readonly surface: PluginSurface
     readonly state: PluginViewState
@@ -123,6 +129,7 @@ export function connectPlugin(options: {
             let lastSubscription = 0
             const subscribers = new Map<number, (...args: never[]) => void>()
             const stateListeners = new Set<(state: PluginViewState) => void>()
+            const streamListeners = new Map<string, (text: string) => void>()
             const connection = new PluginConnection(event.ports[0], (method, [name, args]) => {
                 if (typeof name !== 'string' || !Array.isArray(args)) throw new Error('插件调用参数无效。')
                 const handlers = method === 'override' ? options.overrides : method === 'command' ? options.commands : undefined
@@ -136,6 +143,9 @@ export function connectPlugin(options: {
                 } else if (name === 'subscription') {
                     const {id, args} = value as { id: number; args: never[] }
                     subscribers.get(id)?.(...args)
+                } else if (name === 'llm-delta') {
+                    const delta = value as {requestId: string; text: string}
+                    streamListeners.get(delta.requestId)?.(delta.text)
                 }
             })
 
@@ -156,7 +166,36 @@ export function connectPlugin(options: {
             const windowAction = <T, >(action: string, ...args: unknown[]) => connection.request('window', [action, ...args]) as Promise<T>
             const access = <T, >(name: string, input: unknown) => connection.request('access', [name, input]) as Promise<T>
             const taskAction = <T, >(action: string, input?: unknown) => connection.request('tasks', [action, input]) as Promise<T>
+            const widgetAction = <T, >(action: string, input?: unknown) => connection.request('widgets', [action, input]) as Promise<T>
+            const llmAction = <T, >(action: string, input?: unknown) => connection.request('llm', [action, input]) as Promise<T>
             const client: PluginClient = {
+                widgets: {
+                    open: id => widgetAction('open', {id}),
+                    close: id => widgetAction('close', {id}),
+                    show: id => widgetAction('show', {id}),
+                    hide: id => widgetAction('hide', {id}),
+                    getState: id => widgetAction('getState', {id}),
+                    setLocked: (id, locked) => widgetAction('setLocked', {id, locked}),
+                    onChanged: callback => subscribe('widgets.changed', callback),
+                    setBounds: (id, bounds) => widgetAction('setBounds', {id, bounds}),
+                    list: () => widgetAction('list'),
+                    setDragRegions: regions => widgetAction('setDragRegions', regions),
+                    setAlwaysOnTop: (id, enabled) => widgetAction('setAlwaysOnTop', {id, enabled})
+                },
+                llm: {
+                    status: () => llmAction('status'),
+                    complete: input => llmAction('complete', input),
+                    stream: async (input: PluginLlmRequest, onDelta) => {
+                        if (streamListeners.has(input.requestId)) throw new Error('模型请求编号重复。')
+                        streamListeners.set(input.requestId, onDelta)
+                        try {
+                            return await llmAction<string>('stream', input)
+                        } finally {
+                            streamListeners.delete(input.requestId)
+                        }
+                    },
+                    cancel: id => llmAction('cancel', id)
+                },
                 net: {
                     fetch: request => access('net.fetch', request),
                     abort: requestId => access('net.abort', requestId)

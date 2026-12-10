@@ -16,7 +16,7 @@ function requireAccess(manifest: PluginManifest, permission: AccessPermission) {
 }
 
 export function createPluginAccess(accounts: AccountService, forum: CampusAuthService, current: (id: string) => PluginManifest) {
-    const active = new Map<string, { controller: AbortController; check: () => void }>()
+    const active = new Map<string, { controller: AbortController; check: () => void; parent: BrowserWindow }>()
     const windows = new Map<string, Awaited<ReturnType<typeof openBrowser>>>()
     const invalidate = () => {
         for (const item of active.values()) {
@@ -29,6 +29,9 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
     }
     accounts.sessionEvents.on('change', invalidate)
     return {
+        cancelWindow(parent: BrowserWindow) {
+            for (const item of active.values()) if (item.parent === parent) item.controller.abort()
+        },
         invalidate, async invoke(id: string, action: string, input: unknown, parent: BrowserWindow) {
             const manifest = current(id)
             const hosts = manifest.hostPermissions ?? []
@@ -49,7 +52,7 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
 
             function reserve(key: string) {
                 if (active.size >= 64 || active.has(key) || [...active.keys()].filter(value => value.startsWith(id + ':')).length >= 8) throw new Error('请求重复或超过并发上限')
-                active.set(key, {controller, check})
+                active.set(key, {controller, check, parent})
             }
 
             if (action === 'auth.status') {
@@ -93,16 +96,22 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
             }
             if (action === 'browser.capture' || action === 'browser.close') {
                 requireAccess(manifest, 'browser')
-                const payload = input as { sessionId: string; options: CaptureOptions }
-                const win = windows.get(id + ':browser:' + (action === 'browser.close' ? input : payload.sessionId))
+                const payload = input as { sessionId?: unknown; options?: CaptureOptions } | null
+                const sessionId = action === 'browser.close' ? input : payload?.sessionId
+                if (typeof sessionId !== 'string' || !sessionId) throw new Error('窗口标识无效')
+                const key = id + ':browser:' + sessionId
+                const win = active.get(key)?.parent === parent ? windows.get(key) : undefined
                 if (!win) throw new Error('窗口不存在')
                 if (action === 'browser.close') return win.close()
                 requireAccess(manifest, 'capture')
+                if (!payload?.options) throw new Error('网页捕获参数无效')
                 return win.capture(payload.options)
             }
             requireAccess(manifest, 'net')
             if (action === 'net.abort') {
-                active.get(id + ':net:' + input)?.controller.abort();
+                if (typeof input !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(input)) throw new Error('请求标识无效')
+                const request = active.get(id + ':net:' + input)
+                if (request?.parent === parent) request.controller.abort()
                 return
             }
             if (action !== 'net.fetch') throw new Error('未知访问请求')

@@ -15,13 +15,13 @@ export type RegisterBusinessHandler = <T>(channel: string,
                                           handler: (context: BusinessContext, input: unknown) => Result<T> | Promise<Result<T>>,
                                           scope?: 'renderer' | 'shared') => void
 
-export function createBusinessHandlers(trusted: (event: IpcMainInvokeEvent) => boolean,
+export function createBusinessHandlers(trusted: (event: IpcMainInvokeEvent, channel: string, input: unknown) => boolean,
                                        getWindow: () => BrowserWindow | null) {
     const handlers = new Map<string, (context: BusinessContext, input: unknown) => Result<unknown> | Promise<Result<unknown>>>()
 
     const register: RegisterBusinessHandler = (channel, handler, scope = 'shared') => {
         ipcMain.handle(channel, (event, input) => {
-            if (!trusted(event)) return {ok: false, error: '请求来源无效。'}
+            if (!trusted(event, channel, input)) return {ok: false, error: '请求来源无效或组件已锁定。'}
             return handler({
                 source: 'renderer',
                 sender: event.sender,

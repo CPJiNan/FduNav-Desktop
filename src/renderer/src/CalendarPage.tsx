@@ -90,6 +90,10 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
         }
     }, [])
 
+    useEffect(() => window.calendar?.onChanged(() => {
+        void loadEvents()
+    }), [loadEvents])
+
     const syncExams = useCallback(async (reportError = false) => {
         if (!window.calendar) return
         try {

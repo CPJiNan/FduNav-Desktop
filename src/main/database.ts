@@ -8,6 +8,7 @@ import type {Compaction} from './chat-context'
 import {type AdditionalLlmPrompts, readAdditionalLlmPrompts} from '../shared/llm-prompts'
 import {defaultLlmResponseLimitMiB, isLlmResponseLimitMiB} from '../shared/llm'
 import type {Theme} from '../shared/accounts'
+import {type WidgetPreferences, validWidgetBounds} from '../shared/plugin-widgets'
 import {type CloseAction, isCloseAction, normalizeSidebarItems, type SidebarItem} from '../shared/general-settings'
 import {
     isNoticeRefreshInterval,
@@ -912,6 +913,31 @@ export class AppDatabase {
     getCloseAction(): CloseAction {
         const value = this.db.prepare("SELECT value FROM preferences WHERE key = 'close_action'").get()?.value
         return isCloseAction(value) ? value : 'tray'
+    }
+
+    getPluginWidgetPreferences(pluginId: string, id: string): WidgetPreferences | null {
+        const value = this.db.prepare('SELECT value FROM preferences WHERE key = ?').get(`widget:${pluginId}:${id}`)?.value
+        try {
+            if (!value) return null
+            const parsed: unknown = JSON.parse(String(value))
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+            const data = parsed as Partial<WidgetPreferences>
+            return validWidgetBounds(data.bounds) ? {
+                visible: data.visible === true, locked: data.locked === true,
+                alwaysOnTop: data.alwaysOnTop === true, bounds: data.bounds
+            } : null
+        } catch {
+            return null
+        }
+    }
+
+    setPluginWidgetPreferences(pluginId: string, id: string, settings: WidgetPreferences) {
+        this.db.prepare('INSERT INTO preferences (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+            .run(`widget:${pluginId}:${id}`, JSON.stringify(settings))
+    }
+
+    removePluginWidgetPreferences(pluginId: string) {
+        this.db.prepare('DELETE FROM preferences WHERE key LIKE ?').run(`widget:${pluginId}:%`)
     }
 
     getSidebarItems(): SidebarItem[] {
