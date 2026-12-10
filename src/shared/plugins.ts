@@ -106,7 +106,7 @@ export type PluginSurface = PluginView | `plugin.${string}` | 'operations'
 export const iconNames = [
     'search', 'mail', 'refresh', 'reset', 'map-pin', 'external', 'chevron', 'user', 'notices', 'calendar',
     'plus', 'settings', 'processor', 'tag', 'panel', 'folder', 'sun', 'moon', 'monitor', 'check', 'arrow',
-    'book', 'news', 'info', 'compass', 'close', 'minimize', 'maximize', 'restore', 'filter', 'clean', 'sparkles',
+    'book', 'docs', 'news', 'info', 'compass', 'close', 'minimize', 'maximize', 'restore', 'filter', 'clean', 'sparkles',
     'todo', 'grip', 'dashboard', 'chat', 'chat-plus', 'send', 'stop', 'pencil', 'square-pen', 'card', 'pin',
     'copy', 'trash', 'star', 'reply', 'attachment', 'inbox', 'forward', 'eye', 'eye-off', 'cup', 'more',
     'menu', 'github', 'puzzle'

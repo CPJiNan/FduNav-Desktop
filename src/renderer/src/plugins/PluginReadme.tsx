@@ -100,8 +100,12 @@ export function PluginDocsButton({id, installedReadme, busy, onError}: {
     const open = useContext(OpenReadme)
     const [hidden, setHidden] = useState(false)
     if (!installedReadme || hidden) return null
-    return <button type="button" className="secondary-button" disabled={busy} onClick={() => open(id, error => {
-        if (error) onError(error)
-        else setHidden(true)
-    })}>文档</button>
+    return <button type="button" className="plugin-doc-button" disabled={busy}
+                   aria-label="Docs" title="Docs"
+                   onClick={() => open(id, error => {
+                       if (error) onError(error)
+                       else setHidden(true)
+                   })}>
+        <Icon name="docs"/>
+    </button>
 }

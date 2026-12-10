@@ -478,6 +478,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                         <div className="plugin-card-title">
                                             <h2>{item.name}</h2>
                                             <StarCount repo={item.repo}/>
+                                            <PluginDocsButton id={item.id}
+                                                              installedReadme={!!installed?.hasReadme}
+                                                              busy={busy} onError={setError}/>
                                         </div>
                                         <span className="plugin-card-meta">{item.author}</span>
                                     </div>
@@ -499,8 +502,6 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                         <Icon name="github"/>
                                         <span>仓库</span>
                                     </button>
-                                    <PluginDocsButton id={item.id} installedReadme={!!installed?.hasReadme} busy={busy}
-                                                      onError={setError}/>
                                     <button type="button" className="secondary-button"
                                             disabled={!api || busy || !installedReady || !market}
                                             onClick={() => installMarket(item.id)}>
