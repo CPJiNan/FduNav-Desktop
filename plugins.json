@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-08T00:00:00Z",
+  "updatedAt": "2026-12-10T00:00:00Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
@@ -25,6 +25,12 @@
       "name": "课程评价",
       "description": "结合旦挞课评与树洞上下文，整理有原文依据的课程和教师评价，过滤资料交易。",
       "repo": "https://github.com/Greencherry2108/FduNav-Plugin-CourseInsights"
+    },
+    {
+      "id": "com.github.narcissus.run-sim",
+      "name": "跑步模拟器",
+      "description": "跑步模拟器：桌面端跑步模拟小工具，设置场景、圈数与配速即可开始一段模拟，可随时取消。",
+      "repo": "https://github.com/luminescence-dev/FduNav-Plugin-RunSim"
     }
   ]
 }
