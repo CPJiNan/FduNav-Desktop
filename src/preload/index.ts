@@ -6,6 +6,7 @@ import type {SourcesAPI} from '../shared/sources'
 import type {LlmAPI} from '../shared/llm'
 import type {TimetableAPI} from '../shared/timetable'
 import type {CalendarAPI} from '../shared/calendar'
+import type {DesktopCalendarAPI} from '../shared/desktop-calendar'
 import type {PluginTasksAPI} from '../shared/plugin-tasks'
 import type {TodosAPI} from '../shared/todos'
 import type {GeneralSettingsAPI, SidebarItem} from '../shared/general-settings'
@@ -286,16 +287,40 @@ const plugins: PluginManagerAPI = {
     exitSafeMode: () => ipcRenderer.invoke('plugins:exit-safe-mode'),
 }
 
+const desktopCalendarWidget = process.argv.includes('--fdunav-desktop-calendar')
+const desktopCalendar: DesktopCalendarAPI = {
+    widget: desktopCalendarWidget,
+    getSettings: () => ipcRenderer.invoke('desktop-calendar:settings'),
+    show: () => ipcRenderer.invoke('desktop-calendar:show'),
+    hide: () => ipcRenderer.invoke('desktop-calendar:hide'),
+    setLocked: locked => ipcRenderer.invoke('desktop-calendar:set-locked', locked),
+    snapshot: () => ipcRenderer.invoke('desktop-calendar:snapshot'),
+    saveTodo: (accountKey, input) => ipcRenderer.invoke('desktop-calendar:save-todo', {accountKey, input}),
+    assignTodo: (accountKey, id, date) => ipcRenderer.invoke('desktop-calendar:assign-todo', {accountKey, id, date}),
+    completeTodo: (accountKey, id, completed) => ipcRenderer.invoke('desktop-calendar:complete-todo', {accountKey, id, completed}),
+    removeTodo: (accountKey, id) => ipcRenderer.invoke('desktop-calendar:remove-todo', {accountKey, id}),
+    saveEvent: (accountKey, input) => ipcRenderer.invoke('desktop-calendar:save-event', {accountKey, input}),
+    removeEvent: (accountKey, id) => ipcRenderer.invoke('desktop-calendar:remove-event', {accountKey, id}),
+    summarize: (accountKey, text, preferredDate) => ipcRenderer.invoke('desktop-calendar:summarize', {accountKey, text, preferredDate}),
+    addEvents: (accountKey, events) => ipcRenderer.invoke('desktop-calendar:add-events', {accountKey, events}),
+    onChanged: callback => {
+        const listener = () => callback()
+        ipcRenderer.on('desktop-calendar:changed', listener)
+        return () => ipcRenderer.removeListener('desktop-calendar:changed', listener)
+    }
+}
+contextBridge.exposeInMainWorld('desktopCalendar', desktopCalendar)
+
 const services: PluginServices = {
     accounts, appInfo, calendar, campusCard, chat, dailyReport: daily, generalSettings, library, llm, mail, memory,
     messagePreferences, notices, tasks, notificationSettings, plugins, research, sources, timetable, todos, weather
 }
-contextBridge.exposeInMainWorld('fdunavServices', services)
+if (!desktopCalendarWidget) contextBridge.exposeInMainWorld('fdunavServices', services)
 
 const pluginAccess: PluginAccessBridge = {
     access: (pluginId, action, input) => ipcRenderer.invoke('plugins:access', {pluginId, action, input}),
 }
-contextBridge.exposeInMainWorld('pluginAccess', pluginAccess)
+if (!desktopCalendarWidget) contextBridge.exposeInMainWorld('pluginAccess', pluginAccess)
 
 const pluginStorage: PluginStorageBridge = {
     get: (pluginId, key) => ipcRenderer.invoke('plugins:storage-get', {id: pluginId, key}),
@@ -304,7 +329,7 @@ const pluginStorage: PluginStorageBridge = {
     clear: pluginId => ipcRenderer.invoke('plugins:storage-clear', {id: pluginId}),
     keys: pluginId => ipcRenderer.invoke('plugins:storage-keys', {id: pluginId})
 }
-contextBridge.exposeInMainWorld('pluginStorage', pluginStorage)
+if (!desktopCalendarWidget) contextBridge.exposeInMainWorld('pluginStorage', pluginStorage)
 
 const pluginSecrets: PluginSecretsBridge = {
     get: (pluginId, key) => ipcRenderer.invoke('plugins:secret-get', {id: pluginId, key}),
@@ -313,7 +338,7 @@ const pluginSecrets: PluginSecretsBridge = {
     clear: pluginId => ipcRenderer.invoke('plugins:secret-clear', {id: pluginId}),
     keys: pluginId => ipcRenderer.invoke('plugins:secret-keys', {id: pluginId})
 }
-contextBridge.exposeInMainWorld('pluginSecrets', pluginSecrets)
+if (!desktopCalendarWidget) contextBridge.exposeInMainWorld('pluginSecrets', pluginSecrets)
 
 const windowControls: WindowControlsAPI = {
     minimize: () => ipcRenderer.send('window:minimize'),
@@ -326,4 +351,4 @@ const windowControls: WindowControlsAPI = {
         return () => ipcRenderer.removeListener('window:maximized-changed', listener)
     },
 }
-contextBridge.exposeInMainWorld('windowControls', windowControls)
+if (!desktopCalendarWidget) contextBridge.exposeInMainWorld('windowControls', windowControls)

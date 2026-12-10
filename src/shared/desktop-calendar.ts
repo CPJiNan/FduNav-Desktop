@@ -1,0 +1,75 @@
+import type {Result, Theme} from './accounts'
+import {type CalendarEvent, type CalendarEventInput, validateCalendarEvent} from './calendar'
+import type {CalendarReminderMinutes} from './calendar-reminders'
+import type {Todo, TodoInput} from './todos'
+
+export interface DesktopCalendarBounds {
+    x: number
+    y: number
+    width: number
+    height: number
+}
+
+export interface DesktopCalendarSettings {
+    visible: boolean
+    locked: boolean
+    bounds: DesktopCalendarBounds | null
+}
+
+export interface DesktopCalendarSnapshot {
+    settings: DesktopCalendarSettings
+    accountKey: string | null
+    theme: Theme
+    todos: Todo[]
+    events: CalendarEvent[]
+    todoReminder: CalendarReminderMinutes
+    calendarReminder: CalendarReminderMinutes
+    llmEnabled: boolean
+}
+
+export interface DesktopCalendarAPI {
+    widget: boolean
+    getSettings(): Promise<Result<DesktopCalendarSettings>>
+    show(): Promise<Result<DesktopCalendarSettings>>
+    hide(): Promise<Result<DesktopCalendarSettings>>
+    setLocked(locked: boolean): Promise<Result<DesktopCalendarSettings>>
+    snapshot(): Promise<Result<DesktopCalendarSnapshot>>
+    saveTodo(accountKey: string, input: TodoInput): Promise<Result<Todo>>
+    assignTodo(accountKey: string, id: string, date: string): Promise<Result<Todo>>
+    completeTodo(accountKey: string, id: string, completed: boolean): Promise<Result<Todo>>
+    removeTodo(accountKey: string, id: string): Promise<Result<null>>
+    saveEvent(accountKey: string, input: CalendarEventInput): Promise<Result<CalendarEvent>>
+    removeEvent(accountKey: string, id: string): Promise<Result<null>>
+    summarize(accountKey: string, text: string, preferredDate: string): Promise<Result<CalendarEventInput[]>>
+    addEvents(accountKey: string, events: CalendarEventInput[]): Promise<Result<CalendarEvent[]>>
+    onChanged(callback: () => void): () => void
+}
+
+export const defaultDesktopCalendarSettings = (): DesktopCalendarSettings => ({visible: false, locked: false, bounds: null})
+
+export function normalizeDesktopCalendarSettings(value: unknown): DesktopCalendarSettings {
+    const defaults = defaultDesktopCalendarSettings()
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults
+    const data = value as Record<string, unknown>
+    const bounds = data.bounds as DesktopCalendarBounds | null | undefined
+    return {
+        visible: data.visible === true,
+        locked: data.locked === true,
+        bounds: bounds && [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isSafeInteger) &&
+            bounds.width >= 480 && bounds.height >= 360 && bounds.width <= 8192 && bounds.height <= 8192
+            ? {x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height} : null
+    }
+}
+
+export function calendarDrafts(value: unknown, reminderMinutes: CalendarReminderMinutes): CalendarEventInput[] {
+    if (!Array.isArray(value) || !value.length || value.length > 12) throw new Error('请提供 1–12 条有效的日程。')
+    return value.map((item: unknown) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('日程格式无效。')
+        const raw = item as Record<string, unknown>
+        const result = validateCalendarEvent({
+            ...raw, id: undefined, reminderMinutes
+        })
+        if (!result.ok) throw new Error(result.error)
+        return result.data
+    })
+}

@@ -5,6 +5,7 @@ import type {
     PluginStorageBridge,
     WindowControlsAPI
 } from '../../shared/plugins'
+import type {DesktopCalendarAPI} from '../../shared/desktop-calendar'
 
 declare global {
     interface Window extends Partial<PluginServices> {
@@ -13,5 +14,6 @@ declare global {
         pluginStorage?: PluginStorageBridge
         pluginSecrets?: PluginSecretsBridge
         windowControls?: WindowControlsAPI
+        desktopCalendar?: DesktopCalendarAPI
     }
 }

@@ -8,6 +8,7 @@ import {PluginReadmes} from './plugins/PluginReadme'
 import {emptyPluginState, PluginRuntime} from './plugins/runtime'
 import './styles/base.css'
 import {initializeTheme} from './theme'
+import {DesktopCalendar} from './DesktopCalendar'
 
 type ManagerRequest = OpenPluginManagerEvent & { seq: number }
 
@@ -42,6 +43,11 @@ function Root({runtime, managerRequest, returnToApp, startupError}: {
 }
 
 async function start() {
+    if (window.desktopCalendar?.widget) {
+        document.documentElement.classList.add('desktop-calendar-root')
+        createRoot(document.getElementById('root')!).render(<StrictMode><DesktopCalendar/></StrictMode>)
+        return
+    }
     const api = window.fdunavServices?.plugins
     let managerRequest: ManagerRequest | null = null
     let render: (() => void) | undefined

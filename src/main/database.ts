@@ -8,6 +8,7 @@ import type {Compaction} from './chat-context'
 import {type AdditionalLlmPrompts, readAdditionalLlmPrompts} from '../shared/llm-prompts'
 import {defaultLlmResponseLimitMiB, isLlmResponseLimitMiB} from '../shared/llm'
 import type {Theme} from '../shared/accounts'
+import {type DesktopCalendarSettings, normalizeDesktopCalendarSettings} from '../shared/desktop-calendar'
 import {type CloseAction, isCloseAction, normalizeSidebarItems, type SidebarItem} from '../shared/general-settings'
 import {
     isNoticeRefreshInterval,
@@ -912,6 +913,20 @@ export class AppDatabase {
     getCloseAction(): CloseAction {
         const value = this.db.prepare("SELECT value FROM preferences WHERE key = 'close_action'").get()?.value
         return isCloseAction(value) ? value : 'tray'
+    }
+
+    getDesktopCalendarSettings(): DesktopCalendarSettings {
+        const value = this.db.prepare("SELECT value FROM preferences WHERE key = 'desktop_calendar'").get()?.value
+        try {
+            return normalizeDesktopCalendarSettings(value ? JSON.parse(String(value)) : undefined)
+        } catch {
+            return normalizeDesktopCalendarSettings(undefined)
+        }
+    }
+
+    setDesktopCalendarSettings(settings: DesktopCalendarSettings) {
+        this.db.prepare("INSERT INTO preferences (key, value) VALUES ('desktop_calendar', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+            .run(JSON.stringify(normalizeDesktopCalendarSettings(settings)))
     }
 
     getSidebarItems(): SidebarItem[] {

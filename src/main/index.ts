@@ -33,12 +33,14 @@ import {registerResearchHandlers} from './research'
 import {registerPluginHandlers, registerPluginScheme} from './plugins'
 import {createBusinessHandlers} from './business-handlers'
 import {answerCli, cliEndpoint} from './cli-bridge'
+import {DesktopCalendarWindow} from './desktop-calendar'
 
 let database: AppDatabase | undefined
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let quitting = false
 let plugins: Awaited<ReturnType<typeof registerPluginHandlers>> | undefined
+let desktopCalendar: DesktopCalendarWindow | undefined
 registerPluginScheme()
 const requestedProfile = process.env.FDUNAV_USER_DATA_DIR
 const userDataPath = requestedProfile && isAbsolute(requestedProfile) ? requestedProfile : app.getPath('userData')
@@ -68,6 +70,37 @@ function appIconPath() {
     return [join(app.getAppPath(), 'resources/icon.png'), join(__dirname, '../../resources/icon.png')].find(existsSync)
 }
 
+function updateTrayMenu(target = tray) {
+    if (!target || target.isDestroyed()) return
+    const calendar = desktopCalendar?.getSettings()
+    target.setContextMenu(Menu.buildFromTemplate([
+        {label: '打开 FduNav', click: showMainWindow},
+        {
+            label: '管理插件', click: () => {
+                showMainWindow()
+                plugins?.openManager(mainWindow)
+            }
+        },
+        {type: 'separator'},
+        {
+            label: calendar?.visible ? '隐藏桌面日历' : '显示桌面日历', enabled: !!desktopCalendar,
+            click: () => {
+                if (!desktopCalendar) return
+                if (desktopCalendar.getSettings().visible) desktopCalendar.hide()
+                else void desktopCalendar.show().catch(error => dialog.showErrorBox('桌面日历', String(error)))
+            }
+        },
+        {
+            label: calendar?.locked ? '解锁桌面日历' : '锁定桌面日历', enabled: !!desktopCalendar && !!calendar?.visible,
+            click: () => {
+                if (desktopCalendar) desktopCalendar.setLocked(!desktopCalendar.getSettings().locked)
+            }
+        },
+        {type: 'separator'},
+        {label: '退出 FduNav', click: () => app.quit()},
+    ]))
+}
+
 function ensureTray() {
     if (tray && !tray.isDestroyed()) return
     const path = appIconPath()
@@ -77,17 +110,7 @@ function ensureTray() {
     const next = new Tray(icon)
     try {
         next.setToolTip('FduNav')
-        next.setContextMenu(Menu.buildFromTemplate([
-            {label: '打开 FduNav', click: showMainWindow},
-            {
-                label: '管理插件', click: () => {
-                    showMainWindow()
-                    plugins?.openManager(mainWindow)
-                }
-            },
-            {type: 'separator'},
-            {label: '退出 FduNav', click: () => app.quit()},
-        ]))
+        updateTrayMenu(next)
         next.on('click', showMainWindow)
         next.on('double-click', showMainWindow)
         tray = next
@@ -99,6 +122,7 @@ function ensureTray() {
 
 app.on('before-quit', () => {
     quitting = true
+    desktopCalendar?.dispose()
     closeAllTasks('应用退出')
 })
 
@@ -183,7 +207,8 @@ function createWindow(): void {
     }
 }
 
-const business = createBusinessHandlers(event => !!senderWindow(event) && isAppUrl(event.senderFrame?.url ?? ''),
+const business = createBusinessHandlers(event => !!mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents &&
+    !!senderWindow(event) && isAppUrl(event.senderFrame?.url ?? ''),
     () => mainWindow && !mainWindow.isDestroyed() ? mainWindow : null)
 business.registerCli('app:quit', () => ({ok: true, data: null}))
 
@@ -202,6 +227,7 @@ const ready = app.whenReady().then(async () => {
             agendaNotification = setImmediate(() => {
                 agendaNotification = undefined
                 if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('daily:changed')
+                desktopCalendar?.publish()
             })
         }
         registerTimetableHandlers(database, accounts, register)
@@ -211,6 +237,8 @@ const ready = app.whenReady().then(async () => {
         const calendar = registerCalendarHandlers(database, accounts, register, showMainWindow)
         const todos = registerTodoHandlers(database, accounts, register, showMainWindow)
         const llm = registerLlmHandlers(database, register)
+        desktopCalendar = new DesktopCalendarWindow(database, accounts, calendar, todos, llm,
+            () => mainWindow, isAppUrl, ensureTray, () => updateTrayMenu())
         const research = registerResearchHandlers(database, accounts, register)
         plugins = await registerPluginHandlers(register, accounts, research.campus, () => {
             showMainWindow()
@@ -229,7 +257,11 @@ const ready = app.whenReady().then(async () => {
         }
         return false
     }
-    if (!cli) createWindow()
+    if (!cli) {
+        createWindow()
+        if (desktopCalendar?.getSettings().visible) void desktopCalendar.show(false).catch(error =>
+            console.error('无法恢复桌面日历', error))
+    }
     app.on('activate', showMainWindow)
     return true
 })

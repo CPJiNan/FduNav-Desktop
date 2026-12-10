@@ -100,6 +100,7 @@ export function TodosPage() {
     useEffect(() => {
         active.current = true
         const start = window.setTimeout(() => void load(), 0)
+        const unsubscribe = window.desktopCalendar?.onChanged(() => void load())
         let timer: number
 
         function updateClock() {
@@ -111,6 +112,7 @@ export function TodosPage() {
         updateClock()
         return () => {
             active.current = false;
+            unsubscribe?.()
             window.clearTimeout(start);
             window.clearTimeout(timer)
         }
