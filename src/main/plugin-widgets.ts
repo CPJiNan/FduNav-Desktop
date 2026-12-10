@@ -1,8 +1,11 @@
 import {app, BrowserWindow, dialog, screen, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type WebContents} from 'electron'
 import {join} from 'node:path'
-import {type PluginManifest, type PluginPermission, type PluginState, pluginOrigin} from '../shared/plugins'
-import {type PluginWidget, type WidgetBounds, type WidgetHostContext, type WidgetPreferences, type WidgetState, validWidgetBounds} from '../shared/plugin-widgets'
+import type {PluginManifest, PluginState} from '../shared/plugins'
+import {type PluginWidget, type WidgetBounds, type WidgetHostContext, type WidgetPreferences, type WidgetState,
+    minWidgetWidth, minWidgetHeight, validDragRegion, validWidgetBounds} from '../shared/plugin-widgets'
 import type {AppDatabase} from './database'
+import {asRecord, authorizeWidgetChannel} from './plugin-widget-authorization'
+import {restrictPluginNavigation} from './plugin-navigation'
 
 interface Entry {
     pluginId: string
@@ -11,41 +14,23 @@ interface Entry {
     window: BrowserWindow | null
     loading?: Promise<void>
     timer?: ReturnType<typeof setTimeout>
+    revision: number
 }
-
-const readChannels = new Set([
-    'account:state', 'preferences:get-theme', 'preferences:get-messages', 'app:info', 'calendar:list',
-    'todos:list', 'timetable:cached', 'settings:get-general', 'settings:get-notifications', 'llm:get',
-    'daily:view', 'daily:settings', 'memory:get', 'memory:export', 'sources:list', 'research:get',
-    'chat:get', 'chat:trace', 'chat:trace-event', 'chat:session-trace', 'chat:usage',
-    'notices:unread-state', 'notices:get', 'notices:summary-queue', 'mail:accounts', 'mail:drafts',
-    'weather:forecast', 'library:crowding', 'campus-card:balance', 'timetable:get',
-    'plugins:get', 'plugins:has-readme', 'plugins:readme', 'plugins:storage-get', 'plugins:storage-keys',
-    'plugins:secret-get', 'plugins:secret-keys', 'plugins:tasks.list', 'plugins:tasks.get'
-])
-const services: Record<string, PluginPermission> = {
-    account: 'accounts', app: 'appInfo', calendar: 'calendar', todos: 'todos', timetable: 'timetable',
-    llm: 'llm', daily: 'dailyReport', memory: 'memory', sources: 'sources', research: 'research',
-    treehole: 'research', chat: 'chat', notices: 'notices', mail: 'mail', library: 'library',
-    'campus-card': 'campusCard', weather: 'weather', plugins: 'plugins'
-}
-const notificationChannels = new Set([
-    'settings:get-notifications', 'settings:set-notice-reminder-mode', 'settings:set-notice-refresh-interval',
-    'settings:set-notice-auto-summary', 'settings:set-calendar-default-reminder', 'settings:set-todo-default-reminder'
-])
 
 function record(input: unknown): Record<string, unknown> {
-    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('桌面组件参数无效。')
-    return input as Record<string, unknown>
+    const value = asRecord(input)
+    if (!value) throw new Error('桌面组件参数无效。')
+    return value
 }
 
 export class PluginWidgetManager {
     private readonly entries = new Map<string, Entry>()
     private disposed = false
+    private restoreEpoch = 0
 
     constructor(private readonly db: AppDatabase, private readonly plugins: () => PluginState,
                 private readonly mainWindow: () => BrowserWindow | null, private readonly prepareTray: () => void,
-                private readonly changed: () => void, private readonly cancelRequests: (sender: WebContents) => void) {
+                private readonly changed: () => void, private readonly cancelRequests: (sender: WebContents, window: BrowserWindow) => void) {
     }
 
     private key(pluginId: string, id: string) {
@@ -78,16 +63,20 @@ export class PluginWidgetManager {
             visible: false, locked: false, alwaysOnTop: false,
             bounds: {x: area.x + area.width - width - 20, y: area.y + 32, width, height}
         }
-        const entry: Entry = {pluginId, widget, preferences: {...preferences, bounds: this.clamp(preferences.bounds)}, window: null}
+        const entry: Entry = {pluginId, widget, preferences: {...preferences, bounds: this.clamp(preferences.bounds)}, window: null, revision: 0}
         this.entries.set(key, entry)
         return entry
     }
 
     private state(entry: Entry): WidgetState {
-        const open = !!entry.window && !entry.window.isDestroyed()
-        return {pluginId: entry.pluginId, id: entry.widget.id, title: entry.widget.title, open,
-            visible: open && entry.window!.isVisible(), locked: entry.preferences.locked,
-            alwaysOnTop: entry.preferences.alwaysOnTop, bounds: open ? entry.window!.getBounds() : {...entry.preferences.bounds}}
+        const window = entry.window && !entry.window.isDestroyed() ? entry.window : null
+        return {pluginId: entry.pluginId, id: entry.widget.id, title: entry.widget.title, open: window !== null,
+            visible: window?.isVisible() ?? false, locked: entry.preferences.locked,
+            alwaysOnTop: entry.preferences.alwaysOnTop, bounds: window ? window.getBounds() : {...entry.preferences.bounds}}
+    }
+
+    private current(entry: Entry): boolean {
+        return !this.disposed && this.entries.get(this.key(entry.pluginId, entry.widget.id)) === entry
     }
 
     private persist(entry: Entry) {
@@ -96,7 +85,8 @@ export class PluginWidgetManager {
 
     private publish(entry: Entry) {
         const state = this.state(entry)
-        const windows = new Set([this.mainWindow(), ...[...this.entries.values()].map(item => item.window)])
+        const windows = new Set([this.mainWindow(), ...[...this.entries.values()]
+            .filter(item => item.pluginId === entry.pluginId).map(item => item.window)])
         for (const window of windows) if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
             window.webContents.send('plugins:widget-changed', state)
         }
@@ -126,92 +116,114 @@ export class PluginWidgetManager {
         window.setSkipTaskbar(true)
     }
 
-    private async show(entry: Entry, focus = true) {
-        if (this.disposed) throw new Error('应用正在退出。')
-        this.prepareTray()
-        if (!entry.window || entry.window.isDestroyed()) {
-            if ([...this.entries.values()].filter(item => item.window && !item.window.isDestroyed()).length >= 16)
-                throw new Error('桌面组件数量已达到上限。')
-            const window = new BrowserWindow({
-                ...this.clamp(entry.preferences.bounds), title: entry.widget.title, frame: false,
-                transparent: entry.widget.transparent, backgroundColor: entry.widget.transparent ? '#00000000' : undefined,
-                show: false, skipTaskbar: true, hasShadow: !entry.widget.transparent,
-                resizable: true, minWidth: 320, minHeight: 240, maximizable: false, fullscreenable: false,
-                webPreferences: {preload: join(__dirname, '../preload/index.js'), additionalArguments: ['--fdunav-plugin-widget'],
-                    contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false}
-            })
-            entry.window = window
-            window.setMenu(null)
-            window.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
-            window.webContents.on('will-navigate', event => event.preventDefault())
-            window.webContents.on('will-frame-navigate', event => {
-                const previous = [event.frame?.url, event.initiator?.url].find(url => url?.startsWith('fdunav-plugin://'))
-                if (previous && (event.isMainFrame || !event.url.startsWith(pluginOrigin(entry.pluginId) + '/'))) event.preventDefault()
-            })
-            window.on('close', event => {
-                if (this.disposed) return
-                event.preventDefault()
-                this.close(entry)
-            })
-            window.on('closed', () => {
-                if (entry.window !== window) return
-                entry.window = null
-                entry.preferences.visible = false
-                this.persist(entry)
+    private createWindow(entry: Entry) {
+        const manifest = this.manifest(entry.pluginId)
+        if ([...this.entries.values()].filter(item => item.window && !item.window.isDestroyed()).length >= 16)
+            throw new Error('桌面组件数量已达到上限。')
+        const window = new BrowserWindow({
+            ...this.clamp(entry.preferences.bounds), title: entry.widget.title, frame: false,
+            transparent: entry.widget.transparent, backgroundColor: entry.widget.transparent ? '#00000000' : undefined,
+            show: false, skipTaskbar: true, hasShadow: !entry.widget.transparent,
+            resizable: true, minWidth: minWidgetWidth, minHeight: minWidgetHeight, maximizable: false, fullscreenable: false,
+            webPreferences: {preload: join(__dirname, '../preload/index.js'), additionalArguments: [
+                '--fdunav-plugin-widget', `--fdunav-widget-permissions=${manifest.permissions.join(',')}`,
+                ...(manifest.accessPermissions?.length ? ['--fdunav-widget-access'] : [])],
+                contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, navigateOnDragDrop: false,
+                backgroundThrottling: false}
+        })
+        entry.window = window
+        window.setMenu(null)
+        window.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
+        window.webContents.on('will-navigate', event => event.preventDefault())
+        restrictPluginNavigation(window.webContents, entry.pluginId)
+        window.on('close', event => {
+            if (this.disposed) return
+            event.preventDefault()
+            this.close(entry)
+        })
+        window.on('closed', () => {
+            if (entry.window !== window) return
+            clearTimeout(entry.timer)
+            entry.timer = undefined
+            entry.window = null
+            entry.loading = undefined
+            entry.revision++
+            entry.preferences.visible = false
+            this.persist(entry)
+            this.publish(entry)
+        })
+        window.webContents.on('render-process-gone', () => {
+            if (entry.window === window) this.close(entry)
+        })
+        const contents = window.webContents
+        contents.on('destroyed', () => this.cancelRequests(contents, window))
+        const moved = () => {
+            if (entry.window !== window || window.isDestroyed()) return
+            clearTimeout(entry.timer)
+            entry.timer = setTimeout(() => {
+                if (entry.window !== window || window.isDestroyed()) return
+                this.saveBounds(entry)
                 this.publish(entry)
+            }, 250)
+        }
+        window.on('move', moved)
+        window.on('resize', moved)
+        this.apply(entry)
+        const url = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
+        entry.loading = (url ? window.loadURL(new URL('#plugin-widget', url).href)
+            : window.loadFile(join(__dirname, '../renderer/index.html'), {hash: 'plugin-widget'}))
+            .finally(() => {
+                if (entry.window === window) entry.loading = undefined
             })
-            window.webContents.on('render-process-gone', () => this.close(entry))
-            const contents = window.webContents
-            contents.on('destroyed', () => this.cancelRequests(contents))
-            const moved = () => {
-                clearTimeout(entry.timer)
-                entry.timer = setTimeout(() => {
-                    this.saveBounds(entry)
-                    this.publish(entry)
-                }, 250)
-            }
-            window.on('move', moved)
-            window.on('resize', moved)
-            this.apply(entry)
-            const url = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
-            entry.loading = (url ? window.loadURL(new URL('#plugin-widget', url).href)
-                : window.loadFile(join(__dirname, '../renderer/index.html'), {hash: 'plugin-widget'}))
-                .catch(error => {
-                    if (entry.window === window) this.close(entry)
-                    throw error
-                }).finally(() => {
-                    if (entry.window === window) entry.loading = undefined
-                })
-        }
+        return window
+    }
+
+    private async show(entry: Entry, focus = true) {
+        if (!this.current(entry)) throw new Error('桌面组件已失效。')
+        this.prepareTray()
+        const revision = ++entry.revision
         entry.preferences.visible = true
-        this.persist(entry)
-        await entry.loading
-        if (entry.preferences.visible && entry.window && !entry.window.isDestroyed()) {
-            this.apply(entry)
-            if (entry.preferences.locked || !focus) entry.window.showInactive()
-            else entry.window.show()
+        let window = entry.window
+        try {
+            this.persist(entry)
+            if (!window || window.isDestroyed()) window = this.createWindow(entry)
+            await entry.loading
+            if (!this.current(entry) || entry.revision !== revision || entry.window !== window || window.isDestroyed()) {
+                return this.state(entry)
+            }
+            this.manifest(entry.pluginId)
+            if (entry.preferences.visible) {
+                this.apply(entry)
+                if (entry.preferences.locked || !focus) window.showInactive()
+                else window.show()
+            }
+            return this.publish(entry)
+        } catch (error) {
+            if (this.current(entry) && (entry.revision === revision || entry.window === window)) this.close(entry)
+            throw error
         }
-        return this.publish(entry)
     }
 
     private hide(entry: Entry) {
+        entry.revision++
+        entry.preferences.visible = false
         if (entry.window && !entry.window.isDestroyed()) {
-            this.cancelRequests(entry.window.webContents)
+            this.cancelRequests(entry.window.webContents, entry.window)
             this.saveBounds(entry)
             entry.window.hide()
         }
-        entry.preferences.visible = false
         this.persist(entry)
         return this.publish(entry)
     }
 
     private close(entry: Entry, preserve = false) {
         const window = entry.window
+        entry.revision++
         this.saveBounds(entry)
         entry.window = null
         entry.loading = undefined
         if (window && !window.isDestroyed()) {
-            this.cancelRequests(window.webContents)
+            this.cancelRequests(window.webContents, window)
             window.destroy()
         }
         if (!preserve) entry.preferences.visible = false
@@ -221,9 +233,9 @@ export class PluginWidgetManager {
 
     private lock(entry: Entry, locked: boolean) {
         entry.preferences.locked = locked
-        if (locked && entry.window) this.cancelRequests(entry.window.webContents)
+        if (locked && entry.window && !entry.window.isDestroyed()) this.cancelRequests(entry.window.webContents, entry.window)
         this.apply(entry)
-        if (!locked && entry.window?.isVisible()) entry.window.focus()
+        if (!locked && entry.window && !entry.window.isDestroyed() && entry.window.isVisible()) entry.window.focus()
         this.persist(entry)
         return this.publish(entry)
     }
@@ -253,10 +265,8 @@ export class PluginWidgetManager {
         if (owner && owner.pluginId !== pluginId) throw new Error('组件归属无效。')
         if (action === 'list') return this.list(pluginId)
         if (action === 'setDragRegions') {
-            if (!owner || owner.preferences.locked) throw new Error('当前组件不能设置拖动区域。')
-            if (!Array.isArray(input) || input.length > 16 || input.some(region => !region ||
-                ['x', 'y', 'width', 'height'].some(key => typeof region[key] !== 'number' ||
-                    !Number.isFinite(region[key]) || region[key] < 0 || region[key] > 20000))) {
+            if (!owner || owner.preferences.locked || !owner.preferences.visible) throw new Error('当前组件不能设置拖动区域。')
+            if (!Array.isArray(input) || input.length > 16 || !Array.from(input).every(validDragRegion)) {
                 throw new Error('窗口拖动区域无效。')
             }
             return null
@@ -264,7 +274,7 @@ export class PluginWidgetManager {
         const value = record(input)
         const entry = this.entry(pluginId, value.id)
         if (action === 'getState') return this.state(entry)
-        if (owner?.preferences.locked) throw new Error('组件已锁定。')
+        if (owner && (owner.preferences.locked || !owner.preferences.visible)) throw new Error('组件已锁定。')
         if (action === 'open' || action === 'show') return this.show(entry)
         if (action === 'setLocked') {
             if (typeof value.locked !== 'boolean') throw new Error('锁定状态无效。')
@@ -273,8 +283,12 @@ export class PluginWidgetManager {
                 const options = {type: 'question' as const, title: '解锁桌面组件',
                     message: `允许解锁「${entry.widget.title}」吗？`, buttons: ['取消', '解锁'], defaultId: 0, cancelId: 0}
                 const result = await (window && !window.isDestroyed() ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options))
-                if (result.response !== 1) return this.state(entry)
                 this.manifest(pluginId)
+                if (!this.current(entry) || (sender && sender.isDestroyed()) ||
+                    (owner && (!sender || !this.current(owner) || owner.preferences.locked || !owner.preferences.visible || this.owner(sender) !== owner))) {
+                    throw new Error('桌面组件状态已变化。')
+                }
+                if (result.response !== 1) return this.state(entry)
             }
             return this.lock(entry, value.locked)
         }
@@ -284,7 +298,7 @@ export class PluginWidgetManager {
         if (action === 'setBounds') {
             if (!validWidgetBounds(value.bounds)) throw new Error('窗口位置或尺寸无效。')
             entry.preferences.bounds = this.clamp(value.bounds)
-            if (entry.window) {
+            if (entry.window && !entry.window.isDestroyed()) {
                 entry.window.setBounds(entry.preferences.bounds)
                 entry.preferences.bounds = entry.window.getBounds()
             }
@@ -305,25 +319,7 @@ export class PluginWidgetManager {
         const owner = this.owner(event.sender)
         if (!owner || event.senderFrame !== event.sender.mainFrame) return false
         try {
-            const manifest = this.manifest(owner.pluginId)
-            const locked = owner.preferences.locked || !owner.preferences.visible
-            if (channel === 'plugins:widget-context') return true
-            if (channel === 'plugins:widgets' || channel === 'plugins:llm-generate') {
-                const value = record(input)
-                const permission = channel === 'plugins:widgets' ? 'widgets' : 'llmGenerate'
-                return value.pluginId === owner.pluginId && manifest.permissions.includes(permission) &&
-                    (!locked || ['list', 'getState', 'status', 'cancel'].includes(String(value.action)))
-            }
-            if (locked && !readChannels.has(channel)) return false
-            if (channel.startsWith('plugins:storage-') || channel.startsWith('plugins:secret-') ||
-                channel === 'plugins:access' || channel.startsWith('plugins:tasks.')) {
-                const value = typeof input === 'string' ? input : record(input).pluginId ?? record(input).id
-                return value === owner.pluginId && (!channel.startsWith('plugins:tasks.') || manifest.permissions.includes('tasks'))
-            }
-            const prefix = channel.split(':')[0]
-            const permission = prefix === 'settings' ? (notificationChannels.has(channel) ? 'notificationSettings' : 'generalSettings')
-                : prefix === 'preferences' ? (channel.endsWith('-theme') ? 'accounts' : 'messagePreferences') : services[prefix]
-            return !!permission && manifest.permissions.includes(permission)
+            return authorizeWidgetChannel(this.manifest(owner.pluginId), owner.preferences.locked || !owner.preferences.visible, channel, input)
         } catch {
             return false
         }
@@ -350,9 +346,15 @@ export class PluginWidgetManager {
     }
 
     async restore() {
+        const epoch = ++this.restoreEpoch
         for (const state of this.list()) {
-            const entry = this.entry(state.pluginId, state.id)
-            if (entry.preferences.visible) await this.show(entry, false).catch(console.error)
+            if (this.disposed || epoch !== this.restoreEpoch) return
+            try {
+                const entry = this.entry(state.pluginId, state.id)
+                if (entry.preferences.visible) await this.show(entry, false)
+            } catch (error) {
+                console.error('无法恢复桌面组件', error)
+            }
         }
     }
 
@@ -367,6 +369,7 @@ export class PluginWidgetManager {
 
     reconcile() {
         const state = this.plugins()
+        if (state.safeMode) this.restoreEpoch++
         for (const [key, entry] of this.entries) {
             const widget = state.installed.find(item => item.enabled && item.manifest.id === entry.pluginId)
                 ?.manifest.widgets?.find(item => item.id === entry.widget.id)
@@ -388,6 +391,7 @@ export class PluginWidgetManager {
     }
 
     suspend() {
+        this.restoreEpoch++
         for (const entry of this.entries.values()) this.close(entry, true)
         this.entries.clear()
     }

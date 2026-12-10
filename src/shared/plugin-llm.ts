@@ -27,3 +27,7 @@ export interface PluginLlmBridge {
     invoke(pluginId: string, action: string, input?: unknown): Promise<Result<unknown>>
     onDelta(callback: (delta: PluginLlmDelta) => void): () => void
 }
+
+export function validPluginLlmRequestId(value: unknown): value is string {
+    return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(value)
+}

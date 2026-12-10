@@ -12,9 +12,25 @@ export function WidgetFrame({context}: {context: WidgetHostContext}) {
         title: context.widget.title
     }), [context])
 
-    useEffect(() => window.pluginWidgets?.onChanged(value => {
-        if (value.pluginId === context.manifest.id && value.id === context.widget.id) setState(value)
-    }), [context])
+    useEffect(() => {
+        const bridge = window.pluginWidgets
+        if (!bridge) return
+        let active = true
+        let changed = false
+        const unsubscribe = bridge.onChanged(value => {
+            if (active && value.pluginId === context.manifest.id && value.id === context.widget.id) {
+                changed = true
+                setState(value)
+            }
+        })
+        void bridge.context().then(result => {
+            if (active && !changed && result.ok) setState(result.data.state)
+        }).catch(error => console.error('无法读取桌面组件状态', error))
+        return () => {
+            active = false
+            unsubscribe()
+        }
+    }, [context])
 
     return <PluginFrame runtime={runtime} spec={spec} state={{widget: state}} fallback={error =>
         <div className="plugin-widget-error" role="alert">{error}</div>}/>

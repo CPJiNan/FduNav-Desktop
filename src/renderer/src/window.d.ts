@@ -10,7 +10,7 @@ import type {PluginLlmBridge} from '../../shared/plugin-llm'
 
 declare global {
     interface Window extends Partial<PluginServices> {
-        fdunavServices?: PluginServices
+        fdunavServices?: Partial<PluginServices>
         pluginAccess?: PluginAccessBridge
         pluginStorage?: PluginStorageBridge
         pluginSecrets?: PluginSecretsBridge

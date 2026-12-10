@@ -3,13 +3,32 @@ import type {PluginManifest} from '../shared/plugins'
 import type {LlmSettingsService} from './llm-settings'
 import {completeLlm, type Connection} from './llm-connection'
 import {streamLlmWithTools} from './llm-stream'
-import type {PluginLlmMessage} from '../shared/plugin-llm'
+import {type PluginLlmMessage, type PluginLlmRequest, validPluginLlmRequestId} from '../shared/plugin-llm'
+import {asRecord} from './plugin-widget-authorization'
 
 interface Request {
     pluginId: string
     requestId: string
     sender: WebContents
     controller: AbortController
+}
+
+const responseLimit = 64000
+
+function parseMessage(input: unknown): PluginLlmMessage {
+    const value = asRecord(input)
+    if (!value || (value.role !== 'system' && value.role !== 'user') || typeof value.content !== 'string' ||
+        value.content.length > 24000 || !value.content.trim()) throw new Error('模型消息或请求编号无效。')
+    return {role: value.role, content: value.content}
+}
+
+function parseRequest(input: unknown): PluginLlmRequest {
+    const value = asRecord(input)
+    if (!value || !validPluginLlmRequestId(value.requestId) || !Array.isArray(value.messages) ||
+        !value.messages.length || value.messages.length > 20) throw new Error('模型消息或请求编号无效。')
+    const messages = Array.from(value.messages as unknown[], parseMessage)
+    if (messages.reduce((sum, message) => sum + message.content.length, 0) > 48000) throw new Error('模型消息过长。')
+    return {requestId: value.requestId, messages}
 }
 
 export class PluginLlmManager {
@@ -23,19 +42,14 @@ export class PluginLlmManager {
         if (!this.manifest(pluginId).permissions.includes('llmGenerate')) throw new Error('插件未声明模型生成权限。')
         if (action === 'status') return this.llm.get().enabled
         if (action === 'cancel') {
+            if (!validPluginLlmRequestId(input)) return false
             const found = [...this.active].find(item => item.pluginId === pluginId && item.sender === sender && item.requestId === input)
             found?.controller.abort()
             return !!found
         }
         if (action !== 'complete' && action !== 'stream') throw new Error('未知模型调用。')
-        const value = input as {requestId?: unknown; messages?: unknown} | null
-        if (!value || typeof value.requestId !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(value.requestId) ||
-            !Array.isArray(value.messages) || !value.messages.length || value.messages.length > 20 ||
-            value.messages.some(message => !message || (message.role !== 'system' && message.role !== 'user') ||
-                typeof message.content !== 'string' || !message.content.trim() || message.content.length > 24000) ||
-            value.messages.reduce((sum, message) => sum + message.content.length, 0) > 48000) {
-            throw new Error('模型消息或请求编号无效。')
-        }
+        if (sender.isDestroyed()) throw new Error('插件连接已关闭。')
+        const value = parseRequest(input)
         const same = [...this.active].filter(item => item.pluginId === pluginId)
         if (this.active.size >= 8 || same.length >= 2 || same.some(item => item.sender === sender && item.requestId === value.requestId))
             throw new Error('模型请求过多或编号重复。')
@@ -46,18 +60,22 @@ export class PluginLlmManager {
             const signal = AbortSignal.any([request.controller.signal, this.llm.getRequestSignal(), AbortSignal.timeout(240000)])
             connection = await this.llm.getConnection()
             signal.throwIfAborted()
-            const messages: PluginLlmMessage[] = value.messages.map(message => ({role: message.role, content: message.content}))
             let content: string
             if (action === 'stream') {
-                const response = await this.stream(connection, messages, [], signal, {onDelta: text => {
-                    if (!signal.aborted && !sender.isDestroyed()) sender.send('plugins:llm-delta', {pluginId, requestId: request.requestId, text})
+                let received = 0
+                const response = await this.stream(connection, value.messages, [], signal, {onDelta: text => {
+                    signal.throwIfAborted()
+                    received += text.length
+                    if (received > responseLimit) throw new Error('模型回复过长。')
+                    if (sender.isDestroyed()) throw new Error('插件连接已关闭。')
+                    sender.send('plugins:llm-delta', {pluginId, requestId: request.requestId, text})
                 }})
                 if (response.tool_calls?.length || !response.content) throw new Error('模型未返回有效文本。')
                 content = response.content
-            } else content = await this.complete(connection, messages, signal)
+            } else content = await this.complete(connection, value.messages, signal)
             signal.throwIfAborted()
-            this.manifest(pluginId)
-            if (content.length > 64000) throw new Error('模型回复过长。')
+            if (!this.manifest(pluginId).permissions.includes('llmGenerate')) throw new Error('插件模型生成权限已撤销。')
+            if (content.length > responseLimit) throw new Error('模型回复过长。')
             return content
         } finally {
             if (connection) connection.apiKey = ''

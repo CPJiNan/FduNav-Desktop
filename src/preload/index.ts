@@ -300,6 +300,8 @@ const plugins: PluginManagerAPI = {
 }
 
 const widgetRenderer = process.argv.includes('--fdunav-plugin-widget')
+const widgetPermissions = new Set(process.argv.find(value => value.startsWith('--fdunav-widget-permissions='))
+    ?.slice('--fdunav-widget-permissions='.length).split(',') ?? [])
 const pluginWidgets: PluginWidgetBridge = {
     widget: widgetRenderer,
     context: () => ipcRenderer.invoke('plugins:widget-context'),
@@ -320,18 +322,26 @@ const pluginLlm: PluginLlmBridge = {
         return () => ipcRenderer.removeListener('plugins:llm-delta', listener)
     }
 }
-contextBridge.exposeInMainWorld('pluginLlm', pluginLlm)
+if (!widgetRenderer || widgetPermissions.has('llmGenerate')) contextBridge.exposeInMainWorld('pluginLlm', pluginLlm)
 
 const services: PluginServices = {
     accounts, appInfo, calendar, campusCard, chat, dailyReport: daily, generalSettings, library, llm, mail, memory,
     messagePreferences, notices, tasks, notificationSettings, plugins, research, sources, timetable, todos, weather
 }
-contextBridge.exposeInMainWorld('fdunavServices', services)
+const widgetServices: Record<string, object> = Object.fromEntries(Object.entries(services).filter(([name]) => widgetPermissions.has(name)))
+if (widgetPermissions.has('plugins')) widgetServices.plugins = {
+    get: plugins.get, hasReadme: plugins.hasReadme, readme: plugins.readme, openLink: plugins.openLink,
+    market: plugins.market, stars: plugins.stars
+}
+if (widgetPermissions.has('tasks')) widgetServices.tasks = {
+    start: tasks.start, list: tasks.list, get: tasks.get, cancel: tasks.cancel
+}
+contextBridge.exposeInMainWorld('fdunavServices', widgetRenderer ? widgetServices : services)
 
 const pluginAccess: PluginAccessBridge = {
     access: (pluginId, action, input) => ipcRenderer.invoke('plugins:access', {pluginId, action, input}),
 }
-contextBridge.exposeInMainWorld('pluginAccess', pluginAccess)
+if (!widgetRenderer || process.argv.includes('--fdunav-widget-access')) contextBridge.exposeInMainWorld('pluginAccess', pluginAccess)
 
 const pluginStorage: PluginStorageBridge = {
     get: (pluginId, key) => ipcRenderer.invoke('plugins:storage-get', {id: pluginId, key}),

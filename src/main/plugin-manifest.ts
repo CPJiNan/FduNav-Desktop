@@ -14,6 +14,7 @@ import {
 
 import {accessLabels, type AccessPermission} from '../shared/plugin-access'
 import {isHostPermission} from './plugin-hosts'
+import {validWidgetSize} from '../shared/plugin-widgets'
 
 function record(value: unknown): Record<string, unknown> | undefined {
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
@@ -82,8 +83,7 @@ export function parsePluginManifest(value: unknown): PluginManifest {
 
     const widgets = uniqueList(input.widgets, (item): item is Record<string, unknown> => !!record(item), '桌面组件').map(widget => {
         if (!isLocalId(widget.id) || !text(widget.title, 48) || typeof widget.width !== 'number' ||
-            typeof widget.height !== 'number' || !Number.isSafeInteger(widget.width) || !Number.isSafeInteger(widget.height) ||
-            widget.width < 160 || widget.width > 8192 || widget.height < 120 || widget.height > 8192 ||
+            typeof widget.height !== 'number' || !validWidgetSize(widget.width, widget.height) ||
             typeof widget.transparent !== 'boolean') throw new Error('桌面组件配置无效。')
         return {id: widget.id, title: widget.title.trim(), entry: entry(widget.entry),
             width: widget.width, height: widget.height, transparent: widget.transparent}

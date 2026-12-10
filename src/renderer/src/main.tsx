@@ -81,4 +81,11 @@ async function start() {
     render()
 }
 
-void start()
+void start().catch(error => {
+    console.error('应用初始化失败', error)
+    const root = document.getElementById('root')
+    if (root) {
+        root.setAttribute('role', 'alert')
+        root.textContent = '应用初始化失败，请重启 FduNav。'
+    }
+})

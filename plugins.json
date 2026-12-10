@@ -33,7 +33,7 @@
       "repo": "https://github.com/luminescence-dev/FduNav-Plugin-RunSim"
     },
     {
-      "id": "com.github.narcissus.calendar",
+      "id": "com.fdunav.desktop-calendar",
       "name": "桌面日历",
       "description": "桌面半透明日历",
       "repo": "https://github.com/luminescence-dev/FduNav-Plugin-Calendar"

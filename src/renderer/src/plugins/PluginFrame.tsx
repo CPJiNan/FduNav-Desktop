@@ -1,6 +1,8 @@
 import {type ReactNode, useEffect, useRef, useState} from 'react'
 import {PluginConnection} from '../../../plugin-sdk/connection'
 import type {PluginHandshake} from '../../../plugin-sdk'
+import {PluginLlmConnection} from './llm-connection'
+import {validDragRegion} from '../../../shared/plugin-widgets'
 import {
     pluginApiVersion,
     type PluginDragRegion,
@@ -62,21 +64,13 @@ const frameState = (state: PluginViewState | undefined, spec: PluginFrameSpec, r
 })
 
 function dragRegion(input: unknown): PluginDragRegion {
-    const fields = ['x', 'y', 'width', 'height'] as const
-    const region = input as Record<(typeof fields)[number], unknown> | null
-    if (!region || typeof region !== 'object' || fields.some(key => typeof region[key] !== 'number' ||
-        !Number.isFinite(region[key]) || region[key] < 0 || region[key] > 20_000)) throw new Error('窗口拖动区无效。')
-    return {
-        x: region.x as number,
-        y: region.y as number,
-        width: region.width as number,
-        height: region.height as number
-    }
+    if (!validDragRegion(input)) throw new Error('插件拖动区域无效。')
+    return {x: input.x, y: input.y, width: input.width, height: input.height}
 }
 
 function dragRegions(input: unknown): PluginDragRegion[] {
     if (!Array.isArray(input) || input.length > 16) throw new Error('窗口拖动区无效。')
-    return input.map(dragRegion)
+    return Array.from(input, dragRegion)
 }
 
 export function PluginFrame({
@@ -142,10 +136,8 @@ export function PluginFrame({
         let started = false
         let closed = false
         const claims = new Set<string>()
-        const llmRequests = new Set<string>()
-        const unsubscribeLlm = window.pluginLlm?.onDelta(delta => {
-            if (delta.pluginId === manifest.id && llmRequests.has(delta.requestId)) connection.signal('llm-delta', delta)
-        })
+        const llm = manifest.permissions.includes('llmGenerate') && window.pluginLlm
+            ? new PluginLlmConnection(window.pluginLlm, manifest.id) : undefined
         const release = (taskId: string) => {
             void runtime.tasks(manifest, 'finish', {taskId, error: '插件工作页已关闭。'}).catch(() => undefined)
         }
@@ -164,23 +156,8 @@ export function PluginFrame({
                     return result.data
                 }
                 case 'llm': {
-                    const bridge = window.pluginLlm
-                    if (!bridge || !manifest.permissions.includes('llmGenerate') || typeof name !== 'string')
-                        throw new Error('插件缺少模型生成权限。')
-                    if (name === 'cancel' && (typeof input !== 'string' || !llmRequests.has(input))) return false
-                    const requestId = (input as {requestId?: unknown} | null)?.requestId
-                    const generating = name === 'complete' || name === 'stream'
-                    if (generating) {
-                        if (typeof requestId !== 'string' || llmRequests.has(requestId)) throw new Error('模型请求编号无效。')
-                        llmRequests.add(requestId)
-                    }
-                    try {
-                        const result = await bridge.invoke(manifest.id, name, input)
-                        if (!result.ok) throw new Error(result.error)
-                        return result.data
-                    } finally {
-                        if (generating && typeof requestId === 'string') llmRequests.delete(requestId)
-                    }
+                    if (!llm) throw new Error('插件缺少模型生成权限。')
+                    return llm.invoke(name, input)
                 }
                 case 'access': {
                     if (!window.pluginAccess || typeof name !== 'string') throw new Error('插件访问接口不可用')
@@ -347,15 +324,14 @@ export function PluginFrame({
             setReady(true)
         }, () => {
             closed = true
-            unsubscribeLlm?.()
-            for (const requestId of llmRequests) void window.pluginLlm?.invoke(manifest.id, 'cancel', requestId).catch(() => undefined)
-            llmRequests.clear()
+            llm?.close()
             for (const id of claims) release(id)
             claims.clear()
             for (const unsubscribe of subscriptions.values()) unsubscribe()
             subscriptions.clear()
             if (peer.current === connection) fail(`${spec.title} 的连接已关闭。`)
         })
+        llm?.subscribe(delta => connection.signal('llm-delta', delta))
         peer.current = connection
         const handshake: PluginHandshake = {
             type: 'fdunav:connect', apiVersion: pluginApiVersion, pluginId: manifest.id, surface,

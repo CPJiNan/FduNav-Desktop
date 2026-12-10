@@ -45,10 +45,13 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
     const collector = new ResponseCollector(contents.debugger, captureOrigins, check)
     let stopNetwork: (() => void) | undefined
     let cleanup: Promise<void> | undefined
-    const close = () => {
+    function closeFromEvent() {
+        void close().catch(error => console.error('无法清理插件网页会话', error))
+    }
+    function close() {
         if (!cleanup) {
-            parent.removeListener('closed', close)
-            signal.removeEventListener('abort', close)
+            parent.removeListener('closed', closeFromEvent)
+            signal.removeEventListener('abort', closeFromEvent)
             stopNetwork?.()
             cleanup = isolated.clearStorageData()
             if (!win.isDestroyed()) win.destroy()
@@ -57,9 +60,9 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
         }
         return cleanup
     }
-    win.once('closed', close)
-    parent.once('closed', close)
-    signal.addEventListener('abort', close, {once: true})
+    win.once('closed', closeFromEvent)
+    parent.once('closed', closeFromEvent)
+    signal.addEventListener('abort', closeFromEvent, {once: true})
     try {
         signal.throwIfAborted()
         stopNetwork = await bindBrowserNetwork(isolated, origins, check)
@@ -89,7 +92,7 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
         await collector.start(options.capture)
         check()
         void contents.loadURL(initial.href).catch(() => {
-            if (!contents.isDestroyed() && !contents.getURL()) void close()
+            if (!contents.isDestroyed() && !contents.getURL()) closeFromEvent()
         })
         win.show()
         return {close, capture: (options: CaptureOptions) => collector.capture(options)}

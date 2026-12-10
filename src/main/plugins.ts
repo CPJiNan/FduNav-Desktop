@@ -36,6 +36,7 @@ import type {AccountService} from './accounts'
 import type {CampusAuthService} from './campus-auth'
 import {createPluginAccess} from './plugin-access'
 import {PluginWidgetManager} from './plugin-widgets'
+import {restrictPluginNavigation} from './plugin-navigation'
 import {PluginLlmManager} from './plugin-llm'
 import type {AppDatabase} from './database'
 import type {LlmSettingsService} from './llm-settings'
@@ -123,8 +124,6 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         if (safeMode) throw new Error('安全模式已启用。')
         return requirePlugin(store, id).manifest
     })
-    const widgets = new PluginWidgetManager(options.db, () => store.snapshot(safeMode), options.mainWindow,
-        options.prepareTray, options.changed, sender => generation.cancelSender(sender))
     const renderer = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
     const hostOrigin = renderer ? new URL(renderer).origin : 'file:'
     const csp = `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; ` +
@@ -167,6 +166,11 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         if (safeMode) throw new Error('安全模式已启用')
         return requirePlugin(store, id).manifest
     })
+    const widgets = new PluginWidgetManager(options.db, () => store.snapshot(safeMode), options.mainWindow,
+        options.prepareTray, options.changed, (sender, window) => {
+            generation.cancelSender(sender)
+            access.cancelWindow(window)
+        })
     const snapshot = () => {
         access.invalidate()
         return store.snapshot(safeMode)
@@ -326,7 +330,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             await store.reload()
             generation.dispose()
             widgets.suspend()
-            void widgets.restore()
+            void widgets.restore().catch(error => console.error('无法恢复桌面组件', error))
             reconcilePluginTasks(new Map(snapshot().installed.map(item => [item.manifest.id, item.enabled])))
         } catch (error) {
             access.invalidate()
@@ -473,7 +477,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('enter-safe-mode', (_input, event) => enterSafeMode(event.window))
     handle('exit-safe-mode', (_input, event) => {
         safeMode = false
-        void widgets.restore()
+        void widgets.restore().catch(error => console.error('无法恢复桌面组件', error))
         if (event.source === 'cli') return changed(event)
     })
 
@@ -547,13 +551,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
                     workerLost()
                 }
             })
-            window.webContents.on('will-frame-navigate', event => {
-                const previous = [event.frame?.url, event.initiator?.url].find(isPluginUrl)
-                if (!previous) return
-                const from = new URL(previous)
-                const allowed = !event.isMainFrame && isPluginUrl(event.url) && new URL(event.url).host === from.host
-                if (!allowed) event.preventDefault()
-            })
+            restrictPluginNavigation(contents)
             window.webContents.on('before-input-event', (event, input) => {
                 if (input.type === 'keyDown' && !input.isAutoRepeat && (input.control || input.meta) && input.shift &&
                     !input.alt && input.key.toLowerCase() === 'p') {

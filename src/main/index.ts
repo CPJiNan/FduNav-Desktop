@@ -113,28 +113,39 @@ app.on('before-quit', () => {
 function isAppUrl(value: string) {
     try {
         const url = new URL(value)
-        return !app.isPackaged && process.env.ELECTRON_RENDERER_URL
-            ? url.origin === new URL(process.env.ELECTRON_RENDERER_URL).origin
-            : url.href.split('#')[0] === pathToFileURL(join(__dirname, '../renderer/index.html')).href
+        const renderer = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
+        const expected = renderer ? new URL(renderer) : pathToFileURL(join(__dirname, '../renderer/index.html'))
+        url.hash = ''
+        expected.hash = ''
+        if (url.username || url.password) return false
+        if (url.href === expected.href) return true
+        return !!renderer && expected.pathname === '/' && url.origin === expected.origin &&
+            url.pathname === '/index.html' && url.search === expected.search
     } catch {
         return false
     }
 }
 
 function senderWindow(event: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | null {
-    if (event.senderFrame !== event.sender.mainFrame) return null
-    return BrowserWindow.fromWebContents(event.sender)
+    if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame || !isAppUrl(event.senderFrame.url)) return null
+    const window = BrowserWindow.fromWebContents(event.sender)
+    return window && !window.isDestroyed() ? window : null
 }
 
-ipcMain.on('window:minimize', event => senderWindow(event)?.minimize())
-ipcMain.on('window:toggle-maximize', event => {
+function mainSender(event: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | null {
     const window = senderWindow(event)
+    return window && window === mainWindow ? window : null
+}
+
+ipcMain.on('window:minimize', event => mainSender(event)?.minimize())
+ipcMain.on('window:toggle-maximize', event => {
+    const window = mainSender(event)
     if (!window) return
     if (window.isMaximized()) window.unmaximize()
     else window.maximize()
 })
-ipcMain.on('window:close', event => senderWindow(event)?.close())
-ipcMain.handle('window:is-maximized', event => senderWindow(event)?.isMaximized() ?? false)
+ipcMain.on('window:close', event => mainSender(event)?.close())
+ipcMain.handle('window:is-maximized', event => mainSender(event)?.isMaximized() ?? false)
 
 function createWindow(): void {
     const window = new BrowserWindow({
@@ -149,7 +160,9 @@ function createWindow(): void {
             preload: join(__dirname, '../preload/index.js'),
             contextIsolation: true,
             nodeIntegration: false,
-            sandbox: true
+            sandbox: true,
+            webviewTag: false,
+            navigateOnDragDrop: false
         }
     })
     mainWindow = window
@@ -178,6 +191,9 @@ function createWindow(): void {
     window.webContents.on('will-navigate', (event, url) => {
         if (!isAppUrl(url)) event.preventDefault()
     })
+    window.webContents.on('will-redirect', event => {
+        if (event.isMainFrame && !isAppUrl(event.url)) event.preventDefault()
+    })
     const publishMaximized = () => {
         window.webContents.send('window:maximized-changed', window.isMaximized())
     }
@@ -191,9 +207,10 @@ function createWindow(): void {
     }
 }
 
-const business = createBusinessHandlers((event, channel, input) => !!senderWindow(event) && isAppUrl(event.senderFrame?.url ?? '') &&
-    ((!!mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) ||
-        plugins?.widgets.authorize(event, channel, input) === true),
+const business = createBusinessHandlers((event, channel, input) => {
+    const window = senderWindow(event)
+    return window !== null && (window === mainWindow || plugins?.widgets.authorize(event, channel, input) === true)
+},
     () => mainWindow && !mainWindow.isDestroyed() ? mainWindow : null)
 business.registerCli('app:quit', () => ({ok: true, data: null}))
 
