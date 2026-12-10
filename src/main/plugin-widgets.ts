@@ -121,7 +121,7 @@ export class PluginWidgetManager {
         if (locked && window.isFocused()) window.blur()
         window.setFocusable(!locked)
         window.setMovable(!locked)
-        if (!entry.widget.transparent) window.setResizable(!locked)
+        window.setResizable(!locked)
         window.setAlwaysOnTop(alwaysOnTop)
         window.setSkipTaskbar(true)
     }
@@ -136,7 +136,7 @@ export class PluginWidgetManager {
                 ...this.clamp(entry.preferences.bounds), title: entry.widget.title, frame: false,
                 transparent: entry.widget.transparent, backgroundColor: entry.widget.transparent ? '#00000000' : undefined,
                 show: false, skipTaskbar: true, hasShadow: !entry.widget.transparent,
-                resizable: !entry.widget.transparent, maximizable: false, fullscreenable: false,
+                resizable: true, minWidth: 320, minHeight: 240, maximizable: false, fullscreenable: false,
                 webPreferences: {preload: join(__dirname, '../preload/index.js'), additionalArguments: ['--fdunav-plugin-widget'],
                     contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false}
             })
