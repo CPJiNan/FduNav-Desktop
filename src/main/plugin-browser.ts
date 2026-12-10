@@ -46,7 +46,9 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
     let stopNetwork: (() => void) | undefined
     let cleanup: Promise<void> | undefined
     function closeFromEvent() {
-        void close().catch(error => console.error('无法清理插件网页会话', error))
+        void close().catch(error => {
+            console.error('无法清理插件网页会话', error)
+        })
     }
     function close() {
         if (!cleanup) {

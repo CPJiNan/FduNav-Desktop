@@ -330,7 +330,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             await store.reload()
             generation.dispose()
             widgets.suspend()
-            void widgets.restore().catch(error => console.error('无法恢复桌面组件', error))
+            void widgets.restore().catch(error => {
+                console.error('无法恢复桌面组件', error)
+            })
             reconcilePluginTasks(new Map(snapshot().installed.map(item => [item.manifest.id, item.enabled])))
         } catch (error) {
             access.invalidate()
@@ -477,7 +479,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('enter-safe-mode', (_input, event) => enterSafeMode(event.window))
     handle('exit-safe-mode', (_input, event) => {
         safeMode = false
-        void widgets.restore().catch(error => console.error('无法恢复桌面组件', error))
+        void widgets.restore().catch(error => {
+            console.error('无法恢复桌面组件', error)
+        })
         if (event.source === 'cli') return changed(event)
     })
 

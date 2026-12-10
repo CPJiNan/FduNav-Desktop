@@ -61,7 +61,10 @@ export function TodoDialog({draft, busy, error, onChange, onSave, onClose, onRem
             {error && <p className="account-error" role="alert">{error}</p>}
             <div className="calendar-dialog-actions">
                 {draft.id && onRemove && <button type="button" className="secondary-button calendar-delete" disabled={busy}
-                    onClick={() => confirmRemove ? onRemove() : setConfirmRemove(true)}>
+                    onClick={() => {
+                        if (confirmRemove) onRemove()
+                        else setConfirmRemove(true)
+                    }}>
                     {confirmRemove ? '确认删除' : '删除'}</button>}
                 <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>取消</button>
                 <button type="submit" className="primary-button" disabled={busy}>{busy ? '正在保存…' : '保存'}</button>

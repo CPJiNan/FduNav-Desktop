@@ -134,7 +134,9 @@ export class PluginWidgetManager {
         entry.window = window
         window.setMenu(null)
         window.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
-        window.webContents.on('will-navigate', event => event.preventDefault())
+        window.webContents.on('will-navigate', event => {
+            event.preventDefault()
+        })
         restrictPluginNavigation(window.webContents, entry.pluginId)
         window.on('close', event => {
             if (this.disposed) return
@@ -156,7 +158,9 @@ export class PluginWidgetManager {
             if (entry.window === window) this.close(entry)
         })
         const contents = window.webContents
-        contents.on('destroyed', () => this.cancelRequests(contents, window))
+        contents.on('destroyed', () => {
+            this.cancelRequests(contents, window)
+        })
         const moved = () => {
             if (entry.window !== window || window.isDestroyed()) return
             clearTimeout(entry.timer)
@@ -192,11 +196,9 @@ export class PluginWidgetManager {
                 return this.state(entry)
             }
             this.manifest(entry.pluginId)
-            if (entry.preferences.visible) {
-                this.apply(entry)
-                if (entry.preferences.locked || !focus) window.showInactive()
-                else window.show()
-            }
+            this.apply(entry)
+            if (entry.preferences.locked || !focus) window.showInactive()
+            else window.show()
             return this.publish(entry)
         } catch (error) {
             if (this.current(entry) && (entry.revision === revision || entry.window === window)) this.close(entry)

@@ -142,6 +142,19 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     const [marketLoading, setMarketLoading] = useState(!!api)
     const [download, setDownload] = useState<PluginDownloadProgress | null>(null)
 
+    function openWidget(pluginId: string, widgetId: string) {
+        const bridge = window.pluginWidgets
+        if (!bridge) {
+            setError('无法打开桌面组件。')
+            return
+        }
+        void bridge.invoke(pluginId, 'open', {id: widgetId}).then(result => {
+            if (!result.ok) setError(result.error)
+        }).catch(() => {
+            setError('无法打开桌面组件。')
+        })
+    }
+
     useEffect(() => {
         setTab(initialTab)
     }, [initialTab, managerSequence])
@@ -438,9 +451,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                 <div className="plugin-card-actions">
                                     {enabled && manifest.widgets?.map(widget => <button key={widget.id} type="button"
                                         className="primary-button" disabled={blocked}
-                                        onClick={() => void window.pluginWidgets?.invoke(manifest.id, 'open', {id: widget.id})
-                                            .then(result => {if (!result.ok) setError(result.error)})
-                                            .catch(() => setError('无法打开桌面组件。'))}>打开 {widget.title}</button>)}
+                                        onClick={() => {
+                                            openWidget(manifest.id, widget.id)
+                                        }}>打开 {widget.title}</button>)}
                                     {enabled && manifest.views?.app && !current &&
                                         <button type="button" className="secondary-button" disabled={blocked}
                                                 onClick={() => {
@@ -507,10 +520,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                     {installed?.enabled && installed.manifest.widgets?.map(widget =>
                                         <button key={widget.id} type="button" className="primary-button"
                                                 disabled={!api || busy}
-                                                onClick={() => void window.pluginWidgets?.invoke(
-                                                    installed.manifest.id, 'open', {id: widget.id})
-                                                    .then(result => {if (!result.ok) setError(result.error)})
-                                                    .catch(() => setError('无法打开桌面组件。'))}>打开 {widget.title}</button>)}
+                                                onClick={() => {
+                                                    openWidget(installed.manifest.id, widget.id)
+                                                }}>打开 {widget.title}</button>)}
                                     <button type="button" className="secondary-button plugin-repo-button"
                                             title={item.repo}
                                             onClick={() => void api?.openLink(item.repo).then(result => {

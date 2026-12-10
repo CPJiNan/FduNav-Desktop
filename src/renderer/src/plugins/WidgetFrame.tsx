@@ -25,7 +25,9 @@ export function WidgetFrame({context}: {context: WidgetHostContext}) {
         })
         void bridge.context().then(result => {
             if (active && !changed && result.ok) setState(result.data.state)
-        }).catch(error => console.error('无法读取桌面组件状态', error))
+        }).catch(error => {
+            console.error('无法读取桌面组件状态', error)
+        })
         return () => {
             active = false
             unsubscribe()

@@ -159,7 +159,9 @@ const todos: TodosAPI = {
     save: input => ipcRenderer.invoke('todos:save', input),
     remove: id => ipcRenderer.invoke('todos:remove', id),
     onChanged: callback => {
-        const listener = () => callback()
+        const listener = () => {
+            callback()
+        }
         ipcRenderer.on('agenda:changed', listener)
         return () => ipcRenderer.removeListener('agenda:changed', listener)
     },
@@ -170,7 +172,9 @@ const calendar: CalendarAPI = {
     save: input => ipcRenderer.invoke('calendar:save', input),
     saveMany: input => ipcRenderer.invoke('calendar:save-many', input),
     onChanged: callback => {
-        const listener = () => callback()
+        const listener = () => {
+            callback()
+        }
         ipcRenderer.on('agenda:changed', listener)
         return () => ipcRenderer.removeListener('agenda:changed', listener)
     },
@@ -307,7 +311,9 @@ const pluginWidgets: PluginWidgetBridge = {
     context: () => ipcRenderer.invoke('plugins:widget-context'),
     invoke: (pluginId, action, input) => ipcRenderer.invoke('plugins:widgets', {pluginId, action, input}),
     onChanged: callback => {
-        const listener = (_event: IpcRendererEvent, state: WidgetState) => callback(state)
+        const listener = (_event: IpcRendererEvent, state: WidgetState) => {
+            callback(state)
+        }
         ipcRenderer.on('plugins:widget-changed', listener)
         return () => ipcRenderer.removeListener('plugins:widget-changed', listener)
     }
@@ -317,7 +323,9 @@ contextBridge.exposeInMainWorld('pluginWidgets', pluginWidgets)
 const pluginLlm: PluginLlmBridge = {
     invoke: (pluginId, action, input) => ipcRenderer.invoke('plugins:llm-generate', {pluginId, action, input}),
     onDelta: callback => {
-        const listener = (_event: IpcRendererEvent, delta: PluginLlmDelta) => callback(delta)
+        const listener = (_event: IpcRendererEvent, delta: PluginLlmDelta) => {
+            callback(delta)
+        }
         ipcRenderer.on('plugins:llm-delta', listener)
         return () => ipcRenderer.removeListener('plugins:llm-delta', listener)
     }
@@ -330,12 +338,19 @@ const services: PluginServices = {
 }
 const widgetServices: Record<string, object> = Object.fromEntries(Object.entries(services).filter(([name]) => widgetPermissions.has(name)))
 if (widgetPermissions.has('plugins')) widgetServices.plugins = {
-    get: plugins.get, hasReadme: plugins.hasReadme, readme: plugins.readme, openLink: plugins.openLink,
-    market: plugins.market, stars: plugins.stars
-}
+    get: startup => plugins.get(startup),
+    hasReadme: id => plugins.hasReadme(id),
+    readme: id => plugins.readme(id),
+    openLink: url => plugins.openLink(url),
+    market: force => plugins.market(force),
+    stars: repo => plugins.stars(repo)
+} satisfies Pick<PluginManagerAPI, 'get' | 'hasReadme' | 'readme' | 'openLink' | 'market' | 'stars'>
 if (widgetPermissions.has('tasks')) widgetServices.tasks = {
-    start: tasks.start, list: tasks.list, get: tasks.get, cancel: tasks.cancel
-}
+    start: input => tasks.start(input),
+    list: pluginId => tasks.list(pluginId),
+    get: input => tasks.get(input),
+    cancel: input => tasks.cancel(input)
+} satisfies Pick<PluginTasksAPI, 'start' | 'list' | 'get' | 'cancel'>
 contextBridge.exposeInMainWorld('fdunavServices', widgetRenderer ? widgetServices : services)
 
 const pluginAccess: PluginAccessBridge = {

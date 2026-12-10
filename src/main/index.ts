@@ -81,7 +81,9 @@ function updateTrayMenu(target = tray) {
         {type: 'separator'},
         ...plugins?.widgets.trayItems() ?? [],
         {type: 'separator'},
-        {label: '退出 FduNav', click: () => app.quit()},
+        {label: '退出 FduNav', click: () => {
+            app.quit()
+        }},
     ]))
 }
 
@@ -137,14 +139,18 @@ function mainSender(event: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | n
     return window && window === mainWindow ? window : null
 }
 
-ipcMain.on('window:minimize', event => mainSender(event)?.minimize())
+ipcMain.on('window:minimize', event => {
+    mainSender(event)?.minimize()
+})
 ipcMain.on('window:toggle-maximize', event => {
     const window = mainSender(event)
     if (!window) return
     if (window.isMaximized()) window.unmaximize()
     else window.maximize()
 })
-ipcMain.on('window:close', event => mainSender(event)?.close())
+ipcMain.on('window:close', event => {
+    mainSender(event)?.close()
+})
 ipcMain.handle('window:is-maximized', event => mainSender(event)?.isMaximized() ?? false)
 
 function createWindow(): void {
@@ -262,7 +268,9 @@ const ready = app.whenReady().then(async () => {
     }
     if (!cli) {
         createWindow()
-        void plugins?.widgets.restore().catch(error => console.error('无法恢复桌面组件', error))
+        void plugins.widgets.restore().catch(error => {
+            console.error('无法恢复桌面组件', error)
+        })
     }
     app.on('activate', showMainWindow)
     return true

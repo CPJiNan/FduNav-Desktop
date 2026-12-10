@@ -919,8 +919,10 @@ export class AppDatabase {
         const value = this.db.prepare('SELECT value FROM preferences WHERE key = ?').get(`widget:${pluginId}:${id}`)?.value
         try {
             if (!value) return null
-            const data = JSON.parse(String(value)) as WidgetPreferences
-            return data && validWidgetBounds(data.bounds) ? {
+            const parsed: unknown = JSON.parse(String(value))
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+            const data = parsed as Partial<WidgetPreferences>
+            return validWidgetBounds(data.bounds) ? {
                 visible: data.visible === true, locked: data.locked === true,
                 alwaysOnTop: data.alwaysOnTop === true, bounds: data.bounds
             } : null

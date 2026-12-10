@@ -331,7 +331,9 @@ export function PluginFrame({
             subscriptions.clear()
             if (peer.current === connection) fail(`${spec.title} 的连接已关闭。`)
         })
-        llm?.subscribe(delta => connection.signal('llm-delta', delta))
+        llm?.subscribe(delta => {
+            connection.signal('llm-delta', delta)
+        })
         peer.current = connection
         const handshake: PluginHandshake = {
             type: 'fdunav:connect', apiVersion: pluginApiVersion, pluginId: manifest.id, surface,
