@@ -357,7 +357,7 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         const source = db.getSource((input as NoticeRef).sourceId)!
         const isJwc = new URL(url).hostname === 'jwc.fudan.edu.cn'
         let html = isJwc ? await accounts.readNotice(url) : await accounts.readPage(url)
-        if (html === null && !isJwc) html = await accounts.readPageWithBrowser(url)
+        if (html === null) html = await accounts.readPageWithBrowser(url)
         if (html === null) return {content: '', body: [], imageCount: 0, requiresLogin: true, attachments: []}
         const detail = parseNoticeDetail(html, url, source.id)
         if (!detail) throw new AuthError('无法读取通知正文，请查看学校原文。')

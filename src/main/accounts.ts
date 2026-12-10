@@ -10,6 +10,7 @@ import {
     AuthError,
     FudanTransport,
     isAuthUrl,
+    ticketUrl,
     verifySession
 } from './fudan-auth'
 import {completeInteractiveAuthentication} from './interactive-auth'
@@ -159,7 +160,21 @@ export class AccountService {
 
     async readNotice(url: string): Promise<string | null> {
         return this.exclusive(async () => {
-            const page = await new FudanTransport(this.jar ?? undefined).request(url)
+            // const page = await new FudanTransport(this.jar ?? undefined).request(url)
+            const transport = new FudanTransport(this.jar ?? undefined)
+            let page = await transport.request(url)
+            if(isAuthUrl(page.url)) {
+                let ticket: string | null = null
+                try{
+                    ticket = ticketUrl(page.text,page.url)
+                } catch {
+                    ticket = null
+                }
+                if(ticket) {
+                    await transport.request(ticket)
+                    page = await transport.request(url)
+            }
+        }
             if (isAuthUrl(page.url)) {
                 if (this.state.username && this.jar && !await verifySession(new FudanTransport(this.jar))) {
                     this.replayCourseIds.clear()
