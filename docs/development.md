@@ -94,12 +94,3 @@ npm run build:win
 
 声明 `llmGenerate` 权限即可调用 `client.llm.status()`、`complete({requestId,messages})`、`stream({requestId,messages}, onDelta)` 和 `cancel(requestId)`。
 messages 仅支持 system/user 角色；模型连接和凭据由宿主提供，不暴露 API Key，不执行工具调用。
-
-## 6. 桌面日历示例插件
-
-```bash
-npm run package:desktop-calendar
-```
-
-在插件管理中从目录安装 `examples/desktop-calendar/dist`，或从压缩包安装 `examples/desktop-calendar/package.zip`，确认权限后启用。
-从插件管理的组件按钮、侧栏“桌面日历”插件页或系统托盘显示组件。待办拖拽、AI 日程整理、颜色及透明度等业务逻辑由插件实现；待办和日程仍使用宿主原有服务，AI 批量添加使用 `calendar.saveMany`。

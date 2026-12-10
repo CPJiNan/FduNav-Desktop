@@ -82,7 +82,6 @@ out
 # Nuxt.js build / generate output
 .nuxt
 dist
-/examples/desktop-calendar/package.zip
 .output
 
 # Gatsby files
