@@ -1,9 +1,9 @@
-import {type DragEvent, type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react'
+import {type CSSProperties, type DragEvent, type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {
     calendarDate, type CalendarEvent, type CalendarEventInput, calendarOccurrences, calendarWeekdays,
     localToday, lunarDate, monthDates, shiftCalendarDate, timeLabel
 } from '../../shared/calendar'
-import type {DesktopCalendarSnapshot} from '../../shared/desktop-calendar'
+import {defaultDesktopCalendarAppearance, type DesktopCalendarAppearance, type DesktopCalendarSnapshot} from '../../shared/desktop-calendar'
 import type {Result} from '../../shared/accounts'
 import type {Todo, TodoInput} from '../../shared/todos'
 import {calendarReminderOptions, type CalendarReminderMinutes} from '../../shared/calendar-reminders'
@@ -13,6 +13,31 @@ import {applyTheme} from './theme'
 import './styles/desktop-calendar.css'
 
 const todoMime = 'application/x-fdunav-todo'
+const appearanceColors = [
+    {name: '雾白', color: '#f8faff'},
+    {name: '墨灰', color: '#1c1f27'},
+    {name: '暖米', color: '#eadcc8'},
+    {name: '雾蓝', color: '#bdd5ee'},
+    {name: '浅绿', color: '#c7e5d6'},
+    {name: '淡紫', color: '#d8cdea'}
+]
+
+function appearanceStyle(appearance: DesktopCalendarAppearance): CSSProperties {
+    const color = appearance.backgroundColor
+    let colorScheme: 'light' | 'dark' | undefined
+    if (color) {
+        const [r, g, b] = [1, 3, 5].map(index => {
+            const value = parseInt(color.slice(index, index + 2), 16) / 255
+            return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4
+        })
+        colorScheme = .2126 * r + .7152 * g + .0722 * b > .179 ? 'light' : 'dark'
+    }
+    return {
+        '--desktop-opacity': `${appearance.opacity}%`,
+        '--desktop-layer-opacity': `${Math.min(100, appearance.opacity / .85)}%`,
+        ...(color ? {'--desktop-base': color, colorScheme} : {})
+    } as CSSProperties
+}
 
 function Modal({title, children, busy, onClose}: {title: string; children: ReactNode; busy: boolean; onClose: () => void}) {
     const dialog = useRef<HTMLDialogElement>(null)
@@ -83,12 +108,14 @@ export function DesktopCalendar() {
     const [dragDate, setDragDate] = useState<string | null>(null)
     const [dragging, setDragging] = useState(false)
     const [assigning, setAssigning] = useState<string | null>(null)
+    const [appearanceDraft, setAppearanceDraft] = useState<DesktopCalendarAppearance | null>(null)
     const pending = useRef(false)
     const revision = useRef(0)
     const mounted = useRef(true)
     const accountKey = snapshot?.accountKey
     const locked = snapshot?.settings.locked ?? false
     const canEdit = !!accountKey && !locked && !!snapshot?.settings.visible && !busy
+    const appearance = appearanceDraft ?? snapshot?.settings.appearance ?? defaultDesktopCalendarAppearance()
 
     const refresh = useCallback(async () => {
         const id = ++revision.current
@@ -129,6 +156,10 @@ export function DesktopCalendar() {
         setDragging(false)
         setDragDate(null)
     }, [accountKey, locked])
+
+    useEffect(() => {
+        if (locked || !snapshot?.settings.visible) setAppearanceDraft(null)
+    }, [locked, snapshot?.settings.visible])
 
     async function run<T>(action: () => Promise<Result<T>>, success?: (value: T) => void) {
         if (pending.current) return
@@ -245,9 +276,18 @@ export function DesktopCalendar() {
     const title = `${date.slice(0, 4)} 年 ${Number(date.slice(5, 7))} 月`
     const errorMessage = error && <p className="desktop-calendar-error" role="alert">{error}</p>
 
-    return <section className={`desktop-calendar ${locked ? 'is-locked' : ''}`} aria-label="FduNav 桌面日历">
+    return <section className={`desktop-calendar ${locked ? 'is-locked' : ''}`} aria-label="FduNav 桌面日历"
+                    style={appearanceStyle(appearance)}>
         <header className="desktop-calendar-header">
-            <div className="desktop-calendar-brand"><Icon name="calendar"/><strong>FduNav</strong><span>桌面日历</span></div>
+            <div className="desktop-calendar-brand">
+                {!locked && <button type="button" className="desktop-calendar-icon desktop-calendar-appearance-trigger"
+                    title="外观设置" aria-label="外观设置" aria-expanded={!!appearanceDraft}
+                    disabled={!snapshot || busy} onClick={() => {
+                        setError('')
+                        setAppearanceDraft(current => current ? null : {...snapshot!.settings.appearance})
+                    }}><Icon name="settings"/></button>}
+                <Icon name="calendar"/><strong>FduNav</strong><span>桌面日历</span>
+            </div>
             <div className="desktop-calendar-window-actions">
                 {locked ? <span className="desktop-calendar-lock-label">已锁定 · 从托盘解锁</span> : <>
                     <button type="button" className="desktop-calendar-button" disabled={!snapshot}
@@ -260,6 +300,51 @@ export function DesktopCalendar() {
                 </>}
             </div>
         </header>
+        {!locked && appearanceDraft && <form className="desktop-calendar-appearance-panel" aria-label="桌面日历外观设置"
+            onKeyDown={event => {if (event.key === 'Escape' && !busy) setAppearanceDraft(null)}}
+            onSubmit={event => {
+                event.preventDefault()
+                void run(() => api.setAppearance(appearanceDraft), settings => {
+                    setSnapshot(current => current && {...current, settings})
+                    setAppearanceDraft(null)
+                })
+            }}>
+            <strong>外观设置</strong>
+            <div className="desktop-calendar-appearance-label">
+                <span>底色</span>
+                <button type="button" className="desktop-calendar-button" disabled={busy}
+                    aria-pressed={appearanceDraft.backgroundColor === null}
+                    onClick={() => setAppearanceDraft({...appearanceDraft, backgroundColor: null})}>跟随主题</button>
+            </div>
+            <div className="desktop-calendar-swatches">
+                {appearanceColors.map(item => <button type="button" key={item.color} className="desktop-calendar-swatch"
+                    title={item.name} aria-label={item.name} aria-pressed={appearanceDraft.backgroundColor === item.color}
+                    style={{backgroundColor: item.color}} disabled={busy}
+                    onClick={() => setAppearanceDraft({...appearanceDraft, backgroundColor: item.color})}/>)}
+                <label className="desktop-calendar-custom-color" title="自定义底色">
+                    <input type="color" aria-label="自定义底色" disabled={busy}
+                        value={appearanceDraft.backgroundColor ?? (snapshot?.theme === 'dark' ||
+                            (snapshot?.theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+                            ? '#1c1f27' : '#f8faff')}
+                        onChange={event => setAppearanceDraft({...appearanceDraft, backgroundColor: event.target.value})}/>
+                    <Icon name="plus"/>
+                </label>
+            </div>
+            <label className="desktop-calendar-appearance-label" htmlFor="desktop-calendar-transparency">
+                <span>背景透明度</span><strong>{100 - appearanceDraft.opacity}%</strong>
+            </label>
+            <input id="desktop-calendar-transparency" type="range" min={0} max={100} step={1}
+                disabled={busy} value={100 - appearanceDraft.opacity}
+                onChange={event => setAppearanceDraft({...appearanceDraft, opacity: 100 - Number(event.target.value)})}/>
+            <div className="desktop-calendar-transparency-labels"><span>不透明</span><span>全透明</span></div>
+            <div className="desktop-calendar-appearance-actions">
+                <button type="button" className="desktop-calendar-button" disabled={busy}
+                    onClick={() => setAppearanceDraft(defaultDesktopCalendarAppearance())}>恢复默认</button>
+                <button type="button" className="desktop-calendar-button" disabled={busy}
+                    onClick={() => {setAppearanceDraft(null); setError('')}}>取消</button>
+                <button type="submit" className="primary-button" disabled={busy}>保存</button>
+            </div>
+        </form>}
         <div className="desktop-calendar-layout">
             <aside className="desktop-calendar-todos">
                 <div className="desktop-calendar-sidebar-heading">

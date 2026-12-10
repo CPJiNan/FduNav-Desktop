@@ -2,7 +2,7 @@ import {app, BrowserWindow, ipcMain, screen, type IpcMainInvokeEvent} from 'elec
 import {join} from 'node:path'
 import type {Result} from '../shared/accounts'
 import {calendarDate, localToday} from '../shared/calendar'
-import {calendarDrafts, type DesktopCalendarSettings, type DesktopCalendarSnapshot} from '../shared/desktop-calendar'
+import {calendarDrafts, type DesktopCalendarSettings, type DesktopCalendarSnapshot, validateDesktopCalendarAppearance} from '../shared/desktop-calendar'
 import type {AppDatabase} from './database'
 import type {AccountService} from './accounts'
 import type {registerCalendarHandlers} from './calendar'
@@ -37,7 +37,8 @@ export class DesktopCalendarWindow {
     }
 
     getSettings(): DesktopCalendarSettings {
-        return {...this.settings, bounds: this.settings.bounds && {...this.settings.bounds}}
+        return {...this.settings, bounds: this.settings.bounds && {...this.settings.bounds},
+            appearance: {...this.settings.appearance}}
     }
 
     private update(settings: Partial<DesktopCalendarSettings>) {
@@ -240,6 +241,14 @@ export class DesktopCalendarWindow {
             return this.setLocked(input)
         }, false)
         handle('snapshot', () => this.snapshot())
+        handle('set-appearance', input => {
+            if (this.settings.locked || !this.settings.visible) throw new Error('桌面日历已锁定或隐藏，请先解锁。')
+            const result = validateDesktopCalendarAppearance(input)
+            if (!result.ok) throw new Error(result.error)
+            this.update({appearance: result.data})
+            this.publish()
+            return this.getSettings()
+        })
         edit('save-todo', (username, value) => this.todos.save(username, value.input))
         edit('assign-todo', (username, value) => {
             const todo = typeof value.id === 'string' ? this.db.getTodo(username, value.id) : null

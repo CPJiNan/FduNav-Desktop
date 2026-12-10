@@ -10,10 +10,16 @@ export interface DesktopCalendarBounds {
     height: number
 }
 
+export interface DesktopCalendarAppearance {
+    backgroundColor: string | null
+    opacity: number
+}
+
 export interface DesktopCalendarSettings {
     visible: boolean
     locked: boolean
     bounds: DesktopCalendarBounds | null
+    appearance: DesktopCalendarAppearance
 }
 
 export interface DesktopCalendarSnapshot {
@@ -33,6 +39,7 @@ export interface DesktopCalendarAPI {
     show(): Promise<Result<DesktopCalendarSettings>>
     hide(): Promise<Result<DesktopCalendarSettings>>
     setLocked(locked: boolean): Promise<Result<DesktopCalendarSettings>>
+    setAppearance(appearance: DesktopCalendarAppearance): Promise<Result<DesktopCalendarSettings>>
     snapshot(): Promise<Result<DesktopCalendarSnapshot>>
     saveTodo(accountKey: string, input: TodoInput): Promise<Result<Todo>>
     assignTodo(accountKey: string, id: string, date: string): Promise<Result<Todo>>
@@ -45,19 +52,37 @@ export interface DesktopCalendarAPI {
     onChanged(callback: () => void): () => void
 }
 
-export const defaultDesktopCalendarSettings = (): DesktopCalendarSettings => ({visible: false, locked: false, bounds: null})
+export const defaultDesktopCalendarAppearance = (): DesktopCalendarAppearance => ({backgroundColor: null, opacity: 85})
+
+export const defaultDesktopCalendarSettings = (): DesktopCalendarSettings => ({
+    visible: false, locked: false, bounds: null, appearance: defaultDesktopCalendarAppearance()
+})
+
+export function validateDesktopCalendarAppearance(value: unknown): Result<DesktopCalendarAppearance> {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {ok: false, error: '外观设置无效。'}
+    const data = value as Record<string, unknown>
+    if (data.backgroundColor !== null && (typeof data.backgroundColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(data.backgroundColor))) {
+        return {ok: false, error: '请选择有效的底色。'}
+    }
+    if (typeof data.opacity !== 'number' || !Number.isSafeInteger(data.opacity) || data.opacity < 0 || data.opacity > 100) {
+        return {ok: false, error: '透明度须为 0–100 的整数。'}
+    }
+    return {ok: true, data: {backgroundColor: data.backgroundColor?.toLowerCase() ?? null, opacity: data.opacity}}
+}
 
 export function normalizeDesktopCalendarSettings(value: unknown): DesktopCalendarSettings {
     const defaults = defaultDesktopCalendarSettings()
     if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults
     const data = value as Record<string, unknown>
     const bounds = data.bounds as DesktopCalendarBounds | null | undefined
+    const appearance = validateDesktopCalendarAppearance(data.appearance)
     return {
         visible: data.visible === true,
         locked: data.locked === true,
         bounds: bounds && [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isSafeInteger) &&
             bounds.width >= 480 && bounds.height >= 360 && bounds.width <= 8192 && bounds.height <= 8192
-            ? {x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height} : null
+            ? {x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height} : null,
+        appearance: appearance.ok ? appearance.data : defaults.appearance
     }
 }
 

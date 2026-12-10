@@ -294,6 +294,7 @@ const desktopCalendar: DesktopCalendarAPI = {
     show: () => ipcRenderer.invoke('desktop-calendar:show'),
     hide: () => ipcRenderer.invoke('desktop-calendar:hide'),
     setLocked: locked => ipcRenderer.invoke('desktop-calendar:set-locked', locked),
+    setAppearance: appearance => ipcRenderer.invoke('desktop-calendar:set-appearance', appearance),
     snapshot: () => ipcRenderer.invoke('desktop-calendar:snapshot'),
     saveTodo: (accountKey, input) => ipcRenderer.invoke('desktop-calendar:save-todo', {accountKey, input}),
     assignTodo: (accountKey, id, date) => ipcRenderer.invoke('desktop-calendar:assign-todo', {accountKey, id, date}),
