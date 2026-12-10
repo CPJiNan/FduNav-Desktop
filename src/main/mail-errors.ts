@@ -26,6 +26,10 @@ export function safeMailError(error: unknown, action = '访问邮箱'): MailErro
     if (/^(?:ECONNRESET|EPIPE)$/.test(code)) return new MailError('transient', action + '时连接被中断（' + code + '）。请检查网络或代理是否能访问邮箱服务器。')
     if (/^(?:ETIMEDOUT|ETIMEOUT|ESOCKETTIMEDOUT|CONNECT_TIMEOUT|GREETING_TIMEOUT)$/.test(code)) return new MailError('transient', action + '超时（' + code + '）。请检查网络或代理是否能访问邮箱服务器。')
     if (/^(?:ENOTFOUND|EAI_AGAIN|EDNS)$/.test(code)) return new MailError('transient', action + '失败：无法解析服务器地址（' + code + '）。请检查网络和服务器地址。')
+    if (/^ERR_TLS_CERT_ALTNAME_INVALID$/.test(code)) return new MailError('forbidden', '邮箱服务器证书与填写的域名不匹配，请检查收信服务器地址。')
+    if (/^(?:SELF_SIGNED_CERT_IN_CHAIN|DEPTH_ZERO_SELF_SIGNED_CERT|UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|CERT_HAS_EXPIRED|CERT_NOT_YET_VALID)$/.test(code))
+        return new MailError('forbidden', '邮箱服务器的安全连接验证失败。如果电脑上装有杀毒软件或代理工具（如360、Kaspersky、火绒、VPN），请在其设置中关闭对 FduNav 的“扫描加密连接/HTTPS 解密”，或把该软件的根证书安装到系统的受信任根证书中。')
+
     if (/CERT|TLS|SSL|SELF_SIGNED/i.test(code)) return new MailError('forbidden', '邮箱服务器的安全连接验证失败，请检查服务器地址和系统时间。')
     return new MailError('transient', action + '失败，请检查网络和服务器设置后重试。')
 }
