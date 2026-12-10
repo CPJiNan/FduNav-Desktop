@@ -22,6 +22,8 @@
     "src/shared/**/*.ts",
     "src/plugin-sdk/**/*.ts",
     "src/renderer/src/**/*.ts",
-    "src/renderer/src/**/*.tsx"
+    "src/renderer/src/**/*.tsx",
+    "examples/desktop-calendar/src/**/*.ts",
+    "examples/desktop-calendar/src/**/*.tsx"
   ]
 }

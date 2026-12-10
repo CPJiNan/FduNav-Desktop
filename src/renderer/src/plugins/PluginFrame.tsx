@@ -50,6 +50,7 @@ export function pluginPageLinks(runtime: PluginRuntime, pluginId: string): Plugi
 
 const startupTimeout = 8_000
 const frameState = (state: PluginViewState | undefined, spec: PluginFrameSpec, runtime: PluginRuntime): PluginViewState => ({
+    widget: spec.surface.startsWith('widget.') ? state?.widget : undefined,
     setup: state?.setup,
     calendarView: state?.calendarView,
     notice: spec.manifest.permissions.includes('notices') ? state?.notice : undefined,
@@ -99,6 +100,7 @@ export function PluginFrame({
     const {manifest, surface} = spec
     const windowAccess = surface === 'app' || surface === 'titlebar'
     const background = surface === 'operations'
+    const widgetSurface = surface.startsWith('widget.')
 
     useEffect(() => {
         latest.current = {state, onNavigate, onError, pageActions, pageNavigation}
@@ -140,6 +142,10 @@ export function PluginFrame({
         let started = false
         let closed = false
         const claims = new Set<string>()
+        const llmRequests = new Set<string>()
+        const unsubscribeLlm = window.pluginLlm?.onDelta(delta => {
+            if (delta.pluginId === manifest.id && llmRequests.has(delta.requestId)) connection.signal('llm-delta', delta)
+        })
         const release = (taskId: string) => {
             void runtime.tasks(manifest, 'finish', {taskId, error: '插件工作页已关闭。'}).catch(() => undefined)
         }
@@ -147,6 +153,35 @@ export function PluginFrame({
             switch (request) {
                 case 'call':
                     return runtime.call(manifest, name, input)
+                case 'widgets': {
+                    const bridge = window.pluginWidgets
+                    if (!bridge || !manifest.permissions.includes('widgets') || typeof name !== 'string') throw new Error('插件缺少桌面组件权限。')
+                    if (name === 'setDragRegions' && !widgetSurface) throw new Error('当前界面不是桌面组件。')
+                    const regions = name === 'setDragRegions' ? dragRegions(input) : undefined
+                    const result = await bridge.invoke(manifest.id, name, input)
+                    if (!result.ok) throw new Error(result.error)
+                    if (regions) setRegions(regions)
+                    return result.data
+                }
+                case 'llm': {
+                    const bridge = window.pluginLlm
+                    if (!bridge || !manifest.permissions.includes('llmGenerate') || typeof name !== 'string')
+                        throw new Error('插件缺少模型生成权限。')
+                    if (name === 'cancel' && (typeof input !== 'string' || !llmRequests.has(input))) return false
+                    const requestId = (input as {requestId?: unknown} | null)?.requestId
+                    const generating = name === 'complete' || name === 'stream'
+                    if (generating) {
+                        if (typeof requestId !== 'string' || llmRequests.has(requestId)) throw new Error('模型请求编号无效。')
+                        llmRequests.add(requestId)
+                    }
+                    try {
+                        const result = await bridge.invoke(manifest.id, name, input)
+                        if (!result.ok) throw new Error(result.error)
+                        return result.data
+                    } finally {
+                        if (generating && typeof requestId === 'string') llmRequests.delete(requestId)
+                    }
+                }
                 case 'access': {
                     if (!window.pluginAccess || typeof name !== 'string') throw new Error('插件访问接口不可用')
                     const result = await window.pluginAccess.access(manifest.id, name, input)
@@ -183,6 +218,8 @@ export function PluginFrame({
                         unsubscribe = navigation.subscribe(publish as (route: PluginRoute) => void)
                     } else if (name === 'window.maximized' && windowAccess && window.windowControls) {
                         unsubscribe = window.windowControls.onMaximizedChanged(publish)
+                    } else if (name === 'widgets.changed' && manifest.permissions.includes('widgets') && window.pluginWidgets) {
+                        unsubscribe = window.pluginWidgets.onChanged(value => {if (value.pluginId === manifest.id) publish(value)})
                     } else {
                         unsubscribe = runtime.subscribe(manifest, name, publish)
                     }
@@ -310,6 +347,9 @@ export function PluginFrame({
             setReady(true)
         }, () => {
             closed = true
+            unsubscribeLlm?.()
+            for (const requestId of llmRequests) void window.pluginLlm?.invoke(manifest.id, 'cancel', requestId).catch(() => undefined)
+            llmRequests.clear()
             for (const id of claims) release(id)
             claims.clear()
             for (const unsubscribe of subscriptions.values()) unsubscribe()
@@ -336,12 +376,12 @@ export function PluginFrame({
     const source = `${pluginOrigin(manifest.id)}/${spec.entry.split('/').map(encodeURIComponent).join('/')}`
     return <>{preserved}
         <div
-            className={`plugin-host plugin-host-${surface === 'app' || surface === 'titlebar' || background ? surface : 'view'}`}>
+            className={`plugin-host plugin-host-${widgetSurface ? 'widget' : surface === 'app' || surface === 'titlebar' || background ? surface : 'view'}`}>
             {!ready && !background && <p className="plugin-loading" role="status">正在加载 {spec.title}…</p>}
             <iframe ref={frame} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"
                     onLoad={connect} onError={() => fail(`无法加载 ${spec.title}。`)} src={source} title={spec.title}
-                    className="plugin-frame" inert={!ready || background}/>
-            {ready && regions.map(({x, y, width, height}, index) => <div aria-hidden="true"
+                    className="plugin-frame" inert={!ready || background || !!state?.widget?.locked}/>
+            {ready && !state?.widget?.locked && regions.map(({x, y, width, height}, index) => <div aria-hidden="true"
                                                                          className="plugin-drag-region"
                                                                          key={index}
                                                                          style={{left: x, top: y, width, height}}/>)}

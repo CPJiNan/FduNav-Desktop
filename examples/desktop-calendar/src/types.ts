@@ -1,7 +1,7 @@
-import type {Result, Theme} from './accounts'
-import {type CalendarEvent, type CalendarEventInput, validateCalendarEvent} from './calendar'
-import type {CalendarReminderMinutes} from './calendar-reminders'
-import type {Todo, TodoInput} from './todos'
+import type {Result, Theme} from '../../../src/shared/accounts'
+import {type CalendarEvent, type CalendarEventInput, validateCalendarEvent} from '../../../src/shared/calendar'
+import type {CalendarReminderMinutes} from '../../../src/shared/calendar-reminders'
+import type {Todo, TodoInput} from '../../../src/shared/todos'
 
 export interface DesktopCalendarBounds {
     x: number

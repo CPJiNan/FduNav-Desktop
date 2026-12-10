@@ -1,0 +1,10 @@
+{
+  "apiVersion": 1,
+  "id": "com.fdunav.desktop-calendar",
+  "name": "桌面日历",
+  "version": "1.0.0",
+  "description": "半透明桌面日历、待办拖拽、AI 日程整理与外观自定义。",
+  "permissions": ["widgets", "accounts", "calendar", "todos", "notificationSettings", "llmGenerate"],
+  "pages": [{"id":"desktop-calendar","title":"桌面日历","entry":"index.html","icon":"calendar"}],
+  "widgets": [{"id":"calendar","title":"桌面日历","entry":"index.html","width":1080,"height":690,"transparent":true}]
+}

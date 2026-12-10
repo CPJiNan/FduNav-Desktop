@@ -17,6 +17,8 @@
     "dev": "electron-vite dev",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "build": "npm run typecheck && electron-vite build",
+    "build:desktop-calendar": "vite build --config examples/desktop-calendar/vite.config.mts",
+    "package:desktop-calendar": "npm run build:desktop-calendar && node examples/desktop-calendar/package.mjs",
     "build:win": "node -e \"require.resolve('@napi-rs/canvas-win32-x64-msvc')\" && npm run build && npx --yes electron-builder@26.18.0 --win --x64 --publish never",
     "build:mac": "node -e \"require.resolve('@napi-rs/canvas-darwin-arm64')\" && npm run build && npx --yes electron-builder@26.18.0 --mac --arm64 --publish never"
   },

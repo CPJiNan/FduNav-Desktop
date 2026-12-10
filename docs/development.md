@@ -62,13 +62,44 @@ npm run build:win
 
 5. 修改 `plugins.json` 并提交 Pull Request。
 
-## 4. 桌面日历
+## 4. 通用插件桌面组件
 
-在主界面的日历页点击“桌面日历”，或通过托盘菜单显示独立半透明窗口。桌面日历与当前登录账号的待办和日程共用数据库。
+插件在清单中声明 `widgets` 权限及一个或多个桌面组件：
 
-- 左侧添加、编辑及完成待办；拖拽未完成待办到日期上会更新该待办的截止日期，不创建重复日程。
-- 右侧月历显示已有日程及带截止日期的待办。双击日期可新建日程，点击事项可编辑。
-- AI 日程整理使用已配置的 LLM 从用户提供的文本生成日程草稿，确认后批量保存。
-- 锁定时窗口只读并允许鼠标穿透；从 FduNav 托盘菜单或主界面日历页解锁。应用重启会恢复显示、锁定和窗口位置。
+```json
+{
+  "permissions": ["widgets"],
+  "widgets": [
+    {"id": "clock", "title": "时钟", "entry": "clock.html", "width": 360, "height": 240, "transparent": true}
+  ]
+}
+```
 
-透明窗口采用 Electron 的独立无边框窗口，而非 Windows Explorer 原生桌面层嵌入；不置顶且不占用任务栏。为保持窗口透明性，采用固定尺寸并支持解锁后移动。
+组件通过 `connectPlugin()` 获得 SDK，运行界面为 `widget.<id>`。使用原有 iframe 隔离与权限检查。
+
+| SDK | 行为 |
+| --- | --- |
+| widgets.open(id) / show(id) | 创建或显示组件 |
+| widgets.hide(id) / close(id) | 隐藏或销毁组件 |
+| widgets.getState(id) / list() | 获取状态或本插件组件列表 |
+| widgets.setLocked(id, locked) | 锁定或请求用户确认解锁 |
+| widgets.setBounds(id, bounds) | 调整坐标、尺寸并限制在显示器工作区 |
+| widgets.setDragRegions(regions) | 设置当前组件拖动区域 |
+| widgets.setAlwaysOnTop(id, enabled) | 设置置顶 |
+| widgets.onChanged(callback) | 订阅本插件组件状态 |
+
+宿主保存组件显示状态、位置、锁定与置顶设置，重新启动时恢复可见组件。锁定时禁止组件发起修改，鼠标穿透；通过托盘或用户确认解锁。禁用或卸载插件时销毁窗口。透明组件使用独立窗口，不嵌入 Windows Explorer；部分平台对透明窗口的尺寸调整有限制。
+
+## 5. 通用模型生成
+
+声明 `llmGenerate` 权限即可调用 `client.llm.status()`、`complete({requestId,messages})`、`stream({requestId,messages}, onDelta)` 和 `cancel(requestId)`。
+messages 仅支持 system/user 角色；模型连接和凭据由宿主提供，不暴露 API Key，不执行工具调用。
+
+## 6. 桌面日历示例插件
+
+```bash
+npm run package:desktop-calendar
+```
+
+在插件管理中从目录安装 `examples/desktop-calendar/dist`，或从压缩包安装 `examples/desktop-calendar/package.zip`，确认权限后启用。
+从插件管理的组件按钮、侧栏“桌面日历”插件页或系统托盘显示组件。待办拖拽、AI 日程整理、颜色及透明度等业务逻辑由插件实现；待办和日程仍使用宿主原有服务，AI 批量添加使用 `calendar.saveMany`。

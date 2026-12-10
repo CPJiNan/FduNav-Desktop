@@ -2,15 +2,15 @@ import {type CSSProperties, type DragEvent, type FormEvent, type ReactNode, useC
 import {
     calendarDate, type CalendarEvent, type CalendarEventInput, calendarOccurrences, calendarWeekdays,
     localToday, lunarDate, monthDates, shiftCalendarDate, timeLabel
-} from '../../shared/calendar'
-import {defaultDesktopCalendarAppearance, type DesktopCalendarAppearance, type DesktopCalendarSnapshot} from '../../shared/desktop-calendar'
-import type {Result} from '../../shared/accounts'
-import type {Todo, TodoInput} from '../../shared/todos'
-import {calendarReminderOptions, type CalendarReminderMinutes} from '../../shared/calendar-reminders'
-import {Icon} from './Icon'
-import {TodoDialog} from './TodoDialog'
-import {applyTheme} from './theme'
-import './styles/desktop-calendar.css'
+} from '../../../src/shared/calendar'
+import {defaultDesktopCalendarAppearance, type DesktopCalendarAppearance, type DesktopCalendarSnapshot, type DesktopCalendarAPI} from './types'
+import type {Result} from '../../../src/shared/accounts'
+import type {Todo, TodoInput} from '../../../src/shared/todos'
+import {calendarReminderOptions, type CalendarReminderMinutes} from '../../../src/shared/calendar-reminders'
+import {Icon} from '../../../src/renderer/src/Icon'
+import {TodoDialog} from '../../../src/renderer/src/TodoDialog'
+import {applyTheme} from '../../../src/renderer/src/theme'
+import './desktop-calendar.css'
 
 const todoMime = 'application/x-fdunav-todo'
 const appearanceColors = [
@@ -89,8 +89,7 @@ function EventFields({draft, change, disabled, compact = false}: {
     </>
 }
 
-export function DesktopCalendar() {
-    const api = window.desktopCalendar!
+export function DesktopCalendar({api}: {api: DesktopCalendarAPI}) {
     const [snapshot, setSnapshot] = useState<DesktopCalendarSnapshot | null>(null)
     const [today, setToday] = useState(localToday)
     const [date, setDate] = useState(localToday)
@@ -101,6 +100,7 @@ export function DesktopCalendar() {
     const [error, setError] = useState('')
     const [todoDraft, setTodoDraft] = useState<TodoInput | null>(null)
     const [eventDraft, setEventDraft] = useState<CalendarEventInput | null>(null)
+    const [confirmEventRemove, setConfirmEventRemove] = useState(false)
     const [assistantOpen, setAssistantOpen] = useState(false)
     const [assistantText, setAssistantText] = useState('')
     const [preferredDate, setPreferredDate] = useState(localToday)
@@ -160,6 +160,8 @@ export function DesktopCalendar() {
     useEffect(() => {
         if (locked || !snapshot?.settings.visible) setAppearanceDraft(null)
     }, [locked, snapshot?.settings.visible])
+
+    useEffect(() => setConfirmEventRemove(false), [eventDraft?.id])
 
     async function run<T>(action: () => Promise<Result<T>>, success?: (value: T) => void) {
         if (pending.current) return
@@ -444,7 +446,7 @@ export function DesktopCalendar() {
         {!locked && todoDraft && accountKey && <TodoDialog draft={todoDraft} busy={busy} error={error} onChange={setTodoDraft}
             onClose={() => setTodoDraft(null)} onSave={() => void run(() => api.saveTodo(accountKey, todoDraft), () => setTodoDraft(null))}
             onRemove={todoDraft.id ? () => {
-                if (window.confirm('确定删除此待办？')) void run(() => api.removeTodo(accountKey, todoDraft.id!), () => setTodoDraft(null))
+                void run(() => api.removeTodo(accountKey, todoDraft.id!), () => setTodoDraft(null))
             } : undefined}/>}
         {!locked && eventDraft && accountKey && <Modal title={eventDraft.id ? '编辑日程' : '新建日程'} busy={busy} onClose={() => setEventDraft(null)}>
             <form className="calendar-event-form" onSubmit={event => {
@@ -456,8 +458,9 @@ export function DesktopCalendar() {
                 <div className="calendar-dialog-actions">
                     {eventDraft.id && <button type="button" className="secondary-button calendar-delete" disabled={busy}
                         onClick={() => {
-                            if (window.confirm('确定删除此日程？')) void run(() => api.removeEvent(accountKey, eventDraft.id!), () => setEventDraft(null))
-                        }}>删除</button>}
+                            if (confirmEventRemove) void run(() => api.removeEvent(accountKey, eventDraft.id!), () => setEventDraft(null))
+                            else setConfirmEventRemove(true)
+                        }}>{confirmEventRemove ? '确认删除' : '删除'}</button>}
                     <button type="button" className="secondary-button" disabled={busy} onClick={() => setEventDraft(null)}>取消</button>
                     <button type="submit" className="primary-button" disabled={busy}>保存</button>
                 </div>

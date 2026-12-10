@@ -8,7 +8,7 @@ import type {Compaction} from './chat-context'
 import {type AdditionalLlmPrompts, readAdditionalLlmPrompts} from '../shared/llm-prompts'
 import {defaultLlmResponseLimitMiB, isLlmResponseLimitMiB} from '../shared/llm'
 import type {Theme} from '../shared/accounts'
-import {type DesktopCalendarSettings, normalizeDesktopCalendarSettings} from '../shared/desktop-calendar'
+import {type WidgetPreferences, validWidgetBounds} from '../shared/plugin-widgets'
 import {type CloseAction, isCloseAction, normalizeSidebarItems, type SidebarItem} from '../shared/general-settings'
 import {
     isNoticeRefreshInterval,
@@ -915,18 +915,27 @@ export class AppDatabase {
         return isCloseAction(value) ? value : 'tray'
     }
 
-    getDesktopCalendarSettings(): DesktopCalendarSettings {
-        const value = this.db.prepare("SELECT value FROM preferences WHERE key = 'desktop_calendar'").get()?.value
+    getPluginWidgetPreferences(pluginId: string, id: string): WidgetPreferences | null {
+        const value = this.db.prepare('SELECT value FROM preferences WHERE key = ?').get(`widget:${pluginId}:${id}`)?.value
         try {
-            return normalizeDesktopCalendarSettings(value ? JSON.parse(String(value)) : undefined)
+            if (!value) return null
+            const data = JSON.parse(String(value)) as WidgetPreferences
+            return data && validWidgetBounds(data.bounds) ? {
+                visible: data.visible === true, locked: data.locked === true,
+                alwaysOnTop: data.alwaysOnTop === true, bounds: data.bounds
+            } : null
         } catch {
-            return normalizeDesktopCalendarSettings(undefined)
+            return null
         }
     }
 
-    setDesktopCalendarSettings(settings: DesktopCalendarSettings) {
-        this.db.prepare("INSERT INTO preferences (key, value) VALUES ('desktop_calendar', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-            .run(JSON.stringify(normalizeDesktopCalendarSettings(settings)))
+    setPluginWidgetPreferences(pluginId: string, id: string, settings: WidgetPreferences) {
+        this.db.prepare('INSERT INTO preferences (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+            .run(`widget:${pluginId}:${id}`, JSON.stringify(settings))
+    }
+
+    removePluginWidgetPreferences(pluginId: string) {
+        this.db.prepare('DELETE FROM preferences WHERE key LIKE ?').run(`widget:${pluginId}:%`)
     }
 
     getSidebarItems(): SidebarItem[] {

@@ -17,7 +17,6 @@ import {CalendarAgenda, CalendarMonth, CalendarTimeline, CalendarYear} from './C
 import {CalendarEventDialog} from './CalendarEventDialog'
 import {Icon} from './Icon'
 import './styles/calendar.css'
-import type {DesktopCalendarSettings} from '../../shared/desktop-calendar'
 
 export function CalendarPage({initialView = 'week'}: { initialView?: CalendarView }) {
     const [view, setView] = useState<CalendarView>(initialView)
@@ -35,8 +34,6 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
         item: CalendarOccurrence | null; create: boolean; date: string; startMinute: number
     } | null>(null)
     const [settingsOpen, setSettingsOpen] = useState(false)
-    const [desktopSettings, setDesktopSettings] = useState<DesktopCalendarSettings | null>(null)
-    const [desktopError, setDesktopError] = useState('')
     const requestId = useRef(0)
     const eventRequestId = useRef(0)
     const pending = useRef(false)
@@ -93,37 +90,7 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
         }
     }, [])
 
-    useEffect(() => {
-        const desktop = window.desktopCalendar
-        if (!desktop) return
-        let active = true
-        const read = () => void desktop.getSettings().then(result => {
-            if (active && result.ok) setDesktopSettings(result.data)
-        }).catch(() => undefined)
-        read()
-        const unsubscribe = desktop.onChanged(() => {
-            read()
-            void loadEvents()
-        })
-        return () => {
-            active = false
-            unsubscribe()
-        }
-    }, [loadEvents])
-
-    async function changeDesktop(action: 'visibility' | 'lock') {
-        const desktop = window.desktopCalendar
-        if (!desktop) return
-        setDesktopError('')
-        try {
-            const result = await (action === 'lock' ? desktop.setLocked(!desktopSettings?.locked)
-                : desktopSettings?.visible ? desktop.hide() : desktop.show())
-            if (result.ok) setDesktopSettings(result.data)
-            else setDesktopError(result.error)
-        } catch {
-            setDesktopError('无法控制桌面日历，请重试。')
-        }
-    }
+    useEffect(() => window.calendar?.onChanged(() => void loadEvents()), [loadEvents])
 
     const syncExams = useCallback(async (reportError = false) => {
         if (!window.calendar) return
@@ -252,14 +219,6 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
                        onChange={event => chooseDate(event.target.value)}/>
             </label>
             <div className="calendar-actions">
-                {window.desktopCalendar && <button type="button" className="secondary-button"
-                    aria-pressed={!!desktopSettings?.visible} onClick={() => void changeDesktop('visibility')}>
-                    <Icon name="monitor"/>{desktopSettings?.visible ? '隐藏桌面日历' : '桌面日历'}
-                </button>}
-                {desktopSettings?.visible && <button type="button" className="secondary-button"
-                    onClick={() => void changeDesktop('lock')}><Icon name="pin"/>
-                    {desktopSettings.locked ? '解锁' : '锁定'}
-                </button>}
                 <button type="button" className="icon-button" aria-label="课表设置" title="课表设置"
                         aria-expanded={settingsOpen}
                         onClick={() => setSettingsOpen(value => !value)}><Icon name="settings"/></button>
@@ -303,7 +262,6 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
         </div>
         {error && <p className="account-error" role="alert">{error}</p>}
         {eventError && <p className="account-error" role="alert">{eventError}</p>}
-        {desktopError && <p className="account-error" role="alert">{desktopError}</p>}
         {(busy || eventsLoading) && <p className="calendar-loading" role="status">正在同步…</p>}
         {timetable && !timetable.startDate && <p className="account-error" role="alert">请设置开学日期以显示课程。</p>}
         <div className="calendar-view" role="tabpanel" id={`calendar-panel-${view}`}
