@@ -409,7 +409,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             <div className="plugins-main">
                 <div className="plugins-search">
                     <Icon name="search"/>
-                    <input type="search" aria-label="搜索插件" placeholder="搜索插件名称、ID 或说明"
+                    <input type="search" aria-label="搜索插件" placeholder="搜索插件 ID、名称或描述"
                            value={query}
                            disabled={tab === 'local' ? !state.installed.length : !market?.entries.length}
                            onChange={event => setQuery(event.target.value)}/>
@@ -450,11 +450,11 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                 </div>
                                 <div className="plugin-card-actions">
                                     {enabled && manifest.widgets?.map(widget => <button key={widget.id} type="button"
-                                                                                        className="primary-button"
+                                                                                        className="secondary-button"
                                                                                         disabled={blocked}
                                                                                         onClick={() => {
                                                                                             openWidget(manifest.id, widget.id)
-                                                                                        }}>打开 {widget.title}</button>)}
+                                                                                        }}>打开{widget.title}</button>)}
                                     {enabled && manifest.views?.app && !current &&
                                         <button type="button" className="secondary-button" disabled={blocked}
                                                 onClick={() => {
@@ -519,11 +519,11 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                 </div>
                                 <div className="plugin-card-actions">
                                     {installed?.enabled && installed.manifest.widgets?.map(widget =>
-                                        <button key={widget.id} type="button" className="primary-button"
+                                        <button key={widget.id} type="button" className="secondary-button"
                                                 disabled={!api || busy}
                                                 onClick={() => {
                                                     openWidget(installed.manifest.id, widget.id)
-                                                }}>打开 {widget.title}</button>)}
+                                                }}>打开{widget.title}</button>)}
                                     <button type="button" className="secondary-button plugin-repo-button"
                                             title={item.repo}
                                             onClick={() => void api?.openLink(item.repo).then(result => {

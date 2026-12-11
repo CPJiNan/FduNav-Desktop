@@ -146,7 +146,7 @@ export class PluginWidgetManager {
         if (!states.length) return []
         return [{
             label: '桌面组件', submenu: states.map(state => ({
-                label: state.title + ' · ' + state.pluginId,
+                label: state.title,
                 submenu: [
                     {
                         label: state.visible ? '隐藏' : '显示', click: () => {
