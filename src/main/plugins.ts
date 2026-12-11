@@ -332,18 +332,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     })
     handle('reload', async (_input, event) => {
         try {
-            const open = widgets.list().filter(item => item.open).map(item => item.pluginId + '/' + item.id)
             await store.reload()
             generation.dispose()
-            widgets.reconcile()
             widgets.reloadPages()
-            for (const item of widgets.list()) {
-                if (!item.open && open.includes(item.pluginId + '/' + item.id)) {
-                    void widgets.invoke(item.pluginId, 'show', {id: item.id}).catch(error => {
-                        console.error('无法恢复桌面组件', error)
-                    })
-                }
-            }
             reconcilePluginTasks(new Map(snapshot().installed.map(item => [item.manifest.id, item.enabled])))
         } catch (error) {
             access.invalidate()

@@ -27,7 +27,7 @@ import {restrictPluginNavigation} from './plugin-navigation'
 interface Entry {
     pluginId: string
     widget: PluginWidget
-    permissions: string
+    permissionSignature: string
     preferences: WidgetPreferences
     window: BrowserWindow | null
     loading?: Promise<void>
@@ -39,6 +39,14 @@ function record(input: unknown): Record<string, unknown> {
     const value = asRecord(input)
     if (!value) throw new Error('桌面组件参数无效。')
     return value
+}
+
+function permissionSignature(manifest: PluginManifest): string {
+    return JSON.stringify({
+        permissions: [...manifest.permissions].sort(),
+        accessPermissions: [...manifest.accessPermissions ?? []].sort(),
+        hostPermissions: [...manifest.hostPermissions ?? []].sort()
+    })
 }
 
 export class PluginWidgetManager {
@@ -190,25 +198,40 @@ export class PluginWidgetManager {
         this.changed()
     }
 
-    reconcile() {
+    reconcile(restoreChanged = false) {
         const state = this.plugins()
         if (state.safeMode) this.restoreEpoch++
-        for (const [key, entry] of this.entries) {
+        const replacements: Entry[] = []
+        for (const [key, entry] of [...this.entries]) {
             const installed = state.installed.find(item => item.enabled && item.manifest.id === entry.pluginId)
             const widget = installed?.manifest.widgets?.find(item => item.id === entry.widget.id)
-            if (state.safeMode || !installed || !widget || JSON.stringify(widget) !== JSON.stringify(entry.widget) ||
-                installed.manifest.permissions.join(',') !== entry.permissions) {
-                this.close(entry, state.safeMode)
-                this.entries.delete(key)
-            }
+            const valid = !state.safeMode && installed !== undefined && widget !== undefined && installed.manifest.permissions.includes('widgets')
+            if (valid && JSON.stringify(widget) === JSON.stringify(entry.widget) &&
+                permissionSignature(installed.manifest) === entry.permissionSignature) continue
+
+            const reopen = valid && restoreChanged && entry.preferences.visible
+            this.close(entry, state.safeMode || reopen)
+            this.entries.delete(key)
+            if (reopen) replacements.push(this.entry(entry.pluginId, entry.widget.id))
         }
         this.changed()
+        for (const entry of replacements) {
+            if (this.current(entry) && entry.preferences.visible) {
+                void this.show(entry, false).catch((error: unknown) => {
+                    console.error('无法恢复桌面组件', error)
+                })
+            }
+        }
     }
 
     reloadPages() {
+        if (this.disposed) return
+        this.reconcile(true)
         for (const entry of this.entries.values()) {
             const window = entry.window
-            if (window && !window.isDestroyed()) window.webContents.reload()
+            if (window && !window.isDestroyed() && !window.webContents.isDestroyed() && !entry.loading) {
+                window.webContents.reload()
+            }
         }
     }
 
@@ -263,7 +286,7 @@ export class PluginWidgetManager {
         const entry: Entry = {
             pluginId,
             widget,
-            permissions: manifest.permissions.join(','),
+            permissionSignature: permissionSignature(manifest),
             preferences: {...preferences, bounds: this.clamp(preferences.bounds)},
             window: null,
             revision: 0
