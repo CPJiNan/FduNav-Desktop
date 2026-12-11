@@ -27,6 +27,7 @@ import {restrictPluginNavigation} from './plugin-navigation'
 interface Entry {
     pluginId: string
     widget: PluginWidget
+    permissions: string
     preferences: WidgetPreferences
     window: BrowserWindow | null
     loading?: Promise<void>
@@ -193,14 +194,22 @@ export class PluginWidgetManager {
         const state = this.plugins()
         if (state.safeMode) this.restoreEpoch++
         for (const [key, entry] of this.entries) {
-            const widget = state.installed.find(item => item.enabled && item.manifest.id === entry.pluginId)
-                ?.manifest.widgets?.find(item => item.id === entry.widget.id)
-            if (state.safeMode || !widget || JSON.stringify(widget) !== JSON.stringify(entry.widget)) {
+            const installed = state.installed.find(item => item.enabled && item.manifest.id === entry.pluginId)
+            const widget = installed?.manifest.widgets?.find(item => item.id === entry.widget.id)
+            if (state.safeMode || !installed || !widget || JSON.stringify(widget) !== JSON.stringify(entry.widget) ||
+                installed.manifest.permissions.join(',') !== entry.permissions) {
                 this.close(entry, state.safeMode)
                 this.entries.delete(key)
             }
         }
         this.changed()
+    }
+
+    reloadPages() {
+        for (const entry of this.entries.values()) {
+            const window = entry.window
+            if (window && !window.isDestroyed()) window.webContents.reload()
+        }
     }
 
     broadcast(channel: string) {
@@ -239,7 +248,8 @@ export class PluginWidgetManager {
     }
 
     private entry(pluginId: string, id: unknown): Entry {
-        const widget = this.manifest(pluginId).widgets?.find(item => item.id === id)
+        const manifest = this.manifest(pluginId)
+        const widget = manifest.widgets?.find(item => item.id === id)
         if (!widget) throw new Error('插件未声明此桌面组件。')
         const key = this.key(pluginId, widget.id)
         const current = this.entries.get(key)
@@ -253,6 +263,7 @@ export class PluginWidgetManager {
         const entry: Entry = {
             pluginId,
             widget,
+            permissions: manifest.permissions.join(','),
             preferences: {...preferences, bounds: this.clamp(preferences.bounds)},
             window: null,
             revision: 0

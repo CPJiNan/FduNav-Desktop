@@ -270,7 +270,9 @@ const ready = app.whenReady().then(async () => {
     }
     if (!cli) {
         createWindow()
-        void plugins.widgets.restore().catch(error => {
+        void plugins.widgets.restore().then(() => {
+            if (mainWindow && !mainWindow.isDestroyed()) mainWindow.moveTop()
+        }).catch(error => {
             console.error('无法恢复桌面组件', error)
         })
     }
