@@ -137,6 +137,14 @@
     font-weight: var(--font-weight-semibold);
 }
 
+.sidebar-item-info small {
+    overflow: hidden;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .sidebar-item-enabled {
     display: flex;
     align-items: center;

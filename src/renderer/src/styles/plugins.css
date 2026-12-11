@@ -563,22 +563,6 @@
     background: var(--panel-bg);
 }
 
-.plugin-page-links {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    min-height: 0;
-    overflow: auto;
-    scrollbar-width: thin;
-}
-
-@media (max-width: 680px) {
-    .plugin-page-links {
-        flex-direction: row;
-        min-width: 0;
-    }
-}
-
 .plugins-install {
     position: relative;
 }

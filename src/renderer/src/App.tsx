@@ -34,7 +34,7 @@ import {
     type PluginView,
     type PluginViewState
 } from '../../shared/plugins'
-import type {SidebarItemId} from '../../shared/general-settings'
+import {isSidebarItemId, type SidebarItemId, type SidebarItemKey} from '../../shared/general-settings'
 import {applySidebarItems, loadSidebarItems, onSidebarItemsChange, readSidebarItems} from './sidebar'
 import './styles/app.css'
 
@@ -185,10 +185,11 @@ export default function App({
     }, [])
 
     useEffect(() => {
-        const first = sidebarItems.find(item => item.enabled)
-        if (first) setPage(current => current.startsWith('plugin.') || sidebarItems.some(item => item.id === current && item.enabled)
-            ? current : first.id)
-    }, [sidebarItems])
+        const available = sidebarItems.filter(item => item.enabled && railMeta(item.id))
+        const first = available[0]
+        if (!first) return
+        setPage(current => available.some(item => item.id === current) ? current : first.id)
+    }, [runtime, sidebarItems])
 
     useEffect(() => {
         function onKey(event: globalThis.KeyboardEvent) {
@@ -210,6 +211,12 @@ export default function App({
             setSettings(true)
         } else if (needsPreferences) setTab('messages')
         else setSettings(false)
+    }
+
+    function railMeta(id: SidebarItemKey): RailItem | undefined {
+        if (isSidebarItemId(id)) return railItems[id]
+        const page = runtime.pages.get(id)
+        return page ? {label: page.title, icon: page.icon ?? 'puzzle'} : undefined
     }
 
     function tabAllowed(id: Tab) {
@@ -263,7 +270,8 @@ export default function App({
         <div className="app-shell">
             <nav className="app-rail" aria-label="应用导航">
                 {sidebarItems.filter(item => item.enabled).map(item => {
-                    const config = railItems[item.id]
+                    const config = railMeta(item.id)
+                    if (!config) return null
                     const active = !showSettings && page === item.id
                     const unread = item.id === 'notices' && hasUnread
                     return <button type="button" key={item.id}
@@ -278,14 +286,6 @@ export default function App({
                             : <Icon name={config.icon}/>}
                     </button>
                 })}
-                {runtime.pages.size > 0 && <div className="plugin-page-links">
-                    {[...runtime.pages].map(([id, item]) => <button type="button" key={id}
-                                                                    className={`icon-button rail-button ${!showSettings && page === id ? 'is-active' : ''}`}
-                                                                    title={item.title} aria-label={item.title}
-                                                                    aria-current={!showSettings && page === id ? 'page' : undefined}
-                                                                    onClick={() => openPage(id as `plugin.${string}`)}>
-                        <Icon name={item.icon ?? 'puzzle'}/></button>)}
-                </div>}
                 <div className="rail-bottom">
                     <SummaryQueuePanel username={account?.username} onOpenNotice={async ref => {
                         const result = await window.notices?.getNotice(ref)
@@ -326,7 +326,8 @@ export default function App({
                                     <div className="plugin-settings-content"
                                          hidden={tab !== 'daily'}>{tab === 'daily' && showSettings &&
                                         view('settings.daily', <DailySettingsPanel key={account?.username}/>)}</div>
-                                    {tab === 'general' && showSettings && view('settings.general', <GeneralPanel/>)}
+                                    {tab === 'general' && showSettings && view('settings.general', <GeneralPanel
+                                        runtime={runtime}/>)}
                                     {tab === 'notifications' && showSettings && view('settings.notifications',
                                         <NotificationSettingsPanel/>)}
                                     {tab === 'account' && view('settings.account', <AccountPanel account={account}

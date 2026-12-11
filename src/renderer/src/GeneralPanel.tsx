@@ -1,7 +1,15 @@
 import {type ComponentProps, useEffect, useState} from 'react'
-import type {CloseAction, GeneralSettings, SidebarItem, SidebarItemId} from '../../shared/general-settings'
+import {
+    type CloseAction,
+    type GeneralSettings,
+    isSidebarItemId,
+    type SidebarItem,
+    type SidebarItemId,
+    type SidebarItemKey
+} from '../../shared/general-settings'
 import type {Result} from '../../shared/accounts'
 import {Icon} from './Icon'
+import type {PluginRuntime} from './plugins/runtime'
 import {readTheme, saveTheme, type Theme} from './theme'
 import {applySidebarItems, onSidebarItemsChange, readSidebarItems} from './sidebar'
 import './styles/general.css'
@@ -25,7 +33,13 @@ const sidebarLabels: Record<SidebarItemId, { label: string; icon: IconName }> = 
     todos: {label: '待办', icon: 'todo'},
 }
 
-export function GeneralPanel() {
+function sidebarMeta(id: SidebarItemKey, runtime: PluginRuntime) {
+    if (isSidebarItemId(id)) return sidebarLabels[id]
+    const page = runtime.pages.get(id)
+    return page ? {label: page.title, icon: page.icon ?? 'puzzle', plugin: page.manifest.name} : undefined
+}
+
+export function GeneralPanel({runtime}: { runtime: PluginRuntime }) {
     const [theme, setTheme] = useState<Theme>(readTheme)
     const [storageError, setStorageError] = useState(false)
     const [settings, setSettings] = useState<GeneralSettings | null>(null)
@@ -33,8 +47,8 @@ export function GeneralPanel() {
     const [error, setError] = useState('')
     const [retry, setRetry] = useState(0)
     const [sidebar, setSidebar] = useState(readSidebarItems)
-    const [dragging, setDragging] = useState<SidebarItemId | null>(null)
-    const [dropTarget, setDropTarget] = useState<{ id: SidebarItemId; after: boolean } | null>(null)
+    const [dragging, setDragging] = useState<SidebarItemKey | null>(null)
+    const [dropTarget, setDropTarget] = useState<{ id: SidebarItemKey; after: boolean } | null>(null)
     const api = window.generalSettings
 
     useEffect(() => {
@@ -100,7 +114,7 @@ export function GeneralPanel() {
         }
     }
 
-    function move(id: SidebarItemId, target: SidebarItemId, after: boolean) {
+    function move(id: SidebarItemKey, target: SidebarItemKey, after: boolean) {
         setDragging(null)
         setDropTarget(null)
         if (!api || busy || id === target) return
@@ -114,7 +128,7 @@ export function GeneralPanel() {
         void saveSidebar(next)
     }
 
-    function toggle(id: SidebarItemId, enabled: boolean) {
+    function toggle(id: SidebarItemKey, enabled: boolean) {
         void saveSidebar(sidebar.map(item => item.id === id ? {...item, enabled} : item))
     }
 
@@ -176,7 +190,8 @@ export function GeneralPanel() {
             <legend>侧边栏</legend>
             <ul className="sidebar-list" aria-label="侧边栏图标">
                 {sidebar.map((item, index) => {
-                    const meta = sidebarLabels[item.id]
+                    const meta = sidebarMeta(item.id, runtime)
+                    if (!meta) return null
                     const target = dropTarget?.id === item.id
                     return <li key={item.id}
                                className={`${dragging === item.id ? 'is-dragging' : ''} ${target ? dropTarget.after ? 'drop-after' : 'drop-before' : ''}`}
@@ -222,7 +237,10 @@ export function GeneralPanel() {
                                     if (neighbour) move(item.id, neighbour.id, after)
                                 }}><Icon name="grip"/></button>
                         <span className="sidebar-item-icon"><Icon name={meta.icon}/></span>
-                        <div className="sidebar-item-info"><strong>{meta.label}</strong></div>
+                        <div className="sidebar-item-info">
+                            <strong>{meta.label}</strong>
+                            {'plugin' in meta && <small>{meta.plugin}</small>}
+                        </div>
                         <label className="sidebar-item-enabled">
                             <input type="checkbox" checked={item.enabled} disabled={busy || !api || !settings}
                                    aria-label={`显示 ${meta.label}`}

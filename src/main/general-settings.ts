@@ -2,9 +2,10 @@ import type {BusinessContext, RegisterBusinessHandler} from './business-handlers
 import {app} from 'electron'
 import type {AppDatabase} from './database'
 import type {Result} from '../shared/accounts'
-import {type GeneralSettings, isCloseAction, normalizeSidebarItems, sidebarItemIds} from '../shared/general-settings'
+import {type GeneralSettings, isCloseAction, parseSidebarItems} from '../shared/general-settings'
 
-export function registerGeneralSettingsHandlers(db: AppDatabase, register: RegisterBusinessHandler) {
+export function registerGeneralSettingsHandlers(db: AppDatabase, register: RegisterBusinessHandler,
+                                                pluginPageIds: () => readonly string[]) {
     const launchAtLoginAvailable = app.isPackaged && (process.platform === 'win32' || process.platform === 'darwin')
     const loginOptions = {path: process.execPath, args: [] as string[]}
 
@@ -14,7 +15,7 @@ export function registerGeneralSettingsHandlers(db: AppDatabase, register: Regis
             launchAtLogin: !!login?.openAtLogin && (process.platform !== 'win32' || login.executableWillLaunchAtLogin),
             launchAtLoginAvailable,
             closeAction: db.getCloseAction(),
-            sidebar: db.getSidebarItems(),
+            sidebar: db.getSidebarItems(pluginPageIds()),
         }
     }
 
@@ -43,14 +44,9 @@ export function registerGeneralSettingsHandlers(db: AppDatabase, register: Regis
         return get()
     })
     handle('settings:set-sidebar', (input, event) => {
-        if (!Array.isArray(input) || input.length > sidebarItemIds.length) throw new Error('侧边栏图标设置无效。')
-        const items = normalizeSidebarItems(input)
-        if (input.some((item, index) => {
-            const normalized = items.at(index)
-            return !normalized || item?.id !== normalized.id || item.enabled !== normalized.enabled
-        })) {
-            throw new Error('侧边栏图标设置无效。')
-        }
+        const pages = pluginPageIds()
+        const items = parseSidebarItems(input, pages)
+        if (!items) throw new Error('侧边栏图标设置无效。')
         db.setSidebarItems(items)
         if (event.source === 'cli' && event.window && !event.window.isDestroyed()) {
             event.window.webContents.send('settings:sidebar-changed', items)

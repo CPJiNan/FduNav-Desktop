@@ -728,17 +728,17 @@ export class AppDatabase {
     }
 
     getResearchSettings(): SavedResearchSettings | null {
-        const row = this.db.prepare(`SELECT search_depth            AS searchDepth,
-                                            search_max_results      AS searchMaxResults,
+        const row = this.db.prepare(`SELECT search_depth             AS searchDepth,
+                                            search_max_results       AS searchMaxResults,
                                             search_max_snippet_chars AS searchMaxSnippetChars,
-                                            search_timeout_seconds  AS searchTimeoutSeconds,
-                                            http_timeout_seconds    AS httpTimeoutSeconds,
+                                            search_timeout_seconds   AS searchTimeoutSeconds,
+                                            http_timeout_seconds     AS httpTimeoutSeconds,
                                             campus_max_content_chars AS campusMaxContentChars,
-                                            research_max_tool_calls AS researchMaxToolCalls,
-                                            max_campus_pages        AS maxCampusPages,
-                                            request_budget_seconds  AS requestBudgetSeconds,
-                                            review_enabled          AS reviewEnabled,
-                                            search_api_key          AS encryptedSearchApiKey
+                                            research_max_tool_calls  AS researchMaxToolCalls,
+                                            max_campus_pages         AS maxCampusPages,
+                                            request_budget_seconds   AS requestBudgetSeconds,
+                                            review_enabled           AS reviewEnabled,
+                                            search_api_key           AS encryptedSearchApiKey
                                      FROM research_settings
                                      WHERE id = 1`).get() as unknown as (Omit<SavedResearchSettings, 'reviewEnabled'> & {
             reviewEnabled: number
@@ -940,12 +940,12 @@ export class AppDatabase {
         this.db.prepare('DELETE FROM preferences WHERE key LIKE ?').run(`widget:${pluginId}:%`)
     }
 
-    getSidebarItems(): SidebarItem[] {
+    getSidebarItems(pluginPageIds: readonly string[]): SidebarItem[] {
         const value = this.db.prepare("SELECT value FROM preferences WHERE key = 'sidebar_items'").get()?.value
         try {
-            return normalizeSidebarItems(value ? JSON.parse(String(value)) : undefined)
+            return normalizeSidebarItems(value ? JSON.parse(String(value)) : undefined, pluginPageIds)
         } catch {
-            return normalizeSidebarItems(undefined)
+            return normalizeSidebarItems(undefined, pluginPageIds)
         }
     }
 

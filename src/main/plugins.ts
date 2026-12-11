@@ -537,6 +537,11 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
 
     return {
         widgets,
+        pageIds(): string[] {
+            return store.snapshot(safeMode).installed
+                .filter(item => item.enabled)
+                .flatMap(item => (item.manifest.pages ?? []).map(page => `plugin.${item.manifest.id}/${page.id}`))
+        },
         dispose() {
             generation.dispose()
             widgets.dispose()

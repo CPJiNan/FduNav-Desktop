@@ -229,7 +229,7 @@ const ready = app.whenReady().then(async () => {
         database = new AppDatabase(join(app.getPath('userData'), 'fdunav.sqlite'))
         const {register} = business
         registerAppInfoHandlers(register)
-        registerGeneralSettingsHandlers(database, register)
+        registerGeneralSettingsHandlers(database, register, () => plugins?.pageIds() ?? [])
         const accounts = await registerAccountHandlers(database, register)
         let agendaNotification: ReturnType<typeof setImmediate> | undefined
         database.onAgendaChanged = username => {
