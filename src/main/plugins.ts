@@ -9,9 +9,11 @@ import {
     type OpenPluginManagerEvent,
     type PluginDownloadProgress,
     type PluginManagerTab,
+    type PluginRoute,
     pluginScheme,
     pluginWebLink
 } from '../shared/plugins'
+import type {WidgetNavigateEvent} from '../shared/plugin-widgets'
 import {isPluginId} from './plugin-manifest'
 import {downloadPluginArchive} from './plugin-download'
 import {PluginRegistry} from './plugin-registry'
@@ -120,6 +122,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     let activeDownload: AbortController | null = null
     const pendingReadmes = new WeakMap<WebContents, Set<string>>()
     const pendingManagers = new WeakMap<WebContents, OpenPluginManagerEvent>()
+    const pendingNavigations = new WeakMap<WebContents, WidgetNavigateEvent>()
     const rendererState = new WeakMap<WebContents, 'ready' | 'crashed'>()
     const registry = new PluginRegistry(store)
     const storage = new PluginStorage(join(app.getPath('userData'), 'plugins', 'storage'))
@@ -175,11 +178,22 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         if (safeMode) throw new Error('安全模式已启用')
         return requirePlugin(store, id).manifest
     })
+    const navigateMain = (route: PluginRoute, pluginId: string) => {
+        const target = showWindow?.() ?? options.mainWindow()
+        if (!target || target.isDestroyed() || target.webContents.isDestroyed()) throw new Error('主窗口不可用。')
+        const contents = target.webContents
+        const payload: WidgetNavigateEvent = {route, pluginId}
+        if (rendererState.get(contents) === 'ready') {
+            contents.send('plugins:navigate-main', payload)
+            return
+        }
+        pendingNavigations.set(contents, payload)
+    }
     const widgets = new PluginWidgetManager(options.db, () => store.snapshot(safeMode), options.mainWindow,
         options.prepareTray, options.changed, (sender, window) => {
             generation.cancelSender(sender)
             access.cancelWindow(window)
-        })
+        }, navigateMain)
     const snapshot = () => {
         access.invalidate()
         return store.snapshot(safeMode)
@@ -259,9 +273,12 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('widget-context', (_input, event) => widgets.context(event.sender), 'renderer')
     handle('widgets', (input, event) => {
         const value = input as { pluginId?: unknown; action?: unknown; input?: unknown } | null
-        if (!value || !isPluginId(value.pluginId) || typeof value.action !== 'string' || !event.sender) throw new Error('桌面组件参数无效。')
-        return widgets.invoke(value.pluginId, value.action, value.input, event.sender)
-    }, 'renderer')
+        if (!value || typeof value.action !== 'string') throw new Error('桌面组件参数无效。')
+        if (event.source === 'cli' && value.action === 'list' && value.pluginId === undefined) return widgets.list()
+        if (!isPluginId(value.pluginId)) throw new Error('桌面组件参数无效。')
+        if (event.source === 'renderer' && !event.sender) throw new Error('桌面组件参数无效。')
+        return widgets.invoke(value.pluginId, value.action, value.input, event.source === 'renderer' ? event.sender : undefined)
+    })
     handle('llm-generate', (input, event) => {
         const value = input as { pluginId?: unknown; action?: unknown; input?: unknown } | null
         if (!value || !isPluginId(value.pluginId) || typeof value.action !== 'string' || !event.sender) throw new Error('模型调用参数无效。')
@@ -309,6 +326,8 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         rendererState.set(contents, 'ready')
         const manager = pendingManagers.get(contents)
         pendingManagers.delete(contents)
+        const navigation = pendingNavigations.get(contents)
+        pendingNavigations.delete(contents)
         try {
             const state = snapshot()
             const ids = pendingReadmes.get(contents)
@@ -316,10 +335,12 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             return {
                 ...state,
                 ...(ids?.size ? {installedReadmes: [...ids]} : {}),
-                ...(manager ? {openManager: manager} : {})
+                ...(manager ? {openManager: manager} : {}),
+                ...(navigation ? {navigateMain: navigation} : {})
             }
         } catch (error) {
             if (manager) contents.send('plugins:open-manager', manager)
+            if (navigation) contents.send('plugins:navigate-main', navigation)
             throw error
         }
     })

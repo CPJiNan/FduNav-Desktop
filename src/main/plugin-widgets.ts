@@ -8,7 +8,15 @@ import {
     type WebContents
 } from 'electron'
 import {join} from 'node:path'
-import type {PluginManifest, PluginState} from '../shared/plugins'
+import {
+    type BuiltinPage,
+    type BuiltinSetting,
+    pluginBuiltinPages,
+    pluginBuiltinSettings,
+    type PluginManifest,
+    type PluginRoute,
+    type PluginState
+} from '../shared/plugins'
 import {
     minWidgetHeight,
     minWidgetWidth,
@@ -49,6 +57,16 @@ function permissionSignature(manifest: PluginManifest): string {
     })
 }
 
+function validRoute(value: unknown): value is PluginRoute {
+    if (typeof value !== 'string') return false
+    if (value.startsWith('page.')) return pluginBuiltinPages.includes(value.slice(5) as BuiltinPage)
+    if (value.startsWith('settings.')) {
+        const setting = value.slice(9)
+        return setting === 'plugins' || pluginBuiltinSettings.includes(setting as BuiltinSetting)
+    }
+    return /^plugin\.[a-z][a-z0-9-]{0,47}$/.test(value)
+}
+
 export class PluginWidgetManager {
     private readonly entries = new Map<string, Entry>()
     private disposed = false
@@ -56,7 +74,8 @@ export class PluginWidgetManager {
 
     constructor(private readonly db: AppDatabase, private readonly plugins: () => PluginState,
                 private readonly mainWindow: () => BrowserWindow | null, private readonly prepareTray: () => void,
-                private readonly changed: () => void, private readonly cancelRequests: (sender: WebContents, window: BrowserWindow) => void) {
+                private readonly changed: () => void, private readonly cancelRequests: (sender: WebContents, window: BrowserWindow) => void,
+                private readonly navigateMain?: (route: PluginRoute, pluginId: string) => void) {
     }
 
     list(pluginId?: string): WidgetState[] {
@@ -87,11 +106,33 @@ export class PluginWidgetManager {
         const owner = sender && this.owner(sender)
         if (owner && owner.pluginId !== pluginId) throw new Error('组件归属无效。')
         if (action === 'list') return this.list(pluginId)
+        if (action === 'getWorkArea') {
+            const bounds = owner?.window && !owner.window.isDestroyed() ? owner.window.getBounds() : screen.getPrimaryDisplay().workArea
+            const area = screen.getDisplayMatching(bounds).workArea
+            return {x: area.x, y: area.y, width: area.width, height: area.height}
+        }
         if (action === 'setDragRegions') {
             if (!owner || owner.preferences.locked || !owner.preferences.visible) throw new Error('当前组件不能设置拖动区域。')
             if (!Array.isArray(input) || input.length > 16 || !Array.from(input).every(validDragRegion)) {
                 throw new Error('窗口拖动区域无效。')
             }
+            return null
+        }
+        if (action === 'setIgnoreMouseEvents') {
+            if (!owner || owner.preferences.locked || !owner.preferences.visible) throw new Error('当前组件不能更改鼠标穿透状态。')
+            const value = record(input)
+            if (typeof value.ignore !== 'boolean') throw new Error('鼠标穿透参数无效。')
+            if (owner.window && !owner.window.isDestroyed()) {
+                owner.window.setIgnoreMouseEvents(value.ignore, {forward: true})
+            }
+            return null
+        }
+        if (action === 'navigate') {
+            const ownerUnavailable = () => owner && (owner.preferences.locked || !owner.preferences.visible)
+            if (ownerUnavailable()) throw new Error('组件已锁定。')
+            const value = record(input)
+            if (!validRoute(value.route)) throw new Error('目标页面无效。')
+            this.navigateMain?.(value.route, pluginId)
             return null
         }
         const value = record(input)

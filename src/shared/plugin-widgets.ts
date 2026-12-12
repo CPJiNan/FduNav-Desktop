@@ -1,5 +1,5 @@
 import type {Result} from './accounts'
-import type {PluginDragRegion, PluginManifest} from './plugins'
+import type {PluginDragRegion, PluginManifest, PluginRoute} from './plugins'
 
 export interface PluginWidget {
     id: string
@@ -36,6 +36,11 @@ export interface WidgetHostContext {
     state: WidgetState
 }
 
+export interface WidgetNavigateEvent {
+    route: PluginRoute
+    pluginId: string
+}
+
 export interface PluginWidgetsAPI {
     open(id: string): Promise<WidgetState>
 
@@ -58,6 +63,10 @@ export interface PluginWidgetsAPI {
     setDragRegions(regions: PluginDragRegion[]): Promise<void>
 
     setAlwaysOnTop(id: string, enabled: boolean): Promise<WidgetState>
+
+    getWorkArea(): Promise<WidgetBounds>
+
+    setIgnoreMouseEvents(ignore: boolean): Promise<void>
 }
 
 export interface PluginWidgetBridge {

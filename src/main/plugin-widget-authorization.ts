@@ -36,15 +36,16 @@ const readChannels = new Set([
     'todos:list', 'timetable:cached', 'settings:get-general', 'settings:get-notifications', 'llm:get',
     'daily:view', 'daily:settings', 'memory:get', 'memory:export', 'sources:list', 'research:get',
     'chat:get', 'chat:trace', 'chat:trace-event', 'chat:session-trace', 'chat:usage',
-    'notices:unread-state', 'notices:get', 'notices:summary-queue', 'mail:accounts', 'mail:drafts',
+    'notices:unread-state', 'notices:get', 'notices:summary-queue', 'notices:list', 'notices:detail',
+    'mail:accounts', 'mail:drafts', 'mail:overview', 'mail:messages', 'mail:folders',
     'weather:forecast', 'library:crowding', 'campus-card:balance', 'timetable:get',
     'plugins:get', 'plugins:has-readme', 'plugins:readme'
 ])
 const storageReads = new Set(['plugins:storage-get', 'plugins:storage-keys', 'plugins:secret-get', 'plugins:secret-keys'])
 const storageWrites = new Set(['plugins:storage-set', 'plugins:storage-delete', 'plugins:storage-clear',
     'plugins:secret-set', 'plugins:secret-delete', 'plugins:secret-clear'])
-const widgetReads = new Set(['list', 'getState'])
-const widgetWrites = new Set(['open', 'show', 'hide', 'close', 'setLocked', 'setBounds', 'setAlwaysOnTop', 'setDragRegions'])
+const widgetReads = new Set(['list', 'getState', 'getWorkArea'])
+const widgetWrites = new Set(['open', 'show', 'hide', 'close', 'setLocked', 'setBounds', 'setAlwaysOnTop', 'setDragRegions', 'setIgnoreMouseEvents', 'navigate'])
 const llmActions = new Set(['status', 'cancel', 'complete', 'stream'])
 const accessActions = new Set(['auth.status', 'browser.open', 'browser.capture', 'browser.close', 'net.fetch', 'net.abort'])
 

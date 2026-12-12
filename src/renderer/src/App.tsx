@@ -26,6 +26,7 @@ import type {CalendarView} from '../../shared/calendar'
 import type {AccountState} from '../../shared/accounts'
 import type {MailItem} from '../../shared/mail'
 import {type MessagePreferences, validateRequiredMessagePreferences} from '../../shared/message-preferences'
+import type {WidgetNavigateEvent} from '../../shared/plugin-widgets'
 import {
     type BuiltinPage,
     pluginBuiltinPages,
@@ -70,6 +71,7 @@ export default function App({
                                 openPlugins = false,
                                 pluginTab = 'local',
                                 managerRequest,
+                                navigateRequest,
                                 pluginStartupError,
                                 onReturnToApplication
                             }: {
@@ -77,6 +79,7 @@ export default function App({
     openPlugins?: boolean
     pluginTab?: 'local' | 'market'
     managerRequest?: { tab: 'local' | 'market'; seq: number } | null
+    navigateRequest?: (WidgetNavigateEvent & { seq: number }) | null
     pluginStartupError?: string
     onReturnToApplication?: () => void
 }) {
@@ -133,6 +136,14 @@ export default function App({
         setTab('plugins')
         setSettings(true)
     }, [managerRequest])
+
+    useEffect(() => {
+        if (!navigateRequest || navigateRequest.seq === 0) return
+        try {
+            navigatePlugin(navigateRequest.route, navigateRequest.pluginId)
+        } catch {
+        }
+    }, [navigateRequest])
 
     useEffect(() => {
         if (needsLogin) setTab(current => current === 'plugins' ? current : 'account')

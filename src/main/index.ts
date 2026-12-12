@@ -241,6 +241,7 @@ const ready = app.whenReady().then(async () => {
                     mainWindow.webContents.send('agenda:changed')
                 }
                 plugins?.widgets.broadcast('agenda:changed')
+                plugins?.widgets.broadcast('daily:changed')
             })
         }
         registerTimetableHandlers(database, accounts, register)

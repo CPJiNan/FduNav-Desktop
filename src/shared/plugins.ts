@@ -18,7 +18,7 @@ import type {SourcesAPI} from './sources'
 import type {TimetableAPI} from './timetable'
 import type {TodosAPI} from './todos'
 import type {WeatherAPI} from './weather'
-import type {PluginWidget, WidgetState} from './plugin-widgets'
+import type {PluginWidget, WidgetNavigateEvent, WidgetState} from './plugin-widgets'
 
 export const pluginApiVersion = 1
 export const pluginScheme = 'fdunav-plugin'
@@ -185,6 +185,7 @@ export interface PluginState {
     issues: string[]
     installedReadmes?: string[]
     openManager?: OpenPluginManagerEvent
+    navigateMain?: WidgetNavigateEvent
 }
 
 export interface MarketEntry {
@@ -274,6 +275,8 @@ export interface PluginManagerAPI {
     openManager(options?: OpenPluginManagerOptions): Promise<Result<void>>
 
     onOpenManager(callback: (options: OpenPluginManagerEvent) => void): () => void
+
+    onNavigateMain(callback: (event: WidgetNavigateEvent) => void): () => void
 
     enterSafeMode(): Promise<Result<void>>
 

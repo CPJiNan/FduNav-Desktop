@@ -183,7 +183,9 @@ export function connectPlugin(options: {
                     setBounds: (id, bounds) => widgetAction('setBounds', {id, bounds}),
                     list: () => widgetAction('list'),
                     setDragRegions: regions => widgetAction('setDragRegions', regions),
-                    setAlwaysOnTop: (id, enabled) => widgetAction('setAlwaysOnTop', {id, enabled})
+                    setAlwaysOnTop: (id, enabled) => widgetAction('setAlwaysOnTop', {id, enabled}),
+                    getWorkArea: () => widgetAction('getWorkArea'),
+                    setIgnoreMouseEvents: ignore => widgetAction('setIgnoreMouseEvents', {ignore})
                 },
                 llm: {
                     status: () => llmAction('status'),

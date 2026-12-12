@@ -1,5 +1,6 @@
 import {type ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import type {PluginDragRegion, PluginManagerTab, PluginRoute, PluginViewState} from '../../../shared/plugins'
+import type {WidgetNavigateEvent} from '../../../shared/plugin-widgets'
 import {PluginFrame, type PluginPageActions, type PluginPageNavigation} from './PluginFrame'
 import type {PluginFrameSpec, PluginRuntime} from './runtime'
 
@@ -8,6 +9,7 @@ interface Props {
     spec: PluginFrameSpec
     state?: PluginViewState
     managerRequest?: { tab: PluginManagerTab; seq: number } | null
+    navigateRequest?: (WidgetNavigateEvent & { seq: number }) | null
     fallback: (error: string) => ReactNode
 }
 
@@ -24,7 +26,7 @@ function viewportRegion(region: PluginDragRegion): PluginDragRegion {
     }
 }
 
-export function ApplicationFrame({runtime, spec, state, managerRequest, fallback}: Props) {
+export function ApplicationFrame({runtime, spec, state, managerRequest, navigateRequest, fallback}: Props) {
     const [page, setPage] = useState<{ route: string; region: PluginDragRegion } | null>(null)
     const listeners = useRef(new Set<(route: PluginRoute) => void>())
     const navigation = useMemo<PluginPageNavigation>(() => ({
@@ -66,6 +68,12 @@ export function ApplicationFrame({runtime, spec, state, managerRequest, fallback
         setPage(null)
         navigation.publish('settings.plugins')
     }, [managerRequest, navigation])
+
+    useEffect(() => {
+        if (!navigateRequest || navigateRequest.seq === 0) return
+        setPage(null)
+        navigation.publish(navigateRequest.route)
+    }, [navigateRequest, navigation])
 
     return <>
         <PluginFrame runtime={runtime} spec={spec} state={state} pageActions={actions} pageNavigation={navigation}

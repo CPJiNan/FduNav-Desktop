@@ -6,7 +6,7 @@ import type {SourcesAPI} from '../shared/sources'
 import type {LlmAPI} from '../shared/llm'
 import type {TimetableAPI} from '../shared/timetable'
 import type {CalendarAPI} from '../shared/calendar'
-import type {PluginWidgetBridge, WidgetState} from '../shared/plugin-widgets'
+import type {PluginWidgetBridge, WidgetNavigateEvent, WidgetState} from '../shared/plugin-widgets'
 import type {PluginLlmBridge, PluginLlmDelta} from '../shared/plugin-llm'
 import type {PluginTasksAPI} from '../shared/plugin-tasks'
 import type {TodosAPI} from '../shared/todos'
@@ -316,6 +316,13 @@ const plugins: PluginManagerAPI = {
         }
         ipcRenderer.on('plugins:open-manager', listener)
         return () => ipcRenderer.removeListener('plugins:open-manager', listener)
+    },
+    onNavigateMain: callback => {
+        const listener = (_event: IpcRendererEvent, event: WidgetNavigateEvent) => {
+            callback(event)
+        }
+        ipcRenderer.on('plugins:navigate-main', listener)
+        return () => ipcRenderer.removeListener('plugins:navigate-main', listener)
     },
     enterSafeMode: () => ipcRenderer.invoke('plugins:enter-safe-mode'),
     exitSafeMode: () => ipcRenderer.invoke('plugins:exit-safe-mode'),

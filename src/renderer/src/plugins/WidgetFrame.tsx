@@ -34,6 +34,8 @@ export function WidgetFrame({context}: { context: WidgetHostContext }) {
         }
     }, [context])
 
-    return <PluginFrame runtime={runtime} spec={spec} state={{widget: state}} fallback={error =>
+    return <PluginFrame runtime={runtime} spec={spec} state={{widget: state}} onNavigate={route => {
+        void window.pluginWidgets?.invoke(context.manifest.id, 'navigate', {route})
+    }} fallback={error =>
         <div className="plugin-widget-error" role="alert">{error}</div>}/>
 }
