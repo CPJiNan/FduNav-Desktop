@@ -196,7 +196,6 @@ export interface MarketEntry {
 }
 
 export interface MarketState {
-    /** 是否配置了市场地址；未配置时 UI 不渲染市场区块，也不报错。 */
     configured: boolean
     updatedAt: string | null
     entries: MarketEntry[]

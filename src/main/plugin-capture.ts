@@ -19,8 +19,8 @@ interface Rule {
 
 interface NetworkEvent {
     requestId?: string
-    request?: {url?: unknown; method?: unknown}
-    response?: {url?: unknown; status?: unknown; headers?: Record<string, unknown>}
+    request?: { url?: unknown; method?: unknown }
+    response?: { url?: unknown; status?: unknown; headers?: Record<string, unknown> }
     encodedDataLength?: number
 }
 
@@ -31,7 +31,9 @@ interface Pending {
     headers: Record<string, string>
 }
 
-export function captureRules(options: {rules: (CaptureOptions['rules'][number] | null)[]} | null, origins: Set<string>) {
+export function captureRules(options: {
+    rules: (CaptureOptions['rules'][number] | null)[]
+} | null, origins: Set<string>) {
     if (!Array.isArray(options?.rules) || !options.rules.length || options.rules.length > 8) throw new Error('需要声明 1–8 条采集规则')
     const names = new Set<string>()
     return options.rules.map(rule => {
@@ -126,10 +128,16 @@ export class ResponseCollector {
                         return
                     }
                     if (settle) clearTimeout(settle)
-                    settle = setTimeout(() => { finish(); }, settleMs)
+                    settle = setTimeout(() => {
+                        finish();
+                    }, settleMs)
                 }
-                const closed = () => { finish(new Error('窗口已关闭')); }
-                timer = setTimeout(() => { finish(new Error('采集超时')); }, duration)
+                const closed = () => {
+                    finish(new Error('窗口已关闭'));
+                }
+                timer = setTimeout(() => {
+                    finish(new Error('采集超时'));
+                }, duration)
                 this.events.on('data', received).once('closed', closed)
                 received()
             })
@@ -167,7 +175,6 @@ export class ResponseCollector {
     private message = (_event: Electron.Event, method: string, data: NetworkEvent | null) => {
         if (!data) return
         void this.handleMessage(method, data).catch(() => {
-            // Ignore malformed debugger events without exposing captured data.
             if (typeof data.requestId === 'string') this.pending.delete(data.requestId)
         })
     }

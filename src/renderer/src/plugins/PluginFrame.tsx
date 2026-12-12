@@ -116,7 +116,9 @@ export function PluginFrame({
     }
 
     useEffect(() => {
-        timer.current = setTimeout(() => { fail(`${spec.title} 未能启动。`); }, startupTimeout)
+        timer.current = setTimeout(() => {
+            fail(`${spec.title} 未能启动。`);
+        }, startupTimeout)
         return () => {
             clearTimeout(timer.current)
             disconnect()
@@ -128,7 +130,9 @@ export function PluginFrame({
         if (!child) return
         disconnect()
         clearTimeout(timer.current)
-        timer.current = setTimeout(() => { fail(`${spec.title} 未能启动。`); }, startupTimeout)
+        timer.current = setTimeout(() => {
+            fail(`${spec.title} 未能启动。`);
+        }, startupTimeout)
         setReady(false)
         setRegions([])
         const {port1, port2} = new MessageChannel()
@@ -188,7 +192,9 @@ export function PluginFrame({
                 case 'subscribe': {
                     if (typeof input !== 'number' || !Number.isSafeInteger(input) || input <= 0 ||
                         subscriptions.has(input) || subscriptions.size >= 32) throw new Error('插件订阅无效或过多。')
-                    const publish = (...args: unknown[]) => { connection.signal('subscription', {id: input, args}); }
+                    const publish = (...args: unknown[]) => {
+                        connection.signal('subscription', {id: input, args});
+                    }
                     let unsubscribe: () => void
                     if (name === 'page.navigate' && surface === 'app') {
                         const navigation = latest.current.pageNavigation
@@ -292,8 +298,14 @@ export function PluginFrame({
                         actions.open(value.route, dragRegion(value.region))
                         return
                     }
-                    if (name === 'region') { actions.setRegion(dragRegion(input)); return; }
-                    if (name === 'close') { actions.close(); return; }
+                    if (name === 'region') {
+                        actions.setRegion(dragRegion(input));
+                        return;
+                    }
+                    if (name === 'close') {
+                        actions.close();
+                        return;
+                    }
                     break
                 }
                 case 'window': {
@@ -364,7 +376,9 @@ export function PluginFrame({
             className={`plugin-host plugin-host-${widgetSurface ? 'widget' : surface === 'app' || surface === 'titlebar' || background ? surface : 'view'}`}>
             {!ready && !background && <p className="plugin-loading" role="status">正在加载 {spec.title}…</p>}
             <iframe ref={frame} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"
-                    onLoad={connect} onError={() => { fail(`无法加载 ${spec.title}。`); }} src={source} title={spec.title}
+                    onLoad={connect} onError={() => {
+                fail(`无法加载 ${spec.title}。`);
+            }} src={source} title={spec.title}
                     className="plugin-frame" inert={!ready || background || !!state?.widget?.locked}/>
             {ready && !state?.widget?.locked && regions.map(({x, y, width, height}, index) => <div aria-hidden="true"
                                                                                                    className="plugin-drag-region"

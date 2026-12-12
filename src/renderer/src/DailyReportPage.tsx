@@ -380,13 +380,13 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             <div className="daily-row-main">
                 <div className="daily-row-title">
                     {todo && <button type="button" className="daily-todo-check"
-                                       aria-pressed={completed}
-                                       disabled={!!history}
-                                       aria-label={`${completed ? '标记为待完成' : '标记为已完成'}：${i.title}`}
-                                       title={completed ? '标记为待完成' : '标记为已完成'}
-                                       onClick={() => void act(async () => {
-                                           unwrap(await window.todos?.save({...todo, completed: !completed}))
-                                       })}>
+                                     aria-pressed={completed}
+                                     disabled={!!history}
+                                     aria-label={`${completed ? '标记为待完成' : '标记为已完成'}：${i.title}`}
+                                     title={completed ? '标记为待完成' : '标记为已完成'}
+                                     onClick={() => void act(async () => {
+                                         unwrap(await window.todos?.save({...todo, completed: !completed}))
+                                     })}>
                         <Icon name="check"/>
                     </button>}
                     <strong className="daily-item-title">{i.title}</strong>
@@ -418,7 +418,9 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                 </details>}
                 <div className="daily-actions">
                     {!history && pending && <button type="button" className="daily-action-btn"
-                                                    onClick={() => { edit(i); }}>
+                                                    onClick={() => {
+                                                        edit(i);
+                                                    }}>
                         <Icon name="plus"/>{i.kind === 'event' ? '加入日历' : '加入待办'}
                     </button>}
                     {i.citations.map((c, n) => c.notice || c.mailId ? <button key={n} type="button"
@@ -433,13 +435,15 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                         <Icon name="external"/>{i.citations.length > 1 ? c.label + '原文' : '查看原文'}
                     </button> : null)}
                     {todo?.elearning && <button type="button" className="daily-action-btn"
-                                                  onClick={() => void act(async () => {
-                                                      unwrap(await window.todos?.openElearning(todo.id))
-                                                  })}>
+                                                onClick={() => void act(async () => {
+                                                    unwrap(await window.todos?.openElearning(todo.id))
+                                                })}>
                         <Icon name="external"/>查看作业
                     </button>}
                     {!history && !pending && (i.todo || i.event) && <button type="button" className="daily-action-btn"
-                                                                            onClick={() => { edit(i); }}>
+                                                                            onClick={() => {
+                                                                                edit(i);
+                                                                            }}>
                         <Icon name="pencil"/>编辑
                     </button>}
                     {!history && pending && <button type="button" className="daily-action-btn is-ghost"
@@ -555,7 +559,9 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
 
                 <div className="daily-stat-grid">
                     <button type="button" className={`daily-stat-card ${filter === '日程' ? 'is-active' : ''}`}
-                            onClick={() => { jumpToFilter('日程'); }}>
+                            onClick={() => {
+                                jumpToFilter('日程');
+                            }}>
                         <span className="daily-stat-head">
                             <Icon name="calendar"/>
                             <span>今日日程</span>
@@ -566,7 +572,9 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                         </div>
                     </button>
                     <button type="button" className={`daily-stat-card ${filter === '待办' ? 'is-active' : ''}`}
-                            onClick={() => { jumpToFilter('待办'); }}>
+                            onClick={() => {
+                                jumpToFilter('待办');
+                            }}>
                         <span className="daily-stat-head">
                             <Icon name="todo"/>
                             <span>待办事项</span>
@@ -578,7 +586,9 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     </button>
                     <button type="button"
                             className={`daily-stat-card ${pendingCount > 0 ? 'has-pending' : ''} ${filter === '待确认' ? 'is-active' : ''}`}
-                            onClick={() => { jumpToFilter('待确认'); }}>
+                            onClick={() => {
+                                jumpToFilter('待确认');
+                            }}>
                         <span className="daily-stat-head">
                             <Icon name="check"/>
                             <span>待确认</span>
@@ -629,7 +639,9 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                                     return <button key={name} type="button"
                                                    className={`daily-filter ${filter === name ? 'is-active' : ''}`}
                                                    aria-pressed={filter === name}
-                                                   onClick={() => { setFilter(name); }}>
+                                                   onClick={() => {
+                                                       setFilter(name);
+                                                   }}>
                                         <span>{name}</span>
                                         <span className="daily-filter-count">{count}</span>
                                     </button>
@@ -680,7 +692,9 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                                             const item = items.find(i => i.id === advice.itemId)
                                             if (!item) return
                                             setFilter(item.todo?.completed ? '已完成' : '全部')
-                                            requestAnimationFrame(() => { related(item.id); })
+                                            requestAnimationFrame(() => {
+                                                related(item.id);
+                                            })
                                         }}>
                                             <Icon name="search"/>查看关联事项
                                         </button>}
@@ -729,7 +743,9 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
 
         {!history && !!view?.ignored.length && <section className="daily-card daily-ignored" aria-label="已忽略事项">
             <button type="button" className="daily-ignored-toggle" aria-expanded={showIgnored}
-                    onClick={() => { setIgnored(!showIgnored); }}>
+                    onClick={() => {
+                        setIgnored(!showIgnored);
+                    }}>
                 <Icon name="chevron" className="daily-ignored-chevron"/>
                 <Icon name="eye-off"/>
                 <span>已忽略事项</span>

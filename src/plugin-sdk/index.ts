@@ -117,7 +117,10 @@ export function connectPlugin(options: {
     commands?: Record<string, (...args: unknown[]) => unknown>
 } = {}): Promise<PluginClient> {
     return new Promise(resolve => {
-        const connect = (event: MessageEvent<(Omit<PluginHandshake, 'type' | 'apiVersion'> & {type?: unknown; apiVersion?: unknown}) | null>) => {
+        const connect = (event: MessageEvent<(Omit<PluginHandshake, 'type' | 'apiVersion'> & {
+            type?: unknown;
+            apiVersion?: unknown
+        }) | null>) => {
             const handshake = event.data
             if (window.parent === window || event.source !== window.parent || !handshake || handshake.type !== 'fdunav:connect' ||
                 handshake.apiVersion !== pluginApiVersion || window.location.protocol !== `${pluginScheme}:` ||
@@ -211,7 +214,9 @@ export function connectPlugin(options: {
                 get state() {
                     return state
                 },
-                ready: () => { connection.signal('ready'); },
+                ready: () => {
+                    connection.signal('ready');
+                },
                 call: <T extends PluginOperation>(operation: T, ...args: PluginArguments<T>) =>
                     connection.request('call', [operation, args]) as PluginReturn<T>,
                 on: subscribe,

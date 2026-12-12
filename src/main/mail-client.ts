@@ -151,12 +151,10 @@ export class MailClient {
             }
         })
         const items: MailItem[] = []
-        // Retain UIDVALIDITY even for a stream whose first item was not selected on this page.
         for (const stream of streams) if (!positions.has(stream.key) && stream.items.length) positions.set(stream.key, {
             before: stream.items[0].uid + 1,
             validity: stream.validity
         })
-        // Merge the head of each UID-ordered stream. Advancing only consumed prefixes avoids gaps on backdated messages.
         while (items.length < limit) {
             const next = streams.filter(stream => stream.items.length).sort((a, b) => (b.items[0].item.receivedAt ?? '').localeCompare(a.items[0].item.receivedAt ?? '') || a.key.localeCompare(b.key)).at(0)
             if (!next) break
@@ -214,7 +212,6 @@ export class MailClient {
             if (!trash) throw new MailError('forbidden', '邮箱没有可识别的垃圾箱，请先在网页版建立或指定垃圾箱。')
             if (trash.path === reference.folder) throw new MailError('forbidden', '这封邮件已在垃圾箱中。FduNav 不提供永久删除。')
             await this.selectMessage(client, id, false)
-            // Do not fall back to COPY + broad EXPUNGE; it could purge unrelated deleted messages.
             if (!client.capabilities.has('MOVE') && !client.capabilities.has('IMAP4rev2')) throw new MailError('forbidden', '这个服务器不支持安全移动邮件，请在官方邮箱中处理。')
             if (!await client.messageMove(reference.uid, trash.path, {uid: true})) throw new MailError('transient', '邮件未能移入垃圾箱，请刷新后重试。')
         })
@@ -282,7 +279,6 @@ export class MailClient {
             return await this.accounts.withAccount(owner, draft.accountId, false, async (account, signal) => {
                 if (!account.smtp) throw new MailError('forbidden', '请先为这个账号配置 SMTP 发信服务器。')
                 const prepared = await prepareMailMessage(account, draft, raw.requestId)
-                // Lock the encrypted draft before SMTP: a process crash must never reopen it as an unsent draft.
                 await this.drafts.save({...draft, sendState: 'unknown', sendRequestId: raw.requestId}, true)
                 await this.drafts.saveReceipt(owner, raw.requestId, {fingerprint, state: 'pending'})
                 let delivered: Awaited<ReturnType<typeof deliverMail>>
@@ -310,7 +306,6 @@ export class MailClient {
                     }
                     return result
                 }
-                // Persist acceptance before trying to save a sent copy. Failure to archive must not cause a resend.
                 const result: MailSendResult = {
                     status: 'sent',
                     message: delivered.rejected.length ? '邮件已发送。以下收件人未被接受：' + delivered.rejected.join(', ').slice(0, 1200) : '邮件已发送。',
@@ -347,7 +342,9 @@ export class MailClient {
     private async imap<T>(owner: string, id: string, agent: boolean,
                           work: (client: ImapFlow, account: StoredMailAccount, signal: AbortSignal) => Promise<T>, external?: AbortSignal) {
         return this.accounts.withAccount(owner, id, agent, async (account, signal) => {
-            const client = this.factory(mailConnectionOptions(account)), abort = () => { client.close(); }
+            const client = this.factory(mailConnectionOptions(account)), abort = () => {
+                client.close();
+            }
             client.on('error', () => {
             });
             signal.addEventListener('abort', abort, {once: true})

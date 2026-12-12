@@ -271,7 +271,9 @@ export function TodosPage() {
             <div className="todos-filters" role="group" aria-label="筛选待办">
                 {filters.map(item => <button key={item.value} type="button" aria-pressed={filter === item.value}
                                              disabled={busy || toggling.size > 0}
-                                             onClick={() => { setFilter(item.value); }}>
+                                             onClick={() => {
+                                                 setFilter(item.value);
+                                             }}>
                     {item.label}<span>{item.value === 'all' ? matching.length : item.value === 'pending' ? remaining : matching.length - remaining}</span>
                 </button>)}
             </div>
@@ -279,7 +281,9 @@ export function TodosPage() {
                 <button type="button"
                         className={`secondary-button todos-action todos-filter-toggle${source !== 'all' || query.trim() ? ' is-active' : ''}`}
                         aria-label="筛选待办" title="筛选待办" aria-expanded={filterOpen}
-                        aria-controls="todos-filter-settings" onClick={() => { setFilterOpen(value => !value); }}>
+                        aria-controls="todos-filter-settings" onClick={() => {
+                    setFilterOpen(value => !value);
+                }}>
                     <Icon name="filter"/>筛选
                 </button>
                 <button type="button" className="secondary-button todos-action todos-refresh" aria-busy={syncing}
@@ -297,13 +301,17 @@ export function TodosPage() {
             </div>
         </div>
         {filterOpen && <div id="todos-filter-settings" className="todos-elearning-tools">
-            <select aria-label="来源" value={source} onChange={event => { setSource(event.target.value); }}>
+            <select aria-label="来源" value={source} onChange={event => {
+                setSource(event.target.value);
+            }}>
                 <option value="all">全部</option>
                 <option value="manual">待办</option>
                 <option value="elearning">作业</option>
             </select>
             <input className="todos-search" type="search" aria-label="搜索待办名称、课程与提交记录" value={query}
-                   onChange={event => { setQuery(event.target.value); }}/>
+                   onChange={event => {
+                       setQuery(event.target.value);
+                   }}/>
         </div>}
         {syncError && <p className="account-error" role="alert">{syncError}</p>}
         {!api && <p className="account-notice">请在桌面应用中使用待办；若已打开桌面应用，请重启以加载待办服务。</p>}
@@ -337,7 +345,9 @@ export function TodosPage() {
                         <button className="todo-content" type="button"
                                 disabled={busy || syncing || editing || toggling.size > 0}
                                 aria-label={`${todo.elearning ? '打开作业' : '编辑待办'}：${todo.title}`}
-                                onClick={() => { todo.elearning ? void openAssignment(todo) : openEditor(todo); }}>
+                                onClick={() => {
+                                    todo.elearning ? void openAssignment(todo) : openEditor(todo);
+                                }}>
                         <span className="todo-title"><span className="todo-title-text" onAnimationEnd={event => {
                             if (event.target === event.currentTarget && transition?.todo.id === todo.id && transition.stage === 'line' &&
                                 (event.animationName === 'todo-strike-in' || event.animationName === 'todo-strike-out')) {

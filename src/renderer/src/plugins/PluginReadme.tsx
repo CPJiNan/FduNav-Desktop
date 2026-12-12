@@ -16,7 +16,9 @@ function ReadmeDialog({document, close}: { document: PluginReadme; close: () => 
         const dialog = ref.current
         if (!dialog) return
         dialog.showModal()
-        return () => { dialog.close(); }
+        return () => {
+            dialog.close();
+        }
     }, [])
 
     const base = document.repo ? document.repo + '/blob/HEAD/README.md' : undefined
@@ -28,7 +30,9 @@ function ReadmeDialog({document, close}: { document: PluginReadme; close: () => 
             event.preventDefault()
             void window.plugins?.openLink(url).then(result => {
                 if (!result.ok) setError(result.error)
-            }).catch(() => { setError('无法打开文档链接。'); })
+            }).catch(() => {
+                setError('无法打开文档链接。');
+            })
         }}><InsideReadmeLink.Provider value={true}>{children}</InsideReadmeLink.Provider></a>
     }
 
@@ -85,8 +89,10 @@ export function PluginReadmes({initialIds, children}: { initialIds: string[]; ch
         }
     }, [next])
 
-    return <OpenReadme.Provider value={(id, unavailable) => { setQueue(items =>
-        items.some(item => item.id === id) ? items : [...items, {id, unavailable}]); }}>
+    return <OpenReadme.Provider value={(id, unavailable) => {
+        setQueue(items =>
+            items.some(item => item.id === id) ? items : [...items, {id, unavailable}]);
+    }}>
         {children}
         {document && <ReadmeDialog document={document} close={() => {
             setDocument(null)
@@ -103,10 +109,12 @@ export function PluginDocsButton({id, installedReadme, busy, onError}: {
     if (!installedReadme || hidden) return null
     return <button type="button" className="plugin-doc-button" disabled={busy}
                    aria-label="Docs" title="Docs"
-                   onClick={() => { open(id, error => {
-                       if (error) onError(error)
-                       else setHidden(true)
-                   }); }}>
+                   onClick={() => {
+                       open(id, error => {
+                           if (error) onError(error)
+                           else setHidden(true)
+                       });
+                   }}>
         <Icon name="docs"/>
     </button>
 }

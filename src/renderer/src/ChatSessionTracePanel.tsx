@@ -74,7 +74,9 @@ export function ChatSessionTracePanel({onClose}: { onClose: () => void }) {
                     aria-label="关闭会话轨迹" onClick={onClose}><Icon name="close"/></button>
         </header>
         {error && <div role="alert"><p className="chat-error">{error}</p>
-            <button type="button" className="secondary-button" onClick={() => { setReload(value => value + 1); }}>重试
+            <button type="button" className="secondary-button" onClick={() => {
+                setReload(value => value + 1);
+            }}>重试
             </button>
         </div>}
         {loading && <p role="status">正在读取…</p>}

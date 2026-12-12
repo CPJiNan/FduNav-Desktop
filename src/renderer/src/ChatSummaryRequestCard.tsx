@@ -25,11 +25,15 @@ export function ChatSummaryRequestCard({request, disabled, onDecide, onOpen}: {
         </button>
         {actionable &&
             <div className="chat-summary-actions">
-                <button type="button" className="primary-button" disabled={disabled} onClick={() => { onDecide(true); }}>
+                <button type="button" className="primary-button" disabled={disabled} onClick={() => {
+                    onDecide(true);
+                }}>
                     {request.status === 'failed' ? '允许重试' : '允许'}
                 </button>
                 <button type="button" className="secondary-button" disabled={disabled}
-                        onClick={() => { onDecide(false); }}>拒绝
+                        onClick={() => {
+                            onDecide(false);
+                        }}>拒绝
                 </button>
             </div>
         }

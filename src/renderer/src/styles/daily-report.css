@@ -15,7 +15,6 @@
     margin: 0;
 }
 
-/* Header & Toolbar */
 
 .daily-header {
     display: flex;
@@ -143,7 +142,6 @@
     height: 16px;
 }
 
-/* Panels & Banners */
 
 .daily-card,
 .daily-empty,
@@ -264,7 +262,6 @@
     border-color: var(--color-border-default);
 }
 
-/* Empty State */
 
 .daily-empty {
     display: grid;
@@ -293,7 +290,6 @@
     height: 16px;
 }
 
-/* Overview & KPI Metric Cards */
 
 .daily-stat-grid {
     display: grid;
@@ -370,7 +366,6 @@
     overflow-wrap: anywhere;
 }
 
-/* Source Sync Status */
 
 .daily-sync {
     padding-top: var(--space-3);
@@ -479,7 +474,6 @@
     background: var(--color-warning);
 }
 
-/* Main Body Responsive Editorial Grid */
 
 .daily-body {
     display: grid;
@@ -502,7 +496,6 @@
     }
 }
 
-/* Filters */
 
 .daily-filters {
     display: flex;
@@ -546,7 +539,6 @@
     opacity: .85;
 }
 
-/* Lists & Item Rows */
 
 .daily-list {
     display: grid;
@@ -634,7 +626,6 @@
     text-decoration: line-through;
 }
 
-/* Circular Todo Checkbox (matching TodosPage) */
 
 .daily-todo-check {
     display: inline-grid;
@@ -675,7 +666,6 @@
     color: var(--color-on-accent);
 }
 
-/* Badges */
 
 .daily-badges {
     display: inline-flex;
@@ -717,7 +707,6 @@
     border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-border-subtle));
 }
 
-/* Metadata Line */
 
 .daily-meta {
     display: flex;
@@ -763,7 +752,6 @@
     line-height: 1.45;
 }
 
-/* Inline Row Advice & Evidence */
 
 .daily-row-advice {
     display: flex;
@@ -846,7 +834,6 @@
     overflow-wrap: anywhere;
 }
 
-/* Row & Card Action Buttons */
 
 .daily-actions {
     display: flex;
@@ -900,7 +887,6 @@
     color: var(--color-danger);
 }
 
-/* Future 7 Days Groups */
 
 .daily-day-group {
     display: grid;
@@ -934,7 +920,6 @@
     gap: var(--space-2);
 }
 
-/* Side Column Adjustments (Advice & News) */
 
 .daily-advice-list {
     display: grid;
@@ -974,7 +959,6 @@
     font-size: var(--font-size-xs);
 }
 
-/* Ignored Items */
 
 .daily-ignored {
     gap: var(--space-3);
@@ -1050,7 +1034,6 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* Daily Settings Panel */
 
 .daily-settings {
     container-type: inline-size;
@@ -1238,7 +1221,6 @@
     color: var(--color-danger);
 }
 
-/* Animations & Responsive Breakpoints */
 
 @keyframes daily-spin {
     to {

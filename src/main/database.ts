@@ -235,7 +235,6 @@ export class AppDatabase {
         this.initializeSources()
     }
 
-    // owns a unique partition; the first session retains the legacy account partition.
     getChatSessions(username: string): Array<Omit<ChatSession, 'busy'> & { storageKey: string }> {
         return this.db.prepare(`SELECT id,
                                        title,
@@ -249,7 +248,6 @@ export class AppDatabase {
             Array<Omit<ChatSession, 'busy'> & { storageKey: string }>
     }
 
-    // Existing chat tables use `username` as their storage partition. Each session now
 
     getSelectedChatSession(username: string) {
         let sessions = this.getChatSessions(username)
@@ -274,8 +272,6 @@ export class AppDatabase {
     createChatSession(username: string, legacyStorageKey?: string) {
         const id = randomUUID(), now = new Date().toISOString()
         return this.transaction(() => {
-            // A never-sent session has neither saved history nor a running turn.
-            // Cleared conversations keep their saved [] and are not new drafts.
             const emptySessions = this.getChatSessions(username).filter(item =>
                 this.getChatConversation(item.storageKey) === null && !this.getRunningTurn(item.storageKey))
             const selected = this.db.prepare('SELECT session_id FROM chat_selection WHERE username = ?').get(username)
@@ -349,7 +345,9 @@ export class AppDatabase {
     }
 
     saveChatTrace(username: string, turnId: string, events: ChatTraceEvent[]) {
-        events.forEach((event, index) => { this.saveChatTraceEvent(username, turnId, event, index); })
+        events.forEach((event, index) => {
+            this.saveChatTraceEvent(username, turnId, event, index);
+        })
     }
 
     getChatTrace(username: string, turnId: string): ChatTraceEvent[] {

@@ -183,21 +183,33 @@ export function CalendarEventDialog({
         </div>
         {editing ? <form className="calendar-event-form" onSubmit={event => void save(event)}>
             <label>名称<input autoFocus value={draft.title} required maxLength={200} disabled={busy}
-                              onChange={event => { change('title', event.target.value); }}/></label>
+                              onChange={event => {
+                                  change('title', event.target.value);
+                              }}/></label>
             <label className="calendar-all-day-field"><span>全天</span><input type="checkbox" checked={draft.allDay}
                                                                               disabled={busy}
-                                                                              onChange={event => { change('allDay', event.target.checked); }}/></label>
+                                                                              onChange={event => {
+                                                                                  change('allDay', event.target.checked);
+                                                                              }}/></label>
             <div className="calendar-form-row"><label>开始日期<input type="date" min="1900-01-01" max="2100-12-31"
                                                                      value={draft.startDate} required disabled={busy}
-                                                                     onChange={event => { change('startDate', event.target.value); }}/></label>
+                                                                     onChange={event => {
+                                                                         change('startDate', event.target.value);
+                                                                     }}/></label>
                 {!draft.allDay && <label>开始时间<input type="time" value={draft.startTime} required disabled={busy}
-                                                        onChange={event => { change('startTime', event.target.value); }}/></label>}
+                                                        onChange={event => {
+                                                            change('startTime', event.target.value);
+                                                        }}/></label>}
             </div>
             <div className="calendar-form-row"><label>结束日期<input type="date" min={draft.startDate} max="2100-12-31"
                                                                      value={draft.endDate} required disabled={busy}
-                                                                     onChange={event => { change('endDate', event.target.value); }}/></label>
+                                                                     onChange={event => {
+                                                                         change('endDate', event.target.value);
+                                                                     }}/></label>
                 {!draft.allDay && <label>结束时间<input type="time" value={draft.endTime} required disabled={busy}
-                                                        onChange={event => { change('endTime', event.target.value); }}/></label>}
+                                                        onChange={event => {
+                                                            change('endTime', event.target.value);
+                                                        }}/></label>}
             </div>
             <label>提醒时间<select value={draft.reminderMinutes} disabled={busy}
                                    onChange={event => {
@@ -208,9 +220,13 @@ export function CalendarEventDialog({
                                                                value={option.value}>{option.label}</option>)}
             </select></label>
             <label>地点<input value={draft.location} maxLength={500} disabled={busy}
-                              onChange={event => { change('location', event.target.value); }}/></label>
+                              onChange={event => {
+                                  change('location', event.target.value);
+                              }}/></label>
             <label>备注<textarea value={draft.notes} maxLength={5000} rows={3} disabled={busy}
-                                 onChange={event => { change('notes', event.target.value); }}/></label>
+                                 onChange={event => {
+                                     change('notes', event.target.value);
+                                 }}/></label>
             {error && <p className="account-error" role="alert">{error}</p>}
             <div className="calendar-dialog-actions">
                 <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>取消</button>
@@ -245,13 +261,21 @@ export function CalendarEventDialog({
             {error && <p className="account-error" role="alert">{error}</p>}
             {item?.event && <div className="calendar-dialog-actions">{confirmDelete ? <>
                 <button type="button" className="secondary-button" disabled={busy}
-                        onClick={() => { setConfirmDelete(false); }}>取消删除
+                        onClick={() => {
+                            setConfirmDelete(false);
+                        }}>取消删除
                 </button>
                 <button type="button" className="primary-button calendar-delete" disabled={busy}
                         onClick={() => void remove()}>{busy ? '正在删除…' : '确认删除'}</button>
             </> : <>
-                <button type="button" className="secondary-button" onClick={() => { setConfirmDelete(true); }}>删除</button>
-                <button type="button" className="primary-button" onClick={() => { setEditing(true); }}>编辑</button>
+                <button type="button" className="secondary-button" onClick={() => {
+                    setConfirmDelete(true);
+                }}>删除
+                </button>
+                <button type="button" className="primary-button" onClick={() => {
+                    setEditing(true);
+                }}>编辑
+                </button>
             </>}</div>}
             {item?.course && <div className="calendar-course-links">
                 <button type="button" className="text-button" disabled={busy}

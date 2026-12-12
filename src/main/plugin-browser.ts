@@ -30,10 +30,16 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
             return false
         }
     }
-    isolated.setPermissionRequestHandler((_contents, _permission, reply) => { reply(false); })
+    isolated.setPermissionRequestHandler((_contents, _permission, reply) => {
+        reply(false);
+    })
     isolated.setPermissionCheckHandler(() => false)
-    isolated.on('will-download', event => { event.preventDefault(); })
-    isolated.webRequest.onBeforeRequest((details, reply) => { reply({cancel: !allowed(details.url)}); })
+    isolated.on('will-download', event => {
+        event.preventDefault();
+    })
+    isolated.webRequest.onBeforeRequest((details, reply) => {
+        reply({cancel: !allowed(details.url)});
+    })
     const win = new BrowserWindow({
         parent, show: false, title: String(options.title ?? '插件交互网页').slice(0, 80),
         webPreferences: {

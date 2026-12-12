@@ -75,7 +75,9 @@ export function createMailTransport(factory: (options: ImapFlowOptions) => ImapF
         const client = factory(mailConnectionOptions(input))
         client.on('error', () => {
         })
-        const abort = () => { client.close(); }
+        const abort = () => {
+            client.close();
+        }
         signal.addEventListener('abort', abort, {once: true})
         const close = () => {
             signal.removeEventListener('abort', abort);

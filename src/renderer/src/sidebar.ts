@@ -29,6 +29,5 @@ export async function loadSidebarItems() {
         const result = await window.generalSettings?.get()
         if (current === previous && result?.ok) applySidebarItems(result.data.sidebar)
     } catch {
-        // 读取失败时保留默认布局。
     }
 }

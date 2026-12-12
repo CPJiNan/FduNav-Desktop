@@ -18,8 +18,12 @@ export class PluginConnection {
     constructor(private readonly port: MessagePort, private readonly handle: Handler,
                 private readonly onSignal: SignalHandler, private readonly onClose?: () => void) {
         port.onmessage = event => void this.receive(event.data)
-        port.onmessageerror = () => { this.close(); }
-        port.addEventListener('close', () => { this.close(); })
+        port.onmessageerror = () => {
+            this.close();
+        }
+        port.addEventListener('close', () => {
+            this.close();
+        })
         port.start()
     }
 
@@ -27,7 +31,9 @@ export class PluginConnection {
         if (this.closed || this.pending.size >= 64) return Promise.reject(new Error('插件连接不可用或请求过多。'))
         const id = ++this.lastId
         return new Promise((resolve, reject) => {
-            const timer = setTimeout(() => { this.finish(id, false, '插件请求超时。'); }, timeout)
+            const timer = setTimeout(() => {
+                this.finish(id, false, '插件请求超时。');
+            }, timeout)
             this.pending.set(id, {resolve, reject, timer})
             try {
                 this.port.postMessage({type: 'request', id, method, args})

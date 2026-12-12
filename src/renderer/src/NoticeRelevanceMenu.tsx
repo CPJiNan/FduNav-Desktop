@@ -36,7 +36,9 @@ export function NoticeRelevanceMenu({notice, relevance, onChanged}: {
             if (!root.current?.contains(event.target as Node)) setOpen(false)
         }
         document.addEventListener('pointerdown', dismiss)
-        return () => { document.removeEventListener('pointerdown', dismiss); }
+        return () => {
+            document.removeEventListener('pointerdown', dismiss);
+        }
     }, [open, value])
 
     async function choose(choice: NoticeRelevanceChoice) {

@@ -103,7 +103,9 @@ export class SummaryQueue {
                 }
                 try {
                     const cancelled = new Promise<never>((_resolve, reject) => {
-                        abort = () => { reject(abortError(signal.reason)); }
+                        abort = () => {
+                            reject(abortError(signal.reason));
+                        }
                         signal.addEventListener('abort', abort, {once: true})
                     })
                     const result = await Promise.race([entry.work(signal, stage), cancelled])

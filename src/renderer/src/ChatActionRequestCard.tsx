@@ -76,9 +76,13 @@ export function ChatActionRequestCard({request, disabled, onDecide, onUndo}: {
         </dl> : <Preview value={payload as CalendarEventInput | TodoInput}/>}
         {request.status === 'pending' && <div className="chat-summary-actions">
             <button type="button" className="secondary-button chat-ghost-button" disabled={disabled}
-                    onClick={() => { onDecide(false); }}>拒绝
+                    onClick={() => {
+                        onDecide(false);
+                    }}>拒绝
             </button>
-            <button type="button" className="primary-button" disabled={disabled} onClick={() => { onDecide(true); }}>允许
+            <button type="button" className="primary-button" disabled={disabled} onClick={() => {
+                onDecide(true);
+            }}>允许
             </button>
         </div>}
         {request.status === 'completed' && request.checkpoint && <div className="chat-summary-actions">

@@ -94,7 +94,9 @@ export function ResearchPanel({active}: { active: boolean }) {
                     <input id="research-campus-email" type="email" value={email} maxLength={320}
                            placeholder="请输入邮箱" autoComplete="username"
                            disabled={loggingIn || loading || !loaded}
-                           onChange={event => { setEmail(event.target.value); }}
+                           onChange={event => {
+                               setEmail(event.target.value);
+                           }}
                            onKeyDown={event => {
                                if (event.key === 'Enter') {
                                    event.preventDefault()
@@ -105,7 +107,9 @@ export function ResearchPanel({active}: { active: boolean }) {
                     <input id="research-campus-password" type="password" value={password} maxLength={1024}
                            placeholder="请输入密码" autoComplete="current-password"
                            disabled={loggingIn || loading || !loaded}
-                           onChange={event => { setPassword(event.target.value); }}
+                           onChange={event => {
+                               setPassword(event.target.value);
+                           }}
                            onKeyDown={event => {
                                if (event.key === 'Enter') {
                                    event.preventDefault()

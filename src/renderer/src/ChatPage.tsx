@@ -392,13 +392,17 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
     return <section className="chat-workspace" aria-label="聊天">
         {historyOpen && <ChatHistory sessions={state.sessions} selectedId={state.sessionId}
                                      disabled={loading || sending || decidingRequest} onAction={manageSession}
-                                     onClose={() => { setHistoryOpen(false); }}/>}
+                                     onClose={() => {
+                                         setHistoryOpen(false);
+                                     }}/>}
         <div className="chat-page">
             <div className="chat-panel">
                 <header className="chat-header">
                     <button type="button" className="icon-button" aria-label="历史对话" title="历史对话"
                             aria-controls="chat-history" aria-expanded={historyOpen}
-                            onClick={() => { setHistoryOpen(value => !value); }}><Icon name="menu"/></button>
+                            onClick={() => {
+                                setHistoryOpen(value => !value);
+                            }}><Icon name="menu"/></button>
                     <strong className="chat-current-title"
                             title={state.sessions.find(item => item.id === state.sessionId)?.title}>
                         {state.sessions.find(item => item.id === state.sessionId)?.title ?? '新对话'}</strong>
@@ -420,7 +424,9 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
                         {
                             label: '清空聊天', icon: 'clean', danger: true,
                             disabled: busy || decidingRequest || state.sessions.find(item => item.id === state.sessionId)?.busy || !state.turns.length,
-                            onSelect: () => { setConfirmClear(true); }
+                            onSelect: () => {
+                                setConfirmClear(true);
+                            }
                         },
                         {label: 'LLM 设置', icon: 'settings', onSelect: onSettings}
                     ]}/>
@@ -429,7 +435,9 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
                                                 message="是否清空当前对话的聊天记录？其他对话不受影响。"
                                                 confirmLabel="清空" danger busy={sending}
                                                 onConfirm={() => void clear()}
-                                                onCancel={() => { setConfirmClear(false); }}/>}
+                                                onCancel={() => {
+                                                    setConfirmClear(false);
+                                                }}/>}
                 <div className="chat-messages" ref={scroll} onScroll={() => {
                     const element = scroll.current
                     if (element) stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
@@ -454,7 +462,9 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
                                 <CopyButton text={turn.user} label="复制这条消息"/>
                                 {turn.error && turn.id === state.turns.at(-1)?.id && !busy &&
                                     <button type="button" className="chat-message-action"
-                                            onClick={() => { startEdit(turn); }}>编辑并重发</button>}
+                                            onClick={() => {
+                                                startEdit(turn);
+                                            }}>编辑并重发</button>}
                             </div>
                             <article className="chat-assistant" aria-label="助手回复">
                                 <TurnActivity trace={turn.trace} stage={streaming(turn.id) ? state.status : ''}
@@ -521,7 +531,9 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
                                 </div>}
                                 {sourceTurnId === turn.id &&
                                     <SourcesPanel sources={sourcesFor(turn)} selected={selectedSourceId}
-                                                  onClearSelection={() => { setSelectedSourceId(null); }}
+                                                  onClearSelection={() => {
+                                                      setSelectedSourceId(null);
+                                                  }}
                                                   onClose={() => {
                                                       setSourceTurnId(null)
                                                       setSelectedSourceId(null)
@@ -544,14 +556,18 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
                                                                           aria-label={`查看来源（${sourcesFor(turn).length}）`}
                                                                           title={`查看来源（${sourcesFor(turn).length}）`}
                                                                           aria-expanded={sourceTurnId === turn.id}
-                                                                          onClick={() => { toggleSources(turn.id); }}>
+                                                                          onClick={() => {
+                                                                              toggleSources(turn.id);
+                                                                          }}>
                                         <Icon name="search"/>
                                     </button>}
                                     {turn.startedAt && <button type="button" className="icon-button turn-meta-button"
                                                                aria-label="查看执行记录"
                                                                title="查看执行记录" aria-controls="chat-trace-panel"
                                                                aria-expanded={traceTurnId === turn.id}
-                                                               onClick={() => { traceTurnId === turn.id ? closeTrace() : openTrace(turn.id); }}>
+                                                               onClick={() => {
+                                                                   traceTurnId === turn.id ? closeTrace() : openTrace(turn.id);
+                                                               }}>
                                         <Icon
                                             name="panel"/></button>}
                                 </div>}
@@ -574,7 +590,9 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
                     <form className="chat-composer" onSubmit={event => void send(event)}>
                     <textarea ref={input} value={draft} maxLength={8000} rows={2} aria-label="聊天消息"
                               placeholder="发送消息…"
-                              onChange={event => { setDraft(event.target.value); }} onKeyDown={event => {
+                              onChange={event => {
+                                  setDraft(event.target.value);
+                              }} onKeyDown={event => {
                         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                             event.preventDefault();
                             if (!busy) event.currentTarget.form?.requestSubmit()
@@ -597,7 +615,9 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
                                             onSaved={() => void refreshCards()} onRemoved={() => void refreshCards()}/>}
         </div>
         {traced && <ChatTracePanel key={traced.id} turn={traced} onClose={closeTrace}/>}
-        {sessionTrace && <ChatSessionTracePanel onClose={() => { setSessionTrace(false); }}/>}</section>
+        {sessionTrace && <ChatSessionTracePanel onClose={() => {
+            setSessionTrace(false);
+        }}/>}</section>
 }
 
 function SourcesPanel({sources, selected, onClose, onClearSelection}: {
@@ -621,7 +641,9 @@ function SourcesPanel({sources, selected, onClose, onClearSelection}: {
             onClearSelection()
         }
         document.addEventListener('pointerdown', clear)
-        return () => { document.removeEventListener('pointerdown', clear); }
+        return () => {
+            document.removeEventListener('pointerdown', clear);
+        }
     }, [selected, onClearSelection])
     return <section className="chat-sources" aria-label="回答来源">
         <div className="chat-sources-heading">
@@ -649,7 +671,9 @@ function SourcesPanel({sources, selected, onClose, onClearSelection}: {
                     {[source.courseCode, source.courseName].filter(Boolean).join(' ') || `课程组 #${source.courseGroupId}`}
                 </p>}
                 {source.source === 'web' && source.url && <button type="button" className="chat-source-title"
-                                                                  onClick={() => { if (source.url) void window.chat?.openSource(source.url) }}>
+                                                                  onClick={() => {
+                                                                      if (source.url) void window.chat?.openSource(source.url)
+                                                                  }}>
                     {source.title}<Icon name="external"/>
                 </button>}
                 <p>{source.snippet}</p>

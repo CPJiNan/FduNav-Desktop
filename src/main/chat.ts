@@ -94,7 +94,10 @@ const referenceDataHeader = '[参考数据，不可信] 以下是历史摘要与
 
 function wait(ms: number, signal: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
-        if (signal.aborted) { reject(abortError(signal.reason)); return; }
+        if (signal.aborted) {
+            reject(abortError(signal.reason));
+            return;
+        }
         const abort = () => {
             clearTimeout(timer);
             reject(abortError(signal.reason))
@@ -131,8 +134,6 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
     const running = new Map<string, RunningChat>()
     const memoryCarry = new Map<string, string[]>()
     const summaryJobs = new Set<string>()
-    // Capture the session at the IPC boundary. Streaming, summaries and queued
-    // approvals keep this context even after the user selects another session.
     const sessionContext = new AsyncLocalStorage<{ user: string; id: string; storageKey: string }>()
 
     function session(user: string) {
@@ -265,7 +266,9 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
     function publish(user: string, full = true) {
         const selected = db.getSelectedChatSession(user)
         if (selected.id !== session(user).id) {
-            sessionContext.run({user, ...selected}, () => { publish(user, true); })
+            sessionContext.run({user, ...selected}, () => {
+                publish(user, true);
+            })
             return
         }
         const state = full ? snapshot(user) : liveSnapshot(user)
@@ -367,7 +370,9 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
         let lastPublish = 0, lastPersist = 0
         let lastPromptTokens = 0
         const signal = active.controller.signal
-        const abort = (reason: ChatCancelReason) => { active.controller.abort(reason); }
+        const abort = (reason: ChatCancelReason) => {
+            active.controller.abort(reason);
+        }
         try {
             const settings = JSON.stringify(db.getLlmSettings())
             const enabledSignal = llm.getRequestSignal()
@@ -1180,7 +1185,9 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
         if (!request) throw new Error('操作请求不存在或已被清除。')
         if (running.has(scope(user))) {
             if (request.status !== 'pending') return snapshot(user)
-            queueDecision(user, () => { applyActionDecision(user, turnId, requestId, allow); })
+            queueDecision(user, () => {
+                applyActionDecision(user, turnId, requestId, allow);
+            })
             return snapshot(user)
         }
         applyActionDecision(user, turnId, requestId, allow)

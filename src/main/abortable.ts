@@ -5,7 +5,9 @@ export function abortError(reason: unknown): Error {
 
 export function awaitWithAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
     return new Promise((resolve, reject) => {
-        const abort = () => { reject(abortError(signal.reason)); }
+        const abort = () => {
+            reject(abortError(signal.reason));
+        }
         signal.addEventListener('abort', abort, {once: true})
         work.then(value => {
             signal.removeEventListener('abort', abort);

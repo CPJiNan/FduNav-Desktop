@@ -8,7 +8,9 @@ export function MailFolderTree({nodes, selected, onSelect}: {
         {node.folder ?
             <button type="button" className={'mailbox-nav-item' + (selected === node.folder.path ? ' is-active' : '')}
                     title={node.folder.path} aria-current={selected === node.folder.path ? 'page' : undefined}
-                    onClick={() => { if (node.folder) onSelect(node.folder.path) }}>
+                    onClick={() => {
+                        if (node.folder) onSelect(node.folder.path)
+                    }}>
                 <Icon name="folder"/><span>{node.label}</span>{!!node.folder.unread &&
                 <span className="mailbox-nav-count">{node.folder.unread}</span>}
             </button> :

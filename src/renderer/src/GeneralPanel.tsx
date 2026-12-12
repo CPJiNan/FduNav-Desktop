@@ -161,7 +161,9 @@ export function GeneralPanel({runtime}: { runtime: PluginRuntime }) {
             {busy && <p className="save-status" role="status">{settings ? '正在保存…' : '正在读取设置…'}</p>}
             {error && <p className="account-error" role="alert">{error}{!settings &&
                 <button type="button" className="text-button" disabled={busy}
-                        onClick={() => { setRetry(value => value + 1); }}>重试</button>}</p>}
+                        onClick={() => {
+                            setRetry(value => value + 1);
+                        }}>重试</button>}</p>}
         </fieldset>
         <fieldset className="general-setting-group theme-options">
             <legend>主题</legend>
@@ -245,7 +247,9 @@ export function GeneralPanel({runtime}: { runtime: PluginRuntime }) {
                         <label className="sidebar-item-enabled">
                             <input type="checkbox" checked={item.enabled} disabled={busy || !api || !settings}
                                    aria-label={`显示 ${meta.label}`}
-                                   onChange={event => { toggle(item.id, event.target.checked); }}/>
+                                   onChange={event => {
+                                       toggle(item.id, event.target.checked);
+                                   }}/>
                             显示
                         </label>
                     </li>

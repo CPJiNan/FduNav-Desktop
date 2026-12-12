@@ -36,7 +36,6 @@ function post(endpoint: CliEndpoint, path: '/request' | '/result', timeout: numb
 }
 
 async function readCommand(response: IncomingMessage) {
-    // Allow the CLI's 64 MiB input plus the JSON command envelope.
     const limit = 64 * 1024 * 1024 + 256
     const chunks: Buffer[] = []
     let bytes = 0
@@ -73,6 +72,5 @@ export async function answerCli(endpoint: CliEndpoint,
         response.destroy()
         if (response.statusCode === 204 && result.ok && typeof command === 'string') delivered(command)
     } catch {
-        // The CLI may have exited while a business operation was still running.
     }
 }

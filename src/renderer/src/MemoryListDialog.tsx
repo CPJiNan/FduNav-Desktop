@@ -54,14 +54,20 @@ export function MemoryListDialog({items, busy, error, nestedOpen, onClose, onEdi
                     <div className="memory-row-heading"><p>{item.text}</p>
                         <div className="memory-actions">
                             <button type="button" className="icon-button" title="编辑"
-                                    aria-label={`编辑记忆：${item.text}`} disabled={busy} onClick={() => { onEdit(item); }}>
+                                    aria-label={`编辑记忆：${item.text}`} disabled={busy} onClick={() => {
+                                onEdit(item);
+                            }}>
                                 <Icon name="pencil"/></button>
                             <button type="button" className="icon-button" title={item.pinned ? '取消置顶' : '置顶'}
                                     aria-label={`${item.pinned ? '取消置顶' : '置顶'}：${item.text}`}
-                                    aria-pressed={item.pinned} disabled={busy} onClick={() => { onPin(item); }}><Icon
+                                    aria-pressed={item.pinned} disabled={busy} onClick={() => {
+                                onPin(item);
+                            }}><Icon
                                 name="pin"/></button>
                             <button type="button" className="icon-button memory-remove" title="删除"
-                                    aria-label={`删除记忆：${item.text}`} disabled={busy} onClick={() => { onRemove(item); }}>
+                                    aria-label={`删除记忆：${item.text}`} disabled={busy} onClick={() => {
+                                onRemove(item);
+                            }}>
                                 <Icon name="trash"/></button>
                         </div>
                     </div>

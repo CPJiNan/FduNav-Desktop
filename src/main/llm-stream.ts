@@ -86,7 +86,9 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
     let controller = new AbortController()
     const resetIdle = () => {
         clearTimeout(idle)
-        idle = setTimeout(() => { controller.abort(new DOMException('模型响应空闲超时。', 'TimeoutError')); }, options.idleMs ?? 60000)
+        idle = setTimeout(() => {
+            controller.abort(new DOMException('模型响应空闲超时。', 'TimeoutError'));
+        }, options.idleMs ?? 60000)
     }
     const delays = options.delays ?? [1000, 3000]
     const request = options.request ?? fetch
@@ -160,7 +162,7 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
         const decoder = new TextDecoder()
         const maxBytes = connection.responseLimitMiB * 1024 * 1024
         let buffer = '', size = 0, content = ''
-        const stream: {reasoning?: string; done: boolean; finishReason: string | null; rawTruncated: boolean} = {
+        const stream: { reasoning?: string; done: boolean; finishReason: string | null; rawTruncated: boolean } = {
             done: false, finishReason: null, rawTruncated: false
         }
         const rawChunks: string[] = []
@@ -242,7 +244,7 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
         }
 
         try {
-            for (;;) {
+            for (; ;) {
                 signal.throwIfAborted()
                 const {done, value} = await reader.read()
                 if (done) break

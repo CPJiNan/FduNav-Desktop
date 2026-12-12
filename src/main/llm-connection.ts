@@ -155,7 +155,7 @@ async function requestLlmJsonOnce(connection: Connection, path: string, init: Re
     const maxBytes = responseLimitBytes(connection)
     let size = 0
     try {
-        for (;;) {
+        for (; ;) {
             const {done, value} = await reader.read()
             if (done) break
             size += value.byteLength

@@ -356,7 +356,7 @@ export function createChatToolRunner(db: AppDatabase, username: string,
                 `${item.title} ${item.location} ${item.notes}`.toLocaleLowerCase().includes(query))
                 .map(event => ({...event, kind: 'event' as const, readOnly: false, event}))
             const courses = calendarOccurrences(timetable, [], from || '1900-01-01', to || '2100-12-31')
-                .filter((item): item is typeof item & {course: NonNullable<typeof item.course>} => !!item.course)
+                .filter((item): item is typeof item & { course: NonNullable<typeof item.course> } => !!item.course)
                 .filter(item => `${item.title} ${item.location} ${item.course.teachers.join(' ')}`.toLocaleLowerCase().includes(query))
                 .map(occurrence => ({
                     kind: 'course' as const, readOnly: true, id: occurrence.key, title: occurrence.title,

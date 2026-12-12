@@ -162,7 +162,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     })
 
     const rendererSession = session.defaultSession
-    rendererSession.setPermissionRequestHandler((_contents, _permission, reply, details) => { reply(!isPluginUrl(details.requestingUrl)); })
+    rendererSession.setPermissionRequestHandler((_contents, _permission, reply, details) => {
+        reply(!isPluginUrl(details.requestingUrl));
+    })
     rendererSession.setPermissionCheckHandler((_contents, _permission, origin, details) =>
         ![origin, details.requestingUrl, details.securityOrigin].some(isPluginUrl))
     rendererSession.webRequest.onBeforeRequest({urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*']}, (details, reply) => {
@@ -356,7 +358,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             ? input as Record<string, unknown> : null
         if (!value || !isPluginId(value.id)) throw new Error('插件 ID 无效。')
         const id = value.id
-        return remoteInstall(event, signal => registry.install(id, signal, progress => { sendProgress(event, progress); }))
+        return remoteInstall(event, signal => registry.install(id, signal, progress => {
+            sendProgress(event, progress);
+        }))
     })
     handle('install-directory', async (input, event) => {
         if (event.source === 'cli') {
@@ -390,7 +394,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
                 url: url.href,
                 source: 'url',
                 signal,
-                onProgress: progress => { sendProgress(event, progress); },
+                onProgress: progress => {
+                    sendProgress(event, progress);
+                },
                 validateFinalUrl: final => {
                     if (!finalUrlAllowed(final)) throw new Error('插件地址必须使用 HTTPS。')
                 }
@@ -480,7 +486,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('open-manager', (input, event) => {
         openManager(event.window, input, event.source === 'cli')
     })
-    handle('enter-safe-mode', (_input, event) => { enterSafeMode(event.window); })
+    handle('enter-safe-mode', (_input, event) => {
+        enterSafeMode(event.window);
+    })
     handle('exit-safe-mode', (_input, event) => {
         safeMode = false
         void widgets.restore().catch(error => {

@@ -162,7 +162,6 @@ export class AccountService {
 
     async readNotice(url: string): Promise<string | null> {
         return this.exclusive(async () => {
-            // const page = await new FudanTransport(this.jar ?? undefined).request(url)
             const transport = new FudanTransport(this.jar ?? undefined)
             let page = await transport.request(url)
             if (isAuthUrl(page.url)) {

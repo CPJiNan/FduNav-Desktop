@@ -68,33 +68,45 @@ export function MailPanel({active, campusUsername}: { active: boolean; campusUse
                     {!account.smtp && <span className="mail-account-capability">仅收信</span>}
                     <button type="button" className="icon-button" title="编辑邮箱"
                             aria-label={'编辑 ' + account.address} disabled={!!busy}
-                            onClick={() => { setEditing(account); }}><Icon name="pencil"/></button>
+                            onClick={() => {
+                                setEditing(account);
+                            }}><Icon name="pencil"/></button>
                     <button type="button" className="icon-button" title="移除邮箱"
                             aria-label={'移除 ' + account.address} disabled={!!busy}
-                            onClick={() => { setRemoving(account); }}><Icon name="trash"/></button>
+                            onClick={() => {
+                                setRemoving(account);
+                            }}><Icon name="trash"/></button>
                 </div>
             </section>)}
         </div> : !error && <div className="mail-settings-empty"><Icon name="mail"/><h3>暂无邮箱账号</h3></div>}
         <div className="mail-settings-add">
             <button ref={addButton} type="button" className="primary-button"
-                    disabled={loading || !!busy || !window.mail} onClick={() => { setEditing('new'); }}><Icon name="plus"/>添加邮箱
+                    disabled={loading || !!busy || !window.mail} onClick={() => {
+                setEditing('new');
+            }}><Icon name="plus"/>添加邮箱
             </button>
         </div>
         <div className="mail-page-feedback" aria-live="polite">{error &&
             <div role="alert"><p className="account-error">{error}</p>
                 <button type="button" className="mail-text-button"
-                        onClick={() => { setReload(value => value + 1); }}>重新加载
+                        onClick={() => {
+                            setReload(value => value + 1);
+                        }}>重新加载
                 </button>
             </div>}</div>
         {editing &&
             <MailConnectionDialog account={editing === 'new' ? undefined : editing} campusUsername={campusUsername}
-                                  onClose={() => { setEditing(null); }} onSaved={value => {
+                                  onClose={() => {
+                                      setEditing(null);
+                                  }} onSaved={value => {
                 setAccounts(current => [...current.filter(account => account.id !== value.id && account.id !== (editing === 'new' ? '' : editing.id)), value]);
                 setError('')
             }}/>}
         {removing && <ConfirmDialog title={'移除“' + removing.label + '”？'}
                                     message="将清除本机保存的连接信息。服务器上的邮件和本地草稿会保留；重新添加邮箱后才能继续收发邮件。"
-                                    confirmLabel="移除邮箱" danger busy={!!busy} onCancel={() => { setRemoving(null); }}
+                                    confirmLabel="移除邮箱" danger busy={!!busy} onCancel={() => {
+            setRemoving(null);
+        }}
                                     onConfirm={() => void remove()}/>}
     </div>
 }

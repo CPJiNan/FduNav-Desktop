@@ -1,6 +1,5 @@
 !include "WinMessages.nsh"
 
-; PowerShell preserves the existing PATH value's type and can read values larger than an NSIS string.
 !macro UpdateFduNavPath operation
   System::Call 'Kernel32::SetEnvironmentVariableW(w "FDUNAV_INSTALL_BIN", w "$INSTDIR\bin") i'
   System::Call 'Kernel32::SetEnvironmentVariableW(w "FDUNAV_INSTALL_SCOPE", w "$installMode") i'

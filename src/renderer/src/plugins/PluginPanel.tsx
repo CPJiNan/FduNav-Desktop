@@ -244,7 +244,6 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             }
             setState(result.data)
             setInstalledReady(true)
-            // 重载后应停留在当前的插件管理/插件市场视图，而不是退回到插件管理。
             await reloadManager(tab)
         } catch (cause) {
             setError(cause instanceof Error ? cause.message : '无法读取已安装的插件。')
@@ -260,9 +259,11 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     }
 
     type PluginApi = NonNullable<typeof window.plugins>
+
     function update(action: (api: PluginApi) => Promise<Result<PluginState>>) {
         if (api) void run(() => action(api), value => showUpdatedState(value))
     }
+
     const blocked = !api || loading || busy
 
     async function loadMarket(force = false) {
@@ -344,10 +345,14 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                 <h2 className="settings-panel-title">插件</h2>
                 <div className="plugins-tabs" role="group" aria-label="插件视图">
                     <button type="button" className="plugins-tab" aria-pressed={tab === 'local'}
-                            onClick={() => { setTab('local'); }}>插件管理
+                            onClick={() => {
+                                setTab('local');
+                            }}>插件管理
                     </button>
                     <button type="button" className="plugins-tab" aria-pressed={tab === 'market'}
-                            onClick={() => { setTab('market'); }}>插件市场
+                            onClick={() => {
+                                setTab('market');
+                            }}>插件市场
                     </button>
                 </div>
             </div>
@@ -365,11 +370,15 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                         <Icon name="plus"/>安装插件
                     </button>
                     {installer === 'menu' && <div className="plugins-install-menu" role="menu">
-                        <button type="button" role="menuitem" onClick={() => { install(api => api.installFromArchive()); }}>
+                        <button type="button" role="menuitem" onClick={() => {
+                            install(api => api.installFromArchive());
+                        }}>
                             从压缩包安装
                         </button>
                         <button type="button" role="menuitem"
-                                onClick={() => { install(api => api.installFromDirectory()); }}>从文件夹安装
+                                onClick={() => {
+                                    install(api => api.installFromDirectory());
+                                }}>从文件夹安装
                         </button>
                         <button type="button" role="menuitem"
                                 onClick={() => {
@@ -399,7 +408,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             <p>正在使用 <strong>{state.installed.find(plugin => plugin.manifest.id === state.application)?.manifest.name}</strong> 的整窗界面。
             </p>
             <button type="button" className="secondary-button" disabled={blocked}
-                    onClick={() => { update(api => api.selectApplication(null)); }}>恢复默认界面
+                    onClick={() => {
+                        update(api => api.selectApplication(null));
+                    }}>恢复默认界面
             </button>
         </div>}
         {!api && <p className="account-notice">请在桌面应用中管理插件。</p>}
@@ -407,7 +418,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             {tab === 'local' && <nav className="plugins-filters" aria-label="筛选已安装插件">
                 {filters.map(item => <button type="button" key={item.id} className="plugins-filter"
                                              aria-pressed={filter === item.id}
-                                             onClick={() => { setFilter(item.id); }}>
+                                             onClick={() => {
+                                                 setFilter(item.id);
+                                             }}>
                     <span>{item.label}</span>
                     <span className="plugins-filter-count">{counts[item.id]}</span>
                 </button>)}
@@ -418,7 +431,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                     <input type="search" aria-label="搜索插件" placeholder="搜索插件 ID、名称或描述"
                            value={query}
                            disabled={tab === 'local' ? !state.installed.length : !market?.entries.length}
-                           onChange={event => { setQuery(event.target.value); }}/>
+                           onChange={event => {
+                               setQuery(event.target.value);
+                           }}/>
                 </div>
                 {tab === 'local' ? (loading ? <p className="plugins-status" role="status">正在读取插件…</p> : <>
                     {visible.length > 0 && <ul className="plugins-grid" aria-label="已安装插件">
@@ -474,7 +489,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                                 else setConfirmation({action: 'enable', plugin})
                                             }}>{enabled ? '禁用' : '启用'}</button>
                                     <button type="button" className="secondary-button plugin-remove" disabled={blocked}
-                                            onClick={() => { setConfirmation({action: 'remove', plugin}); }}>卸载
+                                            onClick={() => {
+                                                setConfirmation({action: 'remove', plugin});
+                                            }}>卸载
                                     </button>
                                 </div>
                             </li>
@@ -534,22 +551,28 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                             title={item.repo}
                                             onClick={() => void api?.openLink(item.repo).then(result => {
                                                 if (!result.ok) setError(result.error)
-                                            }).catch(() => { setError('无法打开插件仓库。'); })}>
+                                            }).catch(() => {
+                                                setError('无法打开插件仓库。');
+                                            })}>
                                         <Icon name="github"/>
                                         <span>仓库</span>
                                     </button>
                                     <button type="button" className="secondary-button"
                                             disabled={!api || busy || !installedReady || !market}
-                                            onClick={() => { installMarket(item.id); }}>
+                                            onClick={() => {
+                                                installMarket(item.id);
+                                            }}>
                                         {installed ? '重新安装' : '安装'}
                                     </button>
                                     {installed && <button type="button"
                                                           className="secondary-button plugin-remove"
                                                           disabled={!api || busy || !installedReady}
-                                                          onClick={() => { setConfirmation({
-                                                              action: 'remove',
-                                                              plugin: installed
-                                                          }); }}>卸载
+                                                          onClick={() => {
+                                                              setConfirmation({
+                                                                  action: 'remove',
+                                                                  plugin: installed
+                                                              });
+                                                          }}>卸载
                                     </button>}
                                 </div>
                             </li>
@@ -576,7 +599,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                     <h2 id="plugins-install-title">从 URL 安装插件</h2>
                     <input type="url" required autoFocus disabled={busy} placeholder="https://example.com/plugin.zip"
                            aria-label="插件压缩包地址" value={url}
-                           onChange={event => { setUrl(event.target.value); }}/>
+                           onChange={event => {
+                               setUrl(event.target.value);
+                           }}/>
                     {download && busy && <DownloadStatus progress={download}/>}
                     {error && <p className="account-error" role="alert">{error}</p>}
                     <div className="plugins-install-actions">
@@ -595,8 +620,12 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             message={confirmation.action === 'enable' ? `是否启用${confirmation.plugin.manifest.name}？`
                 : `是否卸载${confirmation.plugin.manifest.name}？`}
             confirmLabel={confirmation.action === 'enable' ? '启用' : '卸载'} danger={confirmation.action === 'remove'}
-            busy={busy} onCancel={() => { setConfirmation(null); }}
-            onConfirm={() => { update(api => confirmation.action === 'enable'
-                ? api.setEnabled(confirmation.plugin.manifest.id, true) : api.remove(confirmation.plugin.manifest.id)); }}/>}
+            busy={busy} onCancel={() => {
+            setConfirmation(null);
+        }}
+            onConfirm={() => {
+                update(api => confirmation.action === 'enable'
+                    ? api.setEnabled(confirmation.plugin.manifest.id, true) : api.remove(confirmation.plugin.manifest.id));
+            }}/>}
     </div>
 }

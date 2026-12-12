@@ -37,7 +37,7 @@ export async function fetchNoticeImage(value: string, referer: string, request: 
         const chunks: Uint8Array[] = []
         let length = 0
         try {
-            for (;;) {
+            for (; ;) {
                 const {done, value: chunk} = await reader.read()
                 if (done) break
                 length += chunk.length

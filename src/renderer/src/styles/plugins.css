@@ -491,7 +491,6 @@
     }
 }
 
-/* 插件宿主框架：由 PluginFrame 使用。 */
 .plugin-host {
     position: relative;
     overflow: hidden;

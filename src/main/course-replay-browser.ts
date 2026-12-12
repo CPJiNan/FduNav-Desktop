@@ -28,12 +28,20 @@ export async function resolveCourseReplay(course: TimetableCourse, startDate: st
     }
     if (!course.teachers.some(name => name.trim())) throw new AuthError('课表中缺少任课教师信息，请刷新课表后重试。')
     const reader = session.fromPartition(`fdunav-replay-${randomUUID()}`, {cache: false})
-    reader.setPermissionRequestHandler((_contents, _permission, callback) => { callback(false); })
+    reader.setPermissionRequestHandler((_contents, _permission, callback) => {
+        callback(false);
+    })
     reader.setPermissionCheckHandler(() => false)
-    reader.on('will-download', event => { event.preventDefault(); })
+    reader.on('will-download', event => {
+        event.preventDefault();
+    })
     const controller = new AbortController()
-    const cancel = () => { controller.abort(new AuthError('已取消课程回放。')); }
-    const timeout = setTimeout(() => { controller.abort(new AuthError('课程回放登录或查询超时，请重试。')); }, 300_000)
+    const cancel = () => {
+        controller.abort(new AuthError('已取消课程回放。'));
+    }
+    const timeout = setTimeout(() => {
+        controller.abort(new AuthError('课程回放登录或查询超时，请重试。'));
+    }, 300_000)
     parent?.once('closed', cancel)
     let window: BrowserWindow | undefined
     const getJson = async (path: string, token: string) => {
@@ -78,7 +86,9 @@ export async function resolveCourseReplay(course: TimetableCourse, startDate: st
         loginWindow.webContents.on('will-redirect', (event, url, _inPlace, mainFrame) => {
             if (mainFrame) guard(event, url)
         })
-        loginWindow.webContents.on('render-process-gone', () => { controller.abort(new AuthError('学校认证窗口异常退出，请重试。')); })
+        loginWindow.webContents.on('render-process-gone', () => {
+            controller.abort(new AuthError('学校认证窗口异常退出，请重试。'));
+        })
         const readIdentity = async () => {
             const cookies = await reader.cookies.get({url: origin, name: '_token'})
             const token = cookies.map(cookie => replayToken(cookie.value)).find(Boolean)
@@ -100,7 +110,9 @@ export async function resolveCourseReplay(course: TimetableCourse, startDate: st
                 else if (result) resolve(result)
                 else reject(new AuthError('未能完成学校身份验证，请重试。'))
             }
-            const aborted = () => { finish(controller.signal.reason); }
+            const aborted = () => {
+                finish(controller.signal.reason);
+            }
             const check = async () => {
                 if (settled || checking || !ready || loginWindow.isDestroyed()) return
                 const current = loginWindow.webContents.getURL()

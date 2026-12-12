@@ -52,9 +52,13 @@ export function MailAttachmentPreview({attachment, onClose}: {
     }, [attachment, isPdf])
     useEffect(() => {
         if (!container.current) return
-        const observer = new ResizeObserver(entries => { setWidth(Math.max(200, entries[0].contentRect.width - 32)); })
+        const observer = new ResizeObserver(entries => {
+            setWidth(Math.max(200, entries[0].contentRect.width - 32));
+        })
         observer.observe(container.current);
-        return () => { observer.disconnect(); }
+        return () => {
+            observer.disconnect();
+        }
     }, [])
     useEffect(() => {
         if (!pdf || !canvas.current) return
@@ -98,16 +102,22 @@ export function MailAttachmentPreview({attachment, onClose}: {
         <div ref={container} className="mail-attachment-content">{loading &&
             <p role="status">正在加载附件…</p>}{error && <p role="alert" className="account-error">{error}</p>}
             {isImage ? <img src={'data:' + attachment.type + ';base64,' + attachment.data} alt={attachment.name}
-                            onError={() => { setError('无法预览这张图片，请下载后查看。'); }}/> : isPdf ?
+                            onError={() => {
+                                setError('无法预览这张图片，请下载后查看。');
+                            }}/> : isPdf ?
                 <canvas ref={canvas} aria-label={'PDF 第 ' + page + ' 页'}/> :
                 <p>这种附件暂不支持预览，请下载后查看。</p>}</div>
         {pdf && <footer className="mail-attachment-pagination">
             <button type="button" className="secondary-button" disabled={page <= 1 || loading}
-                    onClick={() => { setPage(value => value - 1); }}>上一页
+                    onClick={() => {
+                        setPage(value => value - 1);
+                    }}>上一页
             </button>
             <span>{page} / {pdf.numPages}</span>
             <button type="button" className="secondary-button" disabled={page >= pdf.numPages || loading}
-                    onClick={() => { setPage(value => value + 1); }}>下一页
+                    onClick={() => {
+                        setPage(value => value + 1);
+                    }}>下一页
             </button>
         </footer>}
     </dialog>

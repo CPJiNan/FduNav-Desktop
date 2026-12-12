@@ -21,7 +21,9 @@ const smtpFactory: SmtpFactory = options => nodemailer.createTransport(options)
 
 export async function verifyMailSmtp(account: StoredMailAccount, signal: AbortSignal, factory: SmtpFactory = smtpFactory) {
     signal.throwIfAborted()
-    const transport = factory(smtpConnectionOptions(account)), abort = () => { transport.close(); }
+    const transport = factory(smtpConnectionOptions(account)), abort = () => {
+        transport.close();
+    }
     signal.addEventListener('abort', abort, {once: true})
     try {
         await transport.verify();
@@ -69,7 +71,9 @@ export async function prepareMailMessage(account: StoredMailAccount, draft: Mail
 export async function deliverMail(account: StoredMailAccount, message: Awaited<ReturnType<typeof prepareMailMessage>>, signal: AbortSignal, factory: SmtpFactory = smtpFactory) {
     if (signal.aborted) throw new MailError('transient', '邮件尚未提交，发送请求已取消。')
     const transport = factory(smtpConnectionOptions(account))
-    const abort = () => { transport.close(); }
+    const abort = () => {
+        transport.close();
+    }
     signal.addEventListener('abort', abort, {once: true})
     try {
         const result = await transport.sendMail({raw: message.raw, envelope: message.envelope})

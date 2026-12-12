@@ -24,7 +24,6 @@ function purpose(folder: MailFolder): { role: MailFolderRole; priority: number }
     const marked = uses.get((folder.specialUse ?? '').replace(/^\\/, '').toLowerCase())
     if (marked) return {role: marked, priority: 90}
     if (folder.specialUse) return null
-    // Restrict name fallbacks to root/provider namespaces, never arbitrary user subfolders.
     const name = folder.path.replace(/^(?:\[Gmail\]|\[Google Mail\]|INBOX)[/.]/i, '')
     const match = aliases.find(([, pattern]) => pattern.test(name))
     return match ? {role: match[0], priority: 30} : null
@@ -76,7 +75,6 @@ export function mailFolderTree(folders: MailFolder[]): MailFolderNode[] {
         const delimiter = folder.delimiter,
             parts = delimiter ? folder.path.split(delimiter).filter(Boolean) : [folder.name || folder.path]
         let prefix = ''
-        // A custom child of INBOX stays visible without repeating the system INBOX as a group.
         if (delimiter) {
             const parent = resolved.filter(value => value.role && value.accountId === folder.accountId && folder.path.startsWith(value.path + delimiter))
                 .sort((a, b) => b.path.length - a.path.length).at(0)

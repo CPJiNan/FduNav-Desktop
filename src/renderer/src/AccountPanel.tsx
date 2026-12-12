@@ -75,11 +75,15 @@ export function AccountPanel({account, onChange}: {
         {!signedIn && !unverified && <form className="account-form" onSubmit={login} aria-busy={!!busy}>
             <label htmlFor="account-username">学号 / 工号</label>
             <input id="account-username" name="username" autoComplete="username" value={username}
-                   onChange={event => { setUsername(event.target.value); }} placeholder="请输入学号或工号" required
+                   onChange={event => {
+                       setUsername(event.target.value);
+                   }} placeholder="请输入学号或工号" required
                    maxLength={128} disabled={!!busy || !api}/>
             <label htmlFor="account-password">统一身份认证密码</label>
             <input id="account-password" name="password" type="password" autoComplete="current-password"
-                   value={password} onChange={event => { setPassword(event.target.value); }} placeholder="请输入密码"
+                   value={password} onChange={event => {
+                setPassword(event.target.value);
+            }} placeholder="请输入密码"
                    required maxLength={1024} disabled={!!busy || !api}/>
             <button type="submit" className="primary-button"
                     disabled={!!busy || !api || !username.trim() || !password}>登录

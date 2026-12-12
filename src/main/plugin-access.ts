@@ -124,7 +124,9 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
             if (typeof requestId !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(requestId)) throw new Error('请求标识无效')
             const key = id + ':net:' + requestId
             reserve(key)
-            const cancel = () => { controller.abort(); }
+            const cancel = () => {
+                controller.abort();
+            }
             parent.once('closed', cancel)
             const timer = setTimeout(cancel, duration)
             const signal = controller.signal

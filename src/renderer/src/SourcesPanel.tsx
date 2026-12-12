@@ -120,7 +120,9 @@ export function SourcesPanel({active}: { active: boolean }) {
         {error && <div className="source-error">
             <p className="account-error" role="alert">{error}</p>
             {!loaded && api && <button type="button" className="secondary-button" disabled={busy}
-                                       onClick={() => { setRetry(value => value + 1); }}>重试</button>}
+                                       onClick={() => {
+                                           setRetry(value => value + 1);
+                                       }}>重试</button>}
         </div>}
         <ul className="source-list" aria-label="消息来源">
             {visibleSources.map((source, index) => <li key={source.id}

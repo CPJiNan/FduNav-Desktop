@@ -37,7 +37,9 @@ export function ChatMenu({label, disabled, items, ownerId}: {
         const dismiss = (event: PointerEvent) => {
             if (!trigger.current?.contains(event.target as Node) && !menu.current?.contains(event.target as Node)) close()
         }
-        const reposition = () => { close(); }
+        const reposition = () => {
+            close();
+        }
         const scroll = (event: Event) => {
             if (!menu.current?.contains(event.target as Node)) close()
         }
@@ -54,7 +56,9 @@ export function ChatMenu({label, disabled, items, ownerId}: {
     return <>
         <button ref={trigger} type="button" className="icon-button chat-menu-trigger" aria-label={label} title={label}
                 aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled}
-                onClick={() => { setOpen(value => !value); }} onKeyDown={event => {
+                onClick={() => {
+                    setOpen(value => !value);
+                }} onKeyDown={event => {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault();
                 setOpen(true)

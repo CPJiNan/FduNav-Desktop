@@ -17,7 +17,9 @@ export function CopyButton({text, label = '复制'}: { text: string; label?: str
         event.stopPropagation()
         const ok = await copyText(text)
         setStatus(ok ? 'copied' : 'failed')
-        setTimeout(() => { setStatus('idle'); }, 1500)
+        setTimeout(() => {
+            setStatus('idle');
+        }, 1500)
     }
 
     const title = status === 'copied' ? '已复制' : status === 'failed' ? '复制失败' : label

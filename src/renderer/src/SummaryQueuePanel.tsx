@@ -98,7 +98,9 @@ export function SummaryQueuePanel({username, onOpenNotice}: {
     return <div className="summary-queue-anchor" ref={container}>
         <button ref={button} type="button" className={`icon-button rail-button ${open ? 'is-active' : ''}`}
                 aria-label={`摘要队列，${pending.length} 项待完成`} title="摘要队列"
-                aria-expanded={open} aria-controls="summary-queue-panel" onClick={() => { setOpen(value => !value); }}>
+                aria-expanded={open} aria-controls="summary-queue-panel" onClick={() => {
+            setOpen(value => !value);
+        }}>
             <Icon name="sparkles"/>{pending.length > 0 && <span className="summary-queue-count">{pending.length}</span>}
         </button>
         {open && <section id="summary-queue-panel" className="summary-queue-panel" aria-label="摘要队列">

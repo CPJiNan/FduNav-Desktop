@@ -3,10 +3,10 @@ import type {MailMessage} from '../../shared/mail'
 
 export function MailContent({message, onError}: { message: MailMessage; onError: (error: string) => void }) {
     const frame = useRef<HTMLIFrameElement>(null)
-    // The main process sanitizes the body. Keep theme values out of the HTML parser.
     const documentHtml = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; frame-src 'none'">
 <style>
+:root{--text:#252c32;--link:#3567d6}
 html{background:transparent;overflow:hidden}
 body{margin:0;font:14px/1.8 system-ui,sans-serif;color:var(--text,#252c32);overflow-wrap:anywhere}
 body *{max-width:100%;box-sizing:border-box;color:inherit!important}
@@ -51,10 +51,14 @@ pre{white-space:pre-wrap}blockquote{margin:12px 0;padding-left:16px;border-left:
                 const href = anchor.getAttribute('href')
                 if (href) void window.mail?.openLink(href).then(result => {
                     if (!result.ok) onError(result.error)
-                }).catch(() => { onError('无法打开链接。'); })
+                }).catch(() => {
+                    onError('无法打开链接。');
+                })
             }
             doc.addEventListener('click', click);
-            removeClick = () => { doc.removeEventListener('click', click); }
+            removeClick = () => {
+                doc.removeEventListener('click', click);
+            }
         }
         element.addEventListener('load', loaded)
         if (element.contentDocument?.readyState === 'complete') loaded()

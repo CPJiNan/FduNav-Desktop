@@ -316,7 +316,9 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
     const selectedRelevance = listedNotice ? listedNotice.relevance : selected?.relevance
     const relevance = selected ? effectiveRelevance(selected, summary ? summary.relevance : selectedRelevance) : null
     if (selected) return <article className="notices-page notice-detail">
-        <button type="button" className="text-button" onClick={() => { setSelected(null); }}><Icon name="arrow"/>返回通知列表
+        <button type="button" className="text-button" onClick={() => {
+            setSelected(null);
+        }}><Icon name="arrow"/>返回通知列表
         </button>
         <h1>{relevance && <span
             className={`notice-relevance notice-relevance--${relevance}`}>{relevanceText(relevance)}</span>}{selected.title}</h1>
@@ -339,7 +341,10 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
                     <button type="button" className="text-button" disabled={summaryLoading}
                             onClick={() => void summarize(true)}>重新摘要
                     </button>
-                    <button type="button" className="text-button" onClick={() => { setSummaryOpen(false); }}>收起</button>
+                    <button type="button" className="text-button" onClick={() => {
+                        setSummaryOpen(false);
+                    }}>收起
+                    </button>
                 </div>
             </div>
             {summaryLoading && <p className="notice-summary-status" role="status">正在生成摘要…</p>}
@@ -353,7 +358,10 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
         {readError && <p className="account-error" role="alert">{readError}</p>}
         {detailLoading && <p className="notice-empty" role="status">正在读取通知正文…</p>}
         {detailError && <div className="account-error" role="alert">{detailError}
-            <button type="button" className="text-button" onClick={() => { setSelected({...selected}); }}>重试</button>
+            <button type="button" className="text-button" onClick={() => {
+                setSelected({...selected});
+            }}>重试
+            </button>
         </div>}
         {detail?.requiresLogin && <div className="notice-empty"><h2>登录后查看完整通知</h2>
             <button type="button" className="primary-button" onClick={onLogin}>登录账号</button>
@@ -389,12 +397,16 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
     return <section className="notices-page" aria-label="通知">
         <div className="notices-filter"><label htmlFor="notice-search" className="notice-search"><Icon
             name="search"/><input id="notice-search" type="search" placeholder="搜索通知标题" aria-label="搜索通知标题"
-                                  value={query} onChange={event => { setQuery(event.target.value); }}/></label>
+                                  value={query} onChange={event => {
+            setQuery(event.target.value);
+        }}/></label>
             <div className="notice-actions">
                 <button type="button" className={`icon-button ${filtersActive ? 'is-active' : ''}`}
                         aria-label="筛选通知"
                         title="筛选通知" aria-expanded={filterOpen} aria-controls="notice-filter-settings"
-                        onClick={() => { setFilterOpen(value => !value); }}><Icon name="filter"/></button>
+                        onClick={() => {
+                            setFilterOpen(value => !value);
+                        }}><Icon name="filter"/></button>
                 <button type="button" className="icon-button" aria-label="一键已读" title="一键已读"
                         disabled={!api || !unreadItems.length || markingRead} aria-haspopup="dialog"
                         onClick={() => {
@@ -417,7 +429,9 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
             <div className="notice-filter-field">
                 <label htmlFor="notice-source-filter">来源</label>
                 <select id="notice-source-filter" aria-label="消息来源" value={sourceId}
-                        onChange={event => { setSourceId(event.target.value); }}>
+                        onChange={event => {
+                            setSourceId(event.target.value);
+                        }}>
                     <option value="">全部来源</option>
                     {list.sources.filter(source => source.enabled).map(source => <option key={source.id}
                                                                                          value={source.id}>{source.name}</option>)}
@@ -427,10 +441,14 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
                 <span className="notice-filter-label">发布时间</span>
                 <div className="notice-date-range">
                     <input type="date" aria-label="开始日期" value={fromDate} max={toDate || undefined}
-                           onChange={event => { setFromDate(event.target.value); }}/>
+                           onChange={event => {
+                               setFromDate(event.target.value);
+                           }}/>
                     <span>至</span>
                     <input type="date" aria-label="结束日期" value={toDate} min={fromDate || undefined}
-                           onChange={event => { setToDate(event.target.value); }}/>
+                           onChange={event => {
+                               setToDate(event.target.value);
+                           }}/>
                 </div>
             </div>
             <button type="button" className="text-button" disabled={!filtersActive}
@@ -440,7 +458,9 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
         {multiSelect && <div className="notice-batch-actions">
             <label><input type="checkbox" disabled={!items.length}
                           checked={items.length > 0 && items.every(item => checked.includes(noticeKey(item)))}
-                          onChange={event => { setChecked(event.target.checked ? items.map(noticeKey) : []); }}/>全选</label>
+                          onChange={event => {
+                              setChecked(event.target.checked ? items.map(noticeKey) : []);
+                          }}/>全选</label>
             <span>已选 {list.items.filter(item => checked.includes(noticeKey(item))).length} 条</span>
             <button type="button" className="text-button" disabled={!api || !checked.length || enqueueing}
                     onClick={() => void enqueueSelected()}>{enqueueing ? '加入中…' : '加入摘要队列'}</button>
@@ -448,12 +468,16 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
         {!api && <p className="account-notice">请在桌面应用中查看通知。</p>}
         {readCandidates && <NoticeReadDialog count={readCandidates.length} busy={markingRead} error={batchReadError}
                                              onConfirm={() => void markAllRead()}
-                                             onClose={() => { setReadCandidates(null); }}/>}
+                                             onClose={() => {
+                                                 setReadCandidates(null);
+                                             }}/>}
         {(readStatus || readError || error || sourceErrors.length > 0) && <div className="notice-alerts">
             {readStatus && <div className="notice-alert notice-alert--neutral" role="status">
                 <p>{readStatus}</p>
                 <button type="button" className="icon-button notice-alert-close" title="关闭"
-                        aria-label="关闭提示" onClick={() => { setReadStatus(''); }}><Icon name="close"/></button>
+                        aria-label="关闭提示" onClick={() => {
+                    setReadStatus('');
+                }}><Icon name="close"/></button>
             </div>}
             {readError && <div className="notice-alert" role="alert"><p>{readError}</p></div>}
             {error && <div className="notice-alert" role="alert">
@@ -462,8 +486,10 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
                 <p>{source.name}：{source.lastError}</p>
                 <button type="button" className="icon-button notice-alert-close" title="关闭"
                         aria-label={`关闭${source.name}的提示`}
-                        onClick={() => { setDismissedSourceErrors(current =>
-                            [...current, `${source.id}:${source.lastError}`]); }}><Icon name="close"/></button>
+                        onClick={() => {
+                            setDismissedSourceErrors(current =>
+                                [...current, `${source.id}:${source.lastError}`]);
+                        }}><Icon name="close"/></button>
             </div>)}
         </div>}
         <div className="notice-list" aria-busy={loading}>
@@ -471,9 +497,13 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
                                     key={`${item.sourceId}:${item.url}`}>
                 {multiSelect && <input type="checkbox" aria-label={`选择通知：${item.title}`}
                                        checked={checked.includes(noticeKey(item))}
-                                       onChange={event => { setChecked(value =>
-                                           event.target.checked ? [...value, noticeKey(item)] : value.filter(key => key !== noticeKey(item))); }}/>}
-                <button type="button" className="notice-open" onClick={() => { setSelected(item); }}>
+                                       onChange={event => {
+                                           setChecked(value =>
+                                               event.target.checked ? [...value, noticeKey(item)] : value.filter(key => key !== noticeKey(item)));
+                                       }}/>}
+                <button type="button" className="notice-open" onClick={() => {
+                    setSelected(item);
+                }}>
                     <time dateTime={item.published}>
                         <strong>{item.published.slice(5)}</strong><span>{item.published.slice(0, 4)}</span></time>
                     <div><h2><span

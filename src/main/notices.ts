@@ -297,7 +297,9 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         }
         summaries.queue.cancel(input, db.getAccount()?.username ?? '')
     }, false)
-    handle('notices:clear-summary-queue', async () => { summaries.queue.clear(db.getAccount()?.username ?? ''); }, false)
+    handle('notices:clear-summary-queue', async () => {
+        summaries.queue.clear(db.getAccount()?.username ?? '');
+    }, false)
     handle('notices:remove-summaries', async (input: unknown) => {
         if (!Array.isArray(input) || input.length > 400 || !input.every(id => typeof id === 'string')) {
             throw new AuthError('摘要任务参数无效。')

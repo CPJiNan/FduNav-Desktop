@@ -41,7 +41,9 @@ function PromptSection({id, label, onReset, children}: {
             <h4>
                 <button type="button" id={`${id}-label`} className="llm-prompt-toggle"
                         aria-expanded={expanded} aria-controls={`${id}-body`}
-                        onClick={() => { setExpanded(value => !value); }}>
+                        onClick={() => {
+                            setExpanded(value => !value);
+                        }}>
                     <Icon name="chevron"/><span>{label}</span>
                 </button>
             </h4>
@@ -409,7 +411,9 @@ export function LlmPanel({active}: { active: boolean }) {
             {testResult && <p className="llm-status" role="status">{testResult}</p>}
             {error && <div><p className="account-error" role="alert">{error}</p>
                 {!loaded && api && <button type="button" className="secondary-button" disabled={busy}
-                                           onClick={() => { setRetry(value => value + 1); }}>重试</button>}
+                                           onClick={() => {
+                                               setRetry(value => value + 1);
+                                           }}>重试</button>}
             </div>}
         </form>
         <WebSearchPanel active={active}/>

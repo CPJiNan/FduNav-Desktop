@@ -169,9 +169,15 @@ export async function openAuthenticatedPage(value: string, jar: CookieJar | null
             if (error) reject(error)
             else resolve()
         }
-        const ready = () => { finish(); }
-        const closed = () => { finish(new Error('窗口已关闭。')); }
-        pendingPageLoads.set(loadingWindow, () => { finish(new Error('已切换页面。')); })
+        const ready = () => {
+            finish();
+        }
+        const closed = () => {
+            finish(new Error('窗口已关闭。'));
+        }
+        pendingPageLoads.set(loadingWindow, () => {
+            finish(new Error('已切换页面。'));
+        })
         contents.once('dom-ready', ready)
         loadingWindow.once('closed', closed)
         void loadingWindow.loadURL(url).catch(error => {

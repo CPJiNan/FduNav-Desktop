@@ -60,7 +60,9 @@ export async function withinDeadline<T>(work: Promise<T>, signal: AbortSignal) {
     let listener: Disposable | undefined
     try {
         return await Promise.race([work, new Promise<never>((_resolve, reject) => {
-            listener = addAbortListener(signal, () => { reject(new Error('请求已取消或超时')); })
+            listener = addAbortListener(signal, () => {
+                reject(new Error('请求已取消或超时'));
+            })
         })])
     } finally {
         listener?.[Symbol.dispose]()
@@ -103,7 +105,9 @@ export async function network(input: ExternalRequest, hosts: string[], signal: A
         const response = await new Promise<import('node:http').IncomingMessage>((resolve, reject) => {
             const req = request(url, {
                 method, headers, agent: false, family: 4, signal,
-                lookup: (_host, _options, callback) => { callback(null, addresses[0].address, 4); }
+                lookup: (_host, _options, callback) => {
+                    callback(null, addresses[0].address, 4);
+                }
             }, resolve)
             req.on('error', reject)
             req.end(body)

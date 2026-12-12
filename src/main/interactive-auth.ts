@@ -13,9 +13,13 @@ export async function completeInteractiveAuthentication(
     const target = validateUrl(challenge.target)
     const targetOrigin = new URL(target).origin
     const browserSession = session.fromPartition(`fdunav-auth-${randomUUID()}`, {cache: false})
-    browserSession.setPermissionRequestHandler((_contents, _permission, callback) => { callback(false); })
+    browserSession.setPermissionRequestHandler((_contents, _permission, callback) => {
+        callback(false);
+    })
     browserSession.setPermissionCheckHandler(() => false)
-    browserSession.on('will-download', event => { event.preventDefault(); })
+    browserSession.on('will-download', event => {
+        event.preventDefault();
+    })
     let window: BrowserWindow | undefined
     try {
         for (const cookie of browserCookies(jar)) await browserSession.cookies.set(cookie)
@@ -44,11 +48,17 @@ export async function completeInteractiveAuthentication(
                 else if (cookies) resolve(cookies)
                 else reject(new AuthError('未能完成学校身份验证，请重试。'))
             }
-            const cancel = () => { finish(new AuthError('已取消学校身份验证。')); }
-            const timer = setTimeout(() => { finish(new AuthError('学校身份验证超时，请重新登录。')); }, 5 * 60_000)
+            const cancel = () => {
+                finish(new AuthError('已取消学校身份验证。'));
+            }
+            const timer = setTimeout(() => {
+                finish(new AuthError('学校身份验证超时，请重新登录。'));
+            }, 5 * 60_000)
             parent?.once('closed', cancel)
             authWindow.once('closed', cancel)
-            authWindow.webContents.on('render-process-gone', () => { finish(new AuthError('认证窗口异常退出，请重试。')); })
+            authWindow.webContents.on('render-process-gone', () => {
+                finish(new AuthError('认证窗口异常退出，请重试。'));
+            })
 
             const allowed = (value: string) => {
                 try {

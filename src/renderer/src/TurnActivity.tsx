@@ -36,7 +36,9 @@ export function TurnActivity({trace, stage, busy}: TurnActivityProps) {
     return <div className="turn-activity">
         {!busy && steps.length > 0 && <button type="button" className="turn-summary" data-expanded={expanded}
                                               aria-expanded={expanded}
-                                              onClick={() => { setExpanded(value => !value); }}>
+                                              onClick={() => {
+                                                  setExpanded(value => !value);
+                                              }}>
             <Icon name="chevron"/>{expanded ? '收起' : `${steps.length} 步`}
         </button>}
         {showList && <ol className="turn-steps">

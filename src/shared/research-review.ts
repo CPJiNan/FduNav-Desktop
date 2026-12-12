@@ -25,7 +25,6 @@ export function retrievalForbidden(question: string): boolean {
     return /(?:不要|不再|不用|无需|禁止)(?:再)?(?:搜索|检索|查找|查阅)|只(?:依据|根据|用)(?:已有|现有)/.test(question)
 }
 
-// A list following 课程组 belongs to the course search, even when it uses # like a campus post.
 function withoutCourseGroups(text: string, ids: string[]) {
     const first = /课程组\s*(?:ID|编号|号)?\s*[#＃]?\s*([1-9]\d*)/gi
     const next = /\s*[、，和及]\s*[#＃]\s*([1-9]\d*)/y

@@ -108,7 +108,9 @@ export function MailWidget({refreshVersion, onOpenMail, onOpenMailbox}: {
         {overview?.configured && !items.length && failures > 0 &&
             <p className="dashboard-error" role="alert">{overview.errors[0].message}</p>}
         {items.length > 0 && <ul className="dashboard-mail-list">
-            {items.map(item => <MailRow key={item.id} item={item} onOpen={() => { onOpenMail(item); }}/>)}
+            {items.map(item => <MailRow key={item.id} item={item} onOpen={() => {
+                onOpenMail(item);
+            }}/>)}
         </ul>}
         {items.length > 0 && failures > 0 &&
             <p className="dashboard-widget-caption">部分邮箱暂时无法读取。</p>}

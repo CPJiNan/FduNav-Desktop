@@ -16,7 +16,9 @@ function NoticeImage({node, notice}: { node: Extract<NoticeBodyNode, { type: 'im
             }
         }, {rootMargin: '400px'})
         if (element.current) observer.observe(element.current)
-        return () => { observer.disconnect(); }
+        return () => {
+            observer.disconnect();
+        }
     }, [])
 
     useEffect(() => {
@@ -43,9 +45,13 @@ function NoticeImage({node, notice}: { node: Extract<NoticeBodyNode, { type: 'im
 
     return <span ref={element} className="notice-inline-image" style={{width: node.width}}>
         {failed ? <span className="notice-image-error" role="status">图片加载失败
-            <button type="button" className="text-button" onClick={() => { setAttempt(value => value + 1); }}>重试</button>
+            <button type="button" className="text-button" onClick={() => {
+                setAttempt(value => value + 1);
+            }}>重试</button>
         </span> : dataUrl ? <img src={dataUrl} alt={node.alt || '通知图片'} width={node.width} height={node.height}
-                                 decoding="async" onError={() => { setFailed(true); }}/>
+                                 decoding="async" onError={() => {
+                setFailed(true);
+            }}/>
             : <span className="notice-image-placeholder" role="status" aria-label="正在加载图片"
                     style={node.width && node.height ? {aspectRatio: `${node.width} / ${node.height}`} : undefined}/>}
     </span>

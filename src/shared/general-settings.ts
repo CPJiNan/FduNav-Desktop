@@ -34,7 +34,6 @@ function availablePages(pluginPageIds: readonly string[]) {
     return [...new Set(pluginPageIds)].filter(isPluginPageSidebarId)
 }
 
-/** 按 id 去重并补齐缺失项，保证顺序、数量与类型始终有效。 */
 export function normalizeSidebarItems(value: unknown, pluginPageIds: readonly string[] = []): SidebarItem[] {
     const pages = availablePages(pluginPageIds)
     const known = new Set<string>([...sidebarItemIds, ...pages])
