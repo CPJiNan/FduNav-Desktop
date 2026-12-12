@@ -541,12 +541,6 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                     </p>}
                                 </div>
                                 <div className="plugin-card-actions">
-                                    {installed?.enabled && installed.manifest.widgets?.map(widget =>
-                                        <button key={widget.id} type="button" className="secondary-button"
-                                                disabled={!api || busy}
-                                                onClick={() => {
-                                                    openWidget(installed.manifest.id, widget.id)
-                                                }}>打开{widget.title}</button>)}
                                     <button type="button" className="secondary-button plugin-repo-button"
                                             title={item.repo}
                                             onClick={() => void api?.openLink(item.repo).then(result => {
