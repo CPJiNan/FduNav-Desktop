@@ -42,7 +42,8 @@ function Root({runtime, managerRequest, navigateRequest, returnToApp, startupErr
                                 navigateRequest={navigateRequest}
                                 fallback={error => <App runtime={runtime} openPlugins
                                                         pluginTab={managerRequest?.tab ?? 'local'}
-                                                        managerRequest={managerRequest} navigateRequest={navigateRequest}
+                                                        managerRequest={managerRequest}
+                                                        navigateRequest={navigateRequest}
                                                         pluginStartupError={error}/>}/>}
     </PluginReadmes>
 }
