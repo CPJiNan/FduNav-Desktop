@@ -217,9 +217,59 @@ export function redactCampusText(text: string): { text: string; redacted: boolea
 }
 
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const pngEnd = Buffer.from('0000000049454e44ae426082', 'hex')
 
-function isPng(bytes: Buffer): boolean {
-    return bytes.length >= pngSignature.length && bytes.subarray(0, pngSignature.length).equals(pngSignature)
+function isAvif(bytes: Buffer): boolean {
+    const ftypSize = bytes.readUInt32BE(0)
+    if (ftypSize < 16 || ftypSize > bytes.length || ftypSize % 4 !== 0) return false
+    // The major brand and compatible brands flank the four-byte minor version.
+    const avifBrand = (offset: number) => {
+        const brand = bytes.readUInt32BE(offset)
+        return brand === 0x61766966 || brand === 0x61766973 // avif / avis
+    }
+    let branded = avifBrand(8)
+    for (let i = 16; !branded && i < ftypSize; i += 4) branded = avifBrand(i)
+    if (!branded) return false
+
+    let metadata = false
+    let media = false
+    for (let i = ftypSize; i < bytes.length;) {
+        if (i + 8 > bytes.length) return false
+        const size = bytes.readUInt32BE(i) || bytes.length - i
+        if (size < 8 || i + size > bytes.length) return false
+        const box = bytes.toString('latin1', i + 4, i + 8)
+        if ((box === 'meta' || box === 'moov') && size > 16) metadata = true
+        if (box === 'mdat' && size > 8) media = true
+        i += size
+    }
+    return metadata && media
+}
+
+// Only infer a raster MIME for mislabeled responses. Pixel decoding stays in the renderer.
+function forumImageType(bytes: Buffer): string | null {
+    const size = bytes.length
+    if (size < 24) return null
+    if (bytes.subarray(0, 8).equals(pngSignature) && bytes.readUInt32BE(8) === 13 &&
+        bytes.toString('latin1', 12, 16) === 'IHDR' && bytes.readUInt32BE(16) && bytes.readUInt32BE(20) &&
+        bytes.includes('IDAT', 33) &&
+        bytes.subarray(-12).equals(pngEnd)) return 'image/png'
+    if (bytes.readUInt16BE(0) === 0xffd8 && bytes[2] === 0xff && bytes.readUInt16BE(size - 2) === 0xffd9 &&
+        bytes.includes('\xff\xda', 3, 'latin1')) return 'image/jpeg' // Start of scan
+    if (['GIF87a', 'GIF89a'].includes(bytes.toString('latin1', 0, 6)) &&
+        bytes.readUInt16LE(6) && bytes.readUInt16LE(8) && bytes.includes(0x2c, 13) &&
+        bytes.readUInt16BE(size - 2) === 0x003b) return 'image/gif'
+    if (bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.readUInt32LE(4) === size - 8 &&
+        bytes.toString('latin1', 8, 12) === 'WEBP') {
+        const chunk = bytes.toString('latin1', 12, 16)
+        const length = bytes.readUInt32LE(16)
+        if (length > size - 20) return null
+        if (chunk === 'VP8 ' && length >= 10 && bytes.readUIntBE(23, 3) === 0x9d012a) return 'image/webp'
+        if (chunk === 'VP8L' && length >= 5 && bytes[20] === 0x2f) return 'image/webp'
+        if (chunk === 'VP8X' && length === 10 && (bytes.includes('VP8 ', 30) ||
+            bytes.includes('VP8L', 30) || bytes.includes('ANMF', 30))) return 'image/webp'
+    }
+    if (bytes.toString('latin1', 4, 8) === 'ftyp' && isAvif(bytes)) return 'image/avif'
+    return null
 }
 
 interface DatedReview {
@@ -446,8 +496,9 @@ export class CampusResearchService {
             throw new ResearchError('campus_upstream_error', '旦挞服务返回异常状态。', 502)
         }
         const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
-        const mislabeledPng = type === 'text/plain' && url.hostname === 'image.fduhole.com'
-        if (!mislabeledPng && !/^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(type)) {
+        const inferType = url.hostname === 'image.fduhole.com' &&
+            (type === 'text/plain' || type === 'application/octet-stream')
+        if (!inferType && !/^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(type)) {
             await response.body.cancel()
             throw new ResearchError('campus_invalid_response', '树洞图片类型无法识别。', 502)
         }
@@ -460,13 +511,9 @@ export class CampusResearchService {
             if (error instanceof RangeError) throw new ResearchError('campus_invalid_response', '树洞图片过大。', 502)
             throw error
         })
-        if (mislabeledPng) {
-            if (!isPng(bytes)) {
-                throw new ResearchError('campus_invalid_response', '树洞图片类型无法识别。', 502)
-            }
-            return `data:image/png;base64,${bytes.toString('base64')}`
-        }
-        return `data:${type};base64,${bytes.toString('base64')}`
+        const imageType = inferType ? forumImageType(bytes) : type
+        if (!imageType) throw new ResearchError('campus_invalid_response', '树洞图片类型无法识别。', 502)
+        return `data:${imageType};base64,${bytes.toString('base64')}`
     }
 
     private range(offset: number, limit: number, maximum = 50) {
