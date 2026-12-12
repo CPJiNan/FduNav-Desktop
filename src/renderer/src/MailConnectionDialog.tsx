@@ -5,6 +5,7 @@ import {
     type MailAccountInput,
     mailPresets,
     type MailSmtpInput,
+    smtpPreset,
     smtpPresets,
     validateMailAccount
 } from '../../shared/mail'
@@ -41,8 +42,9 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
     const dirty = JSON.stringify(draft) !== JSON.stringify(initial)
     useEffect(() => {
         mounted.current = true
-        const element = dialog.current!,
+        const element = dialog.current,
             trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        if (!element) return
         element.showModal();
         form.current?.querySelector<HTMLInputElement>('[name="address"]')?.focus()
         return () => {
@@ -170,8 +172,9 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
             <fieldset disabled={!!busy}>
                 <label htmlFor="mail-provider">邮箱服务</label>
                 <select id="mail-provider" value={preset} onChange={event => {
-                    const value = mailPresets.find(item => item.id === event.target.value)!,
-                        smtp = smtpPresets[value.id]
+                    const value = mailPresets.find(item => item.id === event.target.value)
+                    if (!value) return
+                    const smtp = smtpPreset(value.id)
                     setPreset(value.id);
                     setAdvanced(value.id === 'custom');
                     setRevealed(false);
@@ -195,11 +198,11 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                        spellCheck={false} maxLength={254}
                        placeholder="邮箱地址" value={draft.address}
                        aria-invalid={fieldError === 'address' || undefined} aria-describedby={described('address')}
-                       onChange={event => update({address: event.target.value})}/>
+                       onChange={event => { update({address: event.target.value}); }}/>
                 <label htmlFor="mail-label">邮箱名称</label>
                 <input id="mail-label" name="label" aria-invalid={fieldError === 'label' || undefined}
                        value={draft.label} maxLength={80} placeholder="邮箱名称"
-                       onChange={event => update({label: event.target.value})}/>
+                       onChange={event => { update({label: event.target.value}); }}/>
                 <label htmlFor="mail-password">{passwordLabel}</label>
                 <div className="mail-password-control"><input id="mail-password" name="password"
                                                               type={revealed ? 'text' : 'password'}
@@ -208,9 +211,9 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                                                               maxLength={4096}
                                                               aria-invalid={fieldError === 'password' || undefined}
                                                               aria-describedby={described('password')}
-                                                              onChange={event => update({password: preset === 'gmail' ? event.target.value.replace(/\s/g, '') : event.target.value})}/>
+                                                              onChange={event => { update({password: preset === 'gmail' ? event.target.value.replace(/\s/g, '') : event.target.value}); }}/>
                     <button type="button" className="mail-reveal" aria-label={revealed ? '隐藏密码' : '显示密码'}
-                            aria-pressed={revealed} onClick={() => setRevealed(!revealed)}><Icon
+                            aria-pressed={revealed} onClick={() => { setRevealed(!revealed); }}><Icon
                         name={revealed ? 'eye-off' : 'eye'}/></button>
                 </div>
                 {preset === 'gmail' && <div className="mail-provider-help">
@@ -220,9 +223,9 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                     </button>
                 </div>}
                 <label className="mail-agent-consent"><input type="checkbox" checked={!!draft.smtp}
-                                                             onChange={event => update({
+                                                             onChange={event => { update({
                                                                  smtp: event.target.checked ? {
-                                                                     ...(smtpPresets[preset] ?? {
+                                                                     ...(smtpPreset(preset) ?? {
                                                                          host: '',
                                                                          port: 465,
                                                                          security: 'tls'
@@ -232,12 +235,12 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                                                                      password: '',
                                                                      useImapCredentials: true,
                                                                  } : null
-                                                             })}/>启用发信</label>
+                                                             }); }}/>启用发信</label>
                 <label className="mail-agent-consent"><input type="checkbox" checked={draft.enabled}
-                                                             onChange={event => update({enabled: event.target.checked})}/>允许
+                                                             onChange={event => { update({enabled: event.target.checked}); }}/>允许
                     Agent 读取此邮箱</label>
                 <details className="mail-advanced" open={advanced}
-                         onToggle={event => setAdvanced(event.currentTarget.open)}>
+                         onToggle={event => { setAdvanced(event.currentTarget.open); }}>
                     <summary>服务器设置</summary>
                     <div className="mail-advanced-fields">
                         <h4>IMAP</h4>
@@ -246,21 +249,21 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                                                                         spellCheck={false}
                                                                         aria-invalid={fieldError === 'host' || undefined}
                                                                         aria-describedby={described('host')}
-                                                                        onChange={event => update({host: event.target.value})}/>
+                                                                        onChange={event => { update({host: event.target.value}); }}/>
                         <div className="mail-form-columns">
                             <div><label htmlFor="mail-port">端口</label><input id="mail-port" name="port"
                                                                                placeholder="端口"
                                                                                aria-invalid={fieldError === 'port' || undefined}
                                                                                type="number" min={1} max={65535}
                                                                                value={draft.port || ''}
-                                                                               onChange={event => update({port: Number(event.target.value)})}/>
+                                                                               onChange={event => { update({port: Number(event.target.value)}); }}/>
                             </div>
                             <div><label htmlFor="mail-security">加密方式</label><select id="mail-security"
                                                                                         value={draft.security}
-                                                                                        onChange={event => update({
+                                                                                        onChange={event => { update({
                                                                                             security: event.target.value as 'tls' | 'starttls',
                                                                                             port: event.target.value === 'tls' ? 993 : 143
-                                                                                        })}>
+                                                                                        }); }}>
                                 <option value="tls">TLS</option>
                                 <option value="starttls">STARTTLS</option>
                             </select></div>
@@ -269,7 +272,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                                                                               placeholder="登录账号"
                                                                               aria-invalid={fieldError === 'username' || undefined}
                                                                               value={draft.username}
-                                                                              onChange={event => update({username: event.target.value})}/>
+                                                                              onChange={event => { update({username: event.target.value}); }}/>
                         {draft.smtp && <><h4>SMTP</h4><label htmlFor="smtp-host">服务器</label><input id="smtp-host"
                                                                                                       name="smtpHost"
                                                                                                       placeholder="服务器"
@@ -278,7 +281,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                                                                                                       spellCheck={false}
                                                                                                       aria-invalid={fieldError === 'smtpHost' || undefined}
                                                                                                       aria-describedby={described('smtpHost')}
-                                                                                                      onChange={event => updateSmtp({host: event.target.value})}/>
+                                                                                                      onChange={event => { updateSmtp({host: event.target.value}); }}/>
                             <div className="mail-form-columns">
                                 <div><label htmlFor="smtp-port">端口</label><input id="smtp-port" name="smtpPort"
                                                                                    placeholder="端口"
@@ -286,28 +289,28 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                                                                                    type="number" min={1} max={65535}
                                                                                    value={draft.smtp.port || ''}
                                                                                    aria-describedby={described('smtpPort')}
-                                                                                   onChange={event => updateSmtp({port: Number(event.target.value)})}/>
+                                                                                   onChange={event => { updateSmtp({port: Number(event.target.value)}); }}/>
                                 </div>
                                 <div><label htmlFor="smtp-security">加密方式</label><select id="smtp-security"
                                                                                             value={draft.smtp.security}
-                                                                                            onChange={event => updateSmtp({
+                                                                                            onChange={event => { updateSmtp({
                                                                                                 security: event.target.value as 'tls' | 'starttls',
                                                                                                 port: event.target.value === 'tls' ? 465 : 587
-                                                                                            })}>
+                                                                                            }); }}>
                                     <option value="tls">TLS</option>
                                     <option value="starttls">STARTTLS</option>
                                 </select></div>
                             </div>
                             <label className="mail-agent-consent"><input type="checkbox"
                                                                          checked={draft.smtp.useImapCredentials}
-                                                                         onChange={event => updateSmtp({
+                                                                         onChange={event => { updateSmtp({
                                                                              useImapCredentials: event.target.checked,
                                                                              password: ''
-                                                                         })}/>使用与收信相同的账号和密码</label>
+                                                                         }); }}/>使用与收信相同的账号和密码</label>
                             {!draft.smtp.useImapCredentials && <><label htmlFor="smtp-username">发信账号</label><input
                                 id="smtp-username" name="smtpUsername" placeholder="发信账号"
                                 aria-invalid={fieldError === 'smtpUsername' || undefined} value={draft.smtp.username}
-                                onChange={event => updateSmtp({username: event.target.value})}/>
+                                onChange={event => { updateSmtp({username: event.target.value}); }}/>
                                 <label htmlFor="smtp-password">发信密码</label>
                                 <div className="mail-password-control"><input id="smtp-password" name="smtpPassword"
                                                                               placeholder="发信密码"
@@ -316,10 +319,10 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                                                                               value={draft.smtp.password}
                                                                               autoComplete="current-password"
                                                                               aria-describedby={described('smtpPassword')}
-                                                                              onChange={event => updateSmtp({password: event.target.value})}/>
+                                                                              onChange={event => { updateSmtp({password: event.target.value}); }}/>
                                     <button type="button" className="mail-reveal"
                                             aria-label={smtpRevealed ? '隐藏发信密码' : '显示发信密码'}
-                                            aria-pressed={smtpRevealed} onClick={() => setSmtpRevealed(!smtpRevealed)}>
+                                            aria-pressed={smtpRevealed} onClick={() => { setSmtpRevealed(!smtpRevealed); }}>
                                         <Icon name={smtpRevealed ? 'eye-off' : 'eye'}/></button>
                                 </div>
                             </>}
@@ -341,6 +344,6 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
             </div>
         </form>
         {discarding && <ConfirmDialog title="放弃修改？" message="是否放弃修改？" confirmLabel="放弃修改"
-                                      onCancel={() => setDiscarding(false)} onConfirm={onClose}/>}
+                                      onCancel={() => { setDiscarding(false); }} onConfirm={onClose}/>}
     </dialog>
 }

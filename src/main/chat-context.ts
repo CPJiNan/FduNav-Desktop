@@ -62,7 +62,7 @@ export function compactionChunks(turns: ContextTurn[]): ContextTurn[][] {
 
 export function compactTurns(turns: ContextTurn[]): CompactPlan {
     const recent = [...turns], older: ContextTurn[] = []
-    while (recent.length && JSON.stringify(recent.map(turn => turn.context)).length > 60000) older.push(recent.shift()!)
+    while (recent.length && JSON.stringify(recent.map(turn => turn.context)).length > 60000) older.push(...recent.splice(0, 1))
     if (turns.length >= compactThreshold && recent.length > recentTurns) {
         older.push(...recent.splice(0, recent.length - recentTurns))
     }
@@ -87,20 +87,20 @@ export function validateCompaction(raw: string): string {
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('摘要结构无效。')
     const record = parsed as Record<string, unknown>
-    const summary: Record<string, unknown> = {}
-    for (const key of summaryKeys) {
-        const value = record[key] ?? []
+    let contentChars = 0
+    const summary: Record<string, unknown> = Object.fromEntries(summaryKeys.map(key => {
+        const value: unknown = Object.getOwnPropertyDescriptor(record, key)?.value ?? []
         if (!Array.isArray(value) || value.some(item => typeof item !== 'string')) throw new Error('摘要结构无效。')
-        summary[key] = value
-    }
+        for (const text of value) contentChars += text.length
+        return [key, value]
+    }))
     if (record.memories !== undefined) {
         if (!Array.isArray(record.memories)) throw new Error('摘要记忆候选格式无效。')
         summary.memories = record.memories
+        for (const memory of record.memories) {
+            if (typeof memory?.text === 'string') contentChars += memory.text.length
+        }
     }
-    const contentChars = summaryKeys.reduce((total, key) => total +
-            (summary[key] as string[]).reduce((count, item) => count + item.length, 0), 0) +
-        (Array.isArray(summary.memories) ? (summary.memories as Array<{ text?: unknown }>).reduce((count, item) =>
-            count + (typeof item?.text === 'string' ? item.text.length : 0), 0) : 0)
     if (contentChars > 1600) throw new Error('摘要超过 1600 字符。')
     return JSON.stringify(summary)
 }

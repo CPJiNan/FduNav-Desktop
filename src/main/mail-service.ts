@@ -44,7 +44,7 @@ export class MailService {
         } catch {
             throw new MailError('invalid_args', '日期或分页参数无效。继续分页时只填写 cursor 和可选 limit。')
         }
-        const selected = account ? accounts.filter(value => value.id === account || value.address.toLowerCase() === account!.toLowerCase()) : accounts
+        const selected = account ? accounts.filter(value => value.id === account || value.address.toLowerCase() === account.toLowerCase()) : accounts
         if (!selected.length) throw new MailError('forbidden', account ? '这个邮箱不存在或未允许助手读取。' : '尚未授权任何邮箱，请在邮箱设置中开启助手读取。')
         const page = await this.client.messages({
             accountIds: selected.map(value => value.id),
@@ -85,17 +85,22 @@ export class MailService {
             }, signal)
             return summary
         })
-        const items = results.map((result, index) => result.status === 'fulfilled' ? result.value : ({
-            id: page.items[index].id,
-            account: page.items[index].accountAddress,
-            subject: mailHeader(page.items[index].subject, 160),
-            from: mailHeader(page.items[index].from, 160),
-            receivedAt: page.items[index].receivedAt,
-            sentAt: null,
-            read: page.items[index].read,
-            summary: '',
-            summaryStatus: 'unavailable',
-        } satisfies MailSummary))
+        const items = results.map((result, index): MailSummary => {
+            if (result.status === 'fulfilled') return result.value
+            const item = page.items.at(index)
+            if (!item) throw new MailError('transient', '邮件列表已变化，请刷新后重试。')
+            return {
+                id: item.id,
+                account: item.accountAddress,
+                subject: mailHeader(item.subject, 160),
+                from: mailHeader(item.from, 160),
+                receivedAt: item.receivedAt,
+                sentAt: null,
+                read: item.read,
+                summary: '',
+                summaryStatus: 'unavailable',
+            }
+        })
         signal?.throwIfAborted();
         this.accounts.assert(owner, revision)
         const result: MailListResult = {

@@ -60,7 +60,7 @@ export async function withinDeadline<T>(work: Promise<T>, signal: AbortSignal) {
     let listener: Disposable | undefined
     try {
         return await Promise.race([work, new Promise<never>((_resolve, reject) => {
-            listener = addAbortListener(signal, () => reject(new Error('请求已取消或超时')))
+            listener = addAbortListener(signal, () => { reject(new Error('请求已取消或超时')); })
         })])
     } finally {
         listener?.[Symbol.dispose]()
@@ -86,10 +86,12 @@ export async function network(input: ExternalRequest, hosts: string[], signal: A
         if (!requestHeaders.has(key.toLowerCase()) || typeof value !== 'string' || value.length > 4096) throw new Error('请求头未获准')
         headers[key.toLowerCase()] = value
     }
-    let body = input.body
-    if (body !== undefined && typeof body !== 'string') {
-        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('请求体格式无效')
-        body = JSON.stringify(body)
+    const rawBody: unknown = input.body
+    let body: string | undefined
+    if (rawBody === undefined || typeof rawBody === 'string') body = rawBody
+    else {
+        if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) throw new Error('请求体格式无效')
+        body = JSON.stringify(rawBody)
         headers['content-type'] ??= 'application/json'
     }
     if (body !== undefined && (['GET', 'HEAD'].includes(method) || Buffer.byteLength(body) > 262144)) throw new Error('请求体无效或过大')
@@ -101,7 +103,7 @@ export async function network(input: ExternalRequest, hosts: string[], signal: A
         const response = await new Promise<import('node:http').IncomingMessage>((resolve, reject) => {
             const req = request(url, {
                 method, headers, agent: false, family: 4, signal,
-                lookup: (_host, _options, callback) => callback(null, addresses[0].address, 4)
+                lookup: (_host, _options, callback) => { callback(null, addresses[0].address, 4); }
             }, resolve)
             req.on('error', reject)
             req.end(body)
@@ -110,7 +112,7 @@ export async function network(input: ExternalRequest, hosts: string[], signal: A
             const status = response.statusCode ?? 0
             if ([301, 302, 303, 307, 308].includes(status) && response.headers.location) {
                 if (cookie || input.auth || !['GET', 'HEAD'].includes(method)) throw new Error('该请求不允许重定向')
-                url = redirectTarget(url, response.headers.location, hosts, method, headers['access-token'] !== undefined)
+                url = redirectTarget(url, response.headers.location, hosts, method, Object.hasOwn(headers, 'access-token'))
                 continue
             }
             const hasBody = method !== 'HEAD' && status !== 204 && status !== 205 && status !== 304

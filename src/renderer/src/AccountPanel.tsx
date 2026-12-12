@@ -4,7 +4,7 @@ import {Icon} from './Icon'
 
 const statusLabels = {'signed-out': '未登录', 'signed-in': '已登录', unverified: '待验证会话', expired: '登录已过期'}
 const accountWarning = (account: AccountState | null) =>
-    account?.status === 'expired' || account?.status === 'unverified' ? account.message ?? '' : ''
+    account?.status === 'expired' || account?.status === 'unverified' ? account.message : ''
 
 export function AccountPanel({account, onChange}: {
     account: AccountState | null;
@@ -17,7 +17,8 @@ export function AccountPanel({account, onChange}: {
     const handledAccount = useRef(account)
     const api = window.accounts
     useEffect(() => {
-        if (account?.username) setUsername(value => value || account.username!)
+        const username = account?.username
+        if (username) setUsername(value => value || username)
     }, [account?.username])
     useEffect(() => {
         if (account === handledAccount.current) return
@@ -74,11 +75,11 @@ export function AccountPanel({account, onChange}: {
         {!signedIn && !unverified && <form className="account-form" onSubmit={login} aria-busy={!!busy}>
             <label htmlFor="account-username">学号 / 工号</label>
             <input id="account-username" name="username" autoComplete="username" value={username}
-                   onChange={event => setUsername(event.target.value)} placeholder="请输入学号或工号" required
+                   onChange={event => { setUsername(event.target.value); }} placeholder="请输入学号或工号" required
                    maxLength={128} disabled={!!busy || !api}/>
             <label htmlFor="account-password">统一身份认证密码</label>
             <input id="account-password" name="password" type="password" autoComplete="current-password"
-                   value={password} onChange={event => setPassword(event.target.value)} placeholder="请输入密码"
+                   value={password} onChange={event => { setPassword(event.target.value); }} placeholder="请输入密码"
                    required maxLength={1024} disabled={!!busy || !api}/>
             <button type="submit" className="primary-button"
                     disabled={!!busy || !api || !username.trim() || !password}>登录

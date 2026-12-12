@@ -28,8 +28,8 @@ function collectPairs(html: string): Map<string, string> {
     }
     $('tr').each((_, row) => {
         const cells = $(row).find('th,td').map((__, cell) => clean($(cell).text())).get()
-        for (let index = 0; index < cells.length - 1; index++) {
-            if (cells[index].length <= 20) add(cells[index], cells[index + 1])
+        for (const [index, label] of cells.entries()) {
+            if (label.length <= 20 && index + 1 < cells.length) add(label, cells[index + 1])
         }
     })
     $('dt').each((_, term) => {
@@ -51,8 +51,10 @@ function findValue(pairs: Map<string, string>, text: string, labels: string[]): 
         }
     }
     for (const label of labels) {
-        const match = text.match(new RegExp(`${label}\\s*[：:]\\s*([^\\s，,；;|]{1,40})`))
-        if (match) return clean(match[1])
+        for (let at = text.indexOf(label); at !== -1; at = text.indexOf(label, at + label.length)) {
+            const match = /^\s*[：:]\s*([^\s，,；;|]{1,40})/.exec(text.slice(at + label.length))
+            if (match) return clean(match[1])
+        }
     }
     return ''
 }

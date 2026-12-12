@@ -8,6 +8,8 @@ import {checkedTarget, cookieOriginAllowed, identityOrigins, isFudanHost} from '
 
 export async function openBrowser(options: BrowserOptions, hosts: string[], parent: BrowserWindow, accounts: AccountService,
                                   signal: AbortSignal, check: () => void, onClose: () => void) {
+    const auth: unknown = options.auth
+    if (auth !== undefined && auth !== 'fudan-uis') throw new Error('身份源无效')
     if (!Array.isArray(options.allowedOrigins) || !options.allowedOrigins.length || options.allowedOrigins.length > 32) throw new Error('窗口域名无效')
     const origins = new Set(options.allowedOrigins.map(origin => {
         const url = checkedTarget(origin, hosts)
@@ -17,7 +19,6 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
     const captureOrigins = new Set(origins)
     const initial = checkedTarget(options.url, hosts)
     if (!origins.has(initial.origin)) throw new Error('起始地址未获准')
-    if (options.auth && options.auth !== 'fudan-uis') throw new Error('身份源无效')
     if (options.auth) identityOrigins.forEach(origin => origins.add(origin))
     const isolated = session.fromPartition('plugin-browser-' + randomUUID(), {cache: false})
     const allowed = (value: string) => {
@@ -29,10 +30,10 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
             return false
         }
     }
-    isolated.setPermissionRequestHandler((_contents, _permission, reply) => reply(false))
+    isolated.setPermissionRequestHandler((_contents, _permission, reply) => { reply(false); })
     isolated.setPermissionCheckHandler(() => false)
-    isolated.on('will-download', event => event.preventDefault())
-    isolated.webRequest.onBeforeRequest((details, reply) => reply({cancel: !allowed(details.url)}))
+    isolated.on('will-download', event => { event.preventDefault(); })
+    isolated.webRequest.onBeforeRequest((details, reply) => { reply({cancel: !allowed(details.url)}); })
     const win = new BrowserWindow({
         parent, show: false, title: String(options.title ?? '插件交互网页').slice(0, 80),
         webPreferences: {

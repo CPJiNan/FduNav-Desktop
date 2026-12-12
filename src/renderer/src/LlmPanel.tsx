@@ -41,7 +41,7 @@ function PromptSection({id, label, onReset, children}: {
             <h4>
                 <button type="button" id={`${id}-label`} className="llm-prompt-toggle"
                         aria-expanded={expanded} aria-controls={`${id}-body`}
-                        onClick={() => setExpanded(value => !value)}>
+                        onClick={() => { setExpanded(value => !value); }}>
                     <Icon name="chevron"/><span>{label}</span>
                 </button>
             </h4>
@@ -232,7 +232,7 @@ export function LlmPanel({active}: { active: boolean }) {
     }
 
     return <div className="llm-settings">
-        <form className="llm-panel" onSubmit={save} aria-busy={busy || toggling}>
+        <form className="llm-panel" onSubmit={event => void save(event)} aria-busy={busy || toggling}>
             <h3 className="llm-section-heading">常规</h3>
             <div className="llm-field llm-enable-field">
                 <label id="llm-enable-label" htmlFor="llm-enable">启用</label>
@@ -409,7 +409,7 @@ export function LlmPanel({active}: { active: boolean }) {
             {testResult && <p className="llm-status" role="status">{testResult}</p>}
             {error && <div><p className="account-error" role="alert">{error}</p>
                 {!loaded && api && <button type="button" className="secondary-button" disabled={busy}
-                                           onClick={() => setRetry(value => value + 1)}>重试</button>}
+                                           onClick={() => { setRetry(value => value + 1); }}>重试</button>}
             </div>}
         </form>
         <WebSearchPanel active={active}/>

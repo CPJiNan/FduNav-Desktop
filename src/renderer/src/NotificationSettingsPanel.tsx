@@ -169,7 +169,7 @@ export function NotificationSettingsPanel() {
             {busy && <p className="save-status" role="status">{settings ? '正在保存…' : '正在读取设置…'}</p>}
             {error && !confirmAutoSummary && <p className="account-error" role="alert">{error}{!settings &&
                 <button type="button" className="text-button" disabled={busy}
-                        onClick={() => setRetry(value => value + 1)}>重试</button>}</p>}
+                        onClick={() => { setRetry(value => value + 1); }}>重试</button>}</p>}
         </div>
         {confirmAutoSummary && <AutoSummaryDialog busy={busy} error={error}
                                                   onConfirm={() => void setAutoSummary(true)} onClose={() => {

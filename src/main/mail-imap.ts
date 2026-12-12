@@ -45,7 +45,7 @@ export function mailConnectionOptions(input: MailInput): ImapFlowOptions {
 }
 
 export const cleanMailText = (value: string) => value.replace(/\r\n?/g, '\n')
-    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim()
+    .replace(/[^\t\n\r\x20-\x7e\x80-\uffff]/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim()
 
 export function mailHtmlToText(html: string) {
     const $ = load(html)
@@ -75,7 +75,7 @@ export function createMailTransport(factory: (options: ImapFlowOptions) => ImapF
         const client = factory(mailConnectionOptions(input))
         client.on('error', () => {
         })
-        const abort = () => client.close()
+        const abort = () => { client.close(); }
         signal.addEventListener('abort', abort, {once: true})
         const close = () => {
             signal.removeEventListener('abort', abort);

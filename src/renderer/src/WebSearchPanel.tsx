@@ -97,7 +97,7 @@ export function WebSearchPanel({active}: { active: boolean }) {
         }
     }
 
-    return <form className="llm-panel llm-search-panel" onSubmit={save} aria-busy={busy}>
+    return <form className="llm-panel llm-search-panel" onSubmit={event => void save(event)} aria-busy={busy}>
         <h3 className="llm-section-heading">网页搜索</h3>
         <div className="llm-field">
             <label htmlFor="llm-search-api-key">Tavily API Key</label>

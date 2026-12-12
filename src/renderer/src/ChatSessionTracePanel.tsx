@@ -13,7 +13,7 @@ interface Payload {
 
 export function ChatSessionTracePanel({onClose}: { onClose: () => void }) {
     const [turns, setTurns] = useState<SessionTraceTurn[]>([])
-    const [payloads, setPayloads] = useState<Record<string, Payload>>({})
+    const [payloads, setPayloads] = useState<Partial<Record<string, Payload>>>({})
     const [error, setError] = useState('')
     const [loading, setLoading] = useState(true)
     const [reload, setReload] = useState(0)
@@ -48,7 +48,7 @@ export function ChatSessionTracePanel({onClose}: { onClose: () => void }) {
 
     async function loadDetails(turnId: string, eventId: string) {
         const id = key(turnId, eventId)
-        if (!window.chat || payloads[id]) return
+        if (!window.chat || Object.hasOwn(payloads, id)) return
         setPayloads(current => ({...current, [id]: {loading: true}}))
         try {
             const result = await window.chat.traceEvent(turnId, eventId)
@@ -74,7 +74,7 @@ export function ChatSessionTracePanel({onClose}: { onClose: () => void }) {
                     aria-label="关闭会话轨迹" onClick={onClose}><Icon name="close"/></button>
         </header>
         {error && <div role="alert"><p className="chat-error">{error}</p>
-            <button type="button" className="secondary-button" onClick={() => setReload(value => value + 1)}>重试
+            <button type="button" className="secondary-button" onClick={() => { setReload(value => value + 1); }}>重试
             </button>
         </div>}
         {loading && <p role="status">正在读取…</p>}

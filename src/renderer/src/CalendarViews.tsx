@@ -43,7 +43,7 @@ function CalendarPeriodButton({date, direction, onNavigate}: PeriodNavigationPro
     return <button type="button" className={`calendar-period-button ${direction < 0 ? 'is-previous' : ''}`}
                    aria-label={label} title={label}
                    disabled={date === (direction < 0 ? '1900-01-01' : '2100-12-31')}
-                   onClick={() => onNavigate(direction)}><Icon name="chevron"/></button>
+                   onClick={() => { onNavigate(direction); }}><Icon name="chevron"/></button>
 }
 
 export function CalendarYear({date, today, items, onMonth}: Omit<ViewProps, 'onDate' | 'onOpen'> & {
@@ -54,7 +54,7 @@ export function CalendarYear({date, today, items, onMonth}: Omit<ViewProps, 'onD
         const start = `${date.slice(0, 4)}-${String(month + 1).padStart(2, '0')}-01`
         return <button type="button"
                        className={`calendar-mini-month ${start.slice(0, 7) === today.slice(0, 7) ? 'is-current-month' : ''}`}
-                       key={start} aria-label={`${date.slice(0, 4)}年${month + 1}月`} onClick={() => onMonth(start)}>
+                       key={start} aria-label={`${date.slice(0, 4)}年${month + 1}月`} onClick={() => { onMonth(start); }}>
             <strong>{month + 1}月</strong>
             <span className="calendar-mini-grid">{calendarWeekdays.map(day => <span className="calendar-mini-weekday"
                                                                                     key={day}>{day}</span>)}
@@ -81,7 +81,7 @@ export function CalendarMonth({date, today, items, onDate, onOpen}: ViewProps) {
                 <button type="button"
                         className={`calendar-date-button ${day === today ? 'is-today' : ''} ${day === date ? 'is-selected' : ''}`}
                         aria-label={dateLabel(day)} aria-current={day === today ? 'date' : undefined}
-                        onClick={() => onDate(day)}>
+                        onClick={() => { onDate(day); }}>
                     <span>{Number(day.slice(8))}</span><small>{lunarDate(day)}</small>
                 </button>
                 <div className="calendar-month-events">{events.slice(0, 3).map(item => <button type="button"
@@ -89,11 +89,11 @@ export function CalendarMonth({date, today, items, onDate, onOpen}: ViewProps) {
                                                                                                className="calendar-event calendar-month-event"
                                                                                                style={{backgroundColor: occurrenceColor(item)}}
                                                                                                aria-label={`${eventTime(item)} ${item.title}`}
-                                                                                               onClick={() => onOpen(item)}>
+                                                                                               onClick={() => { onOpen(item); }}>
                     <span>{item.title}</span>
                 </button>)}
                     {events.length > 3 && <button type="button" className="calendar-more"
-                                                  onClick={() => onDate(day)}>+{events.length - 3} 项</button>}
+                                                  onClick={() => { onDate(day); }}>+{events.length - 3} 项</button>}
                 </div>
             </div>
         })}</div>
@@ -113,7 +113,7 @@ export function CalendarDateStrip({
         return <div className="calendar-weekday-cell" key={day}>
             <button type="button"
                     className={`calendar-date-button ${dayDate === today ? 'is-today' : ''} ${dayDate === date ? 'is-selected' : ''}`}
-                    aria-label={dateLabel(dayDate)} aria-pressed={dayDate === date} onClick={() => onDate(dayDate)}>
+                    aria-label={dateLabel(dayDate)} aria-pressed={dayDate === date} onClick={() => { onDate(dayDate); }}>
                 <small>{day}</small><span>{Number(dayDate.slice(8))}</span><small>{lunarDate(dayDate)}</small>
             </button>
             {onNavigate && index === 0 &&
@@ -153,7 +153,7 @@ export function CalendarTimeline({
                             key={day}>{items.filter(item => item.date === day && item.allDay).map(item =>
                             <button type="button" key={item.key} className="calendar-event calendar-all-day-event"
                                     style={{backgroundColor: occurrenceColor(item)}}
-                                    onClick={() => onOpen(item)}><span>{item.title}</span></button>)}</div>)}
+                                    onClick={() => { onOpen(item); }}><span>{item.title}</span></button>)}</div>)}
                     </div>}
                 </div>
                 <div className="calendar-time-columns calendar-hour-grid">
@@ -167,14 +167,14 @@ export function CalendarTimeline({
                                                            key={slot.label}
                                                            disabled={!calendarDate(day)}
                                                            aria-label={`${dateLabel(day)} ${slot.label} 新建日程`}
-                                                           onClick={() => onCreate(day, slot.minute)}/>)}
+                                                           onClick={() => { onCreate(day, slot.minute); }}/>)}
                             {layoutCalendarDay(timedItems).map(({
                                                                     item,
                                                                     lane,
                                                                     lanes
                                                                 }) =>
                                 <button type="button" className="calendar-event calendar-timed-event" key={item.key}
-                                        onClick={() => onOpen(item)}
+                                        onClick={() => { onOpen(item); }}
                                         style={{
                                             backgroundColor: occurrenceColor(item),
                                             top: `calc(${item.startMinute / 60} * var(--calendar-hour-height))`,
@@ -204,7 +204,7 @@ export function CalendarAgenda({items, onOpen, onMore}: Pick<ViewProps, 'items' 
                 <span>农历{lunarDate(date, true)}</span></div>
             <div className="calendar-agenda-card">{events.map(item => <button type="button" key={item.key}
                                                                               className="calendar-agenda-event"
-                                                                              onClick={() => onOpen(item)}>
+                                                                              onClick={() => { onOpen(item); }}>
                 <span
                     className="calendar-agenda-time">{item.allDay ? '全天' : timeLabel(item.startMinute)}{!item.allDay &&
                     <small>{timeLabel(item.endMinute)}</small>}</span>

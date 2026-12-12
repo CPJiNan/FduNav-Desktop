@@ -116,13 +116,15 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
             }
             if (action !== 'net.fetch') throw new Error('未知访问请求')
             const req = input as ExternalRequest
+            const auth: unknown = req.auth
+            if (auth !== undefined && auth !== 'fudan-uis' && auth !== 'campus-forum') throw new Error('身份源无效')
             const url = checkedTarget(req.url, hosts)
             const duration = timeout(req.timeoutMs)
             const requestId = req.requestId ?? randomUUID()
             if (typeof requestId !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(requestId)) throw new Error('请求标识无效')
             const key = id + ':net:' + requestId
             reserve(key)
-            const cancel = () => controller.abort()
+            const cancel = () => { controller.abort(); }
             parent.once('closed', cancel)
             const timer = setTimeout(cancel, duration)
             const signal = controller.signal
@@ -132,7 +134,6 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                     check()
                     return result
                 }
-                if (req.auth !== 'fudan-uis' && req.auth !== 'campus-forum') throw new Error('身份源无效')
                 requireAccess(manifest, req.auth)
                 if (!account.username || account.status !== 'signed-in') throw new Error('请先登录')
                 if ((req.method ?? 'GET') !== 'GET' || req.body !== undefined) throw new Error('身份资源只支持已登录的只读查询')

@@ -23,8 +23,9 @@ export function calendarEventColor(id: string): string {
 }
 
 function randomSoftHex(): string {
-    const hue = Math.floor(Math.random() * 360)
-    const saturation = Math.floor(Math.random() * 21) + 20
+    const [h, s] = crypto.getRandomValues(new Uint32Array(2))
+    const hue = h % 360
+    const saturation = s % 21 + 20
     return pastelColor(hue, saturation)
 }
 

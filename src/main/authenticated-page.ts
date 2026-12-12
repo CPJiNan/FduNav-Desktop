@@ -145,7 +145,9 @@ export async function openAuthenticatedPage(value: string, jar: CookieJar | null
             pageWindow.webContents.on('dom-ready', () => {
                 if (openedWindow.isDestroyed() || returnedToRecords) return
                 const current = new URL(openedWindow.webContents.getURL())
-                if (current.origin === new URL(url).origin && /^\/epay\/(?:myepay(?:\/index)?\/?)?$/.test(current.pathname)) {
+                if (current.origin === new URL(url).origin && [
+                    '/epay/', '/epay/myepay', '/epay/myepay/', '/epay/myepay/index', '/epay/myepay/index/'
+                ].includes(current.pathname)) {
                     returnedToRecords = true
                     void openedWindow.loadURL(url).catch(() => {
                     })
@@ -167,9 +169,9 @@ export async function openAuthenticatedPage(value: string, jar: CookieJar | null
             if (error) reject(error)
             else resolve()
         }
-        const ready = () => finish()
-        const closed = () => finish(new Error('窗口已关闭。'))
-        pendingPageLoads.set(loadingWindow, () => finish(new Error('已切换页面。')))
+        const ready = () => { finish(); }
+        const closed = () => { finish(new Error('窗口已关闭。')); }
+        pendingPageLoads.set(loadingWindow, () => { finish(new Error('已切换页面。')); })
         contents.once('dom-ready', ready)
         loadingWindow.once('closed', closed)
         void loadingWindow.loadURL(url).catch(error => {

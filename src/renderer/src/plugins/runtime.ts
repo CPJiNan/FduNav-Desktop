@@ -178,7 +178,7 @@ export class PluginRuntime {
     async call(manifest: PluginManifest, name: unknown, args: unknown) {
         if (!Array.isArray(args)) throw new Error('插件服务参数无效。')
         const member = this.serviceMember(manifest, name, false)
-        const result = await (name === 'plugins.get' ? member() : member(...args)) as Result<unknown>
+        const result = await (name === 'plugins.get' ? member() : member(...args)) as Result<unknown> | undefined
         if (result?.ok) {
             if (name === 'accounts.login' || name === 'accounts.verify' || name === 'accounts.logout') {
                 for (const listener of this.listeners) listener({type: 'account', value: result.data as AccountState})
@@ -221,12 +221,16 @@ export class PluginRuntime {
 
     private serviceMember(manifest: PluginManifest, name: unknown, subscription: boolean): Method {
         if (typeof name !== 'string') throw new Error('插件服务无效。')
-        const [service, method, extra] = name.split('.')
+        const parts = name.split('.')
+        const [service, method] = parts
         if (service === 'tasks') throw new Error('该服务必须通过专用入口调用。')
         const allowed = manifest.permissions.includes(service as keyof PluginServices)
         const api = this.services?.[service as keyof PluginServices] as Record<string, unknown> | undefined
-        if (extra !== undefined || !allowed || !api || !method || method.startsWith('on') !== subscription ||
-            !Object.hasOwn(api, method) || typeof api[method] !== 'function') throw new Error('插件缺少对应服务权限。')
-        return api[method] as Method
+        if (parts.length !== 2 || !allowed || !api || !method || method.startsWith('on') !== subscription) {
+            throw new Error('插件缺少对应服务权限。')
+        }
+        const member: unknown = Object.getOwnPropertyDescriptor(api, method)?.value
+        if (typeof member !== 'function') throw new Error('插件缺少对应服务权限。')
+        return member as Method
     }
 }

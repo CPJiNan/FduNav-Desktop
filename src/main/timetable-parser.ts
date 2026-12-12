@@ -75,7 +75,7 @@ export function parseUndergraduateCourses(body: string): TimetableCourse[] {
         const startUnit = integer(activity.startUnit, 1, 15)
         const endUnit = integer(activity.endUnit, startUnit, 15)
         return {
-            id: `${activity.lessonId ?? ''}-${activity.lessonCode ?? ''}-${index}`,
+            id: `${String(activity.lessonId ?? '')}-${String(activity.lessonCode ?? '')}-${index}`,
             lessonId: activity.lessonId == null ? undefined : String(integer(activity.lessonId, 1, Number.MAX_SAFE_INTEGER)),
             name: text(activity.courseName), teachers: teachers.map(value => text(value)),
             room: text(activity.room, true), weekday, startUnit, endUnit,

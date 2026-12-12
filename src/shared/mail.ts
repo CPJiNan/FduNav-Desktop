@@ -1,3 +1,5 @@
+import {validHostLabel} from './hostname.ts'
+import {asciiControl, headerBreak, unsafeFileCharacter} from './control-characters.ts'
 import type {Result} from './accounts'
 
 export type MailSecurity = 'tls' | 'starttls'
@@ -55,12 +57,12 @@ export function validateMailInput(input: unknown): Result<MailInput> & { field?:
     const v = input as Record<string, unknown>
     const invalid = (field: keyof MailInput, error: string) => ({ok: false as const, error, field})
     if (typeof v.address !== 'string' || v.address.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v.address.trim())) return invalid('address', '请输入完整的邮箱地址。')
-    if (typeof v.username !== 'string' || v.username.length > 254 || /[\x00-\x1f\x7f]/.test(v.username)) return invalid('username', '登录账号格式无效。')
+    if (typeof v.username !== 'string' || v.username.length > 254 || asciiControl.test(v.username)) return invalid('username', '登录账号格式无效。')
     if (typeof v.host !== 'string' || v.host.length > 253 || !v.host.trim() ||
-        !v.host.trim().split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) return invalid('host', '请输入服务器域名，不要填写网址或端口。')
+        !v.host.trim().split('.').every(validHostLabel)) return invalid('host', '请输入服务器域名，不要填写网址或端口。')
     if (typeof v.port !== 'number' || !Number.isInteger(v.port) || v.port < 1 || v.port > 65535) return invalid('port', '端口须为 1–65535 之间的整数。')
     if (v.security !== 'tls' && v.security !== 'starttls') return invalid('security', '请选择 TLS 或 STARTTLS 加密连接。')
-    if (typeof v.password !== 'string' || v.password.length > 4096 || /[\r\n\x00]/.test(v.password)) return invalid('password', '密码或授权码格式无效。')
+    if (typeof v.password !== 'string' || v.password.length > 4096 || headerBreak.test(v.password)) return invalid('password', '密码或授权码格式无效。')
     if (typeof v.enabled !== 'boolean') return invalid('enabled', '邮箱读取开关无效。')
     return {
         ok: true, data: {
@@ -167,11 +169,15 @@ export interface MailAccount extends MailSettings {
     smtp: Omit<MailSmtpInput, 'password'> | null
 }
 
-export const smtpPresets: Record<string, { host: string; port: number; security: MailSecurity }> = {
+export const smtpPresets = {
     'fudan-cloud': {host: 'smtp.exmail.qq.com', port: 465, security: 'tls'},
     qq: {host: 'smtp.qq.com', port: 465, security: 'tls'},
     gmail: {host: 'smtp.gmail.com', port: 465, security: 'tls'},
     '163': {host: 'smtp.163.com', port: 465, security: 'tls'},
+} as const
+
+export function smtpPreset(id: string) {
+    if (Object.hasOwn(smtpPresets, id)) return smtpPresets[id as keyof typeof smtpPresets]
 }
 
 export interface MailFolder {
@@ -342,7 +348,7 @@ export function validateMailAccount(input: unknown): Result<MailAccountInput> & 
         ok: false,
         error: '邮箱账号引用无效。'
     }
-    if (typeof value.label !== 'string' || value.label.length > 80 || /[\x00-\x1f\x7f]/.test(value.label)) return {
+    if (typeof value.label !== 'string' || value.label.length > 80 || asciiControl.test(value.label)) return {
         ok: false,
         error: '邮箱名称最多 80 个字符。',
         field: 'label'
@@ -385,9 +391,10 @@ export function validateMailDraft(input: unknown): Result<MailDraft> {
         ok: false,
         error: '草稿或发件账号无效。'
     }
-    for (const field of ['to', 'cc', 'bcc', 'subject', 'body'] as const) {
-        if (typeof v[field] !== 'string' || (v[field] as string).length > (field === 'body' ? 1000000 : field === 'subject' ? 998 : 10000) ||
-            (field !== 'body' && /[\r\n\x00]/.test(v[field] as string))) return {
+    const headers = [v.to, v.cc, v.bcc, v.subject]
+    if (headers.some(field => typeof field !== 'string' || field.length > 10000 || headerBreak.test(field)) ||
+        typeof v.subject !== 'string' || v.subject.length > 998 || typeof v.body !== 'string' || v.body.length > 1000000) {
+        return {
             ok: false,
             error: '收件人、主题或正文格式无效。'
         }
@@ -398,7 +405,7 @@ export function validateMailDraft(input: unknown): Result<MailDraft> {
     }
     let bytes = 0
     for (const a of v.attachments) {
-        if (!a || typeof a !== 'object' || typeof a.name !== 'string' || a.name.length > 255 || /[\x00-\x1f\/\\]/.test(a.name) ||
+        if (!a || typeof a !== 'object' || typeof a.name !== 'string' || a.name.length > 255 || unsafeFileCharacter.test(a.name) ||
             typeof a.type !== 'string' || a.type.length > 120 || /[\r\n]/.test(a.type) || typeof a.data !== 'string' || a.data.length > 27962028 || a.data.length % 4 !== 0 || /[^A-Za-z0-9+/]/.test(a.data.slice(0, a.data.length - (a.data.endsWith('==') ? 2 : a.data.endsWith('=') ? 1 : 0)))) return {
             ok: false,
             error: '附件格式无效，请重新添加。'

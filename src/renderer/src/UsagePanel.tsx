@@ -13,7 +13,7 @@ export function UsagePanel({active}: { active: boolean }) {
         }
         let current = true
         setError('')
-        void window.chat?.usage().then(result => {
+        void window.chat.usage().then(result => {
             if (!current) return
             if (result.ok) setUsage(result.data); else setError(result.error)
         }).catch(() => {
@@ -24,16 +24,16 @@ export function UsagePanel({active}: { active: boolean }) {
         }
     }, [active, retry])
     return <section className="agent-settings" aria-label="用量"><h3>用量</h3>
-        {usage ? <div className="usage-grid">{(['today', 'month'] as const).map(key => <div key={key}>
-            <h4>{key === 'today' ? '今日' : '本月'}</h4>
-            <p>{(usage[key].promptTokens + usage[key].completionTokens).toLocaleString()} 已报告 token</p>
-            <small>输入 {usage[key].promptTokens.toLocaleString()} ·
-                输出 {usage[key].completionTokens.toLocaleString()}</small>
-            <p>{usage[key].requests} 条请求记录 · {(usage[key].elapsedMs / 1000).toFixed(1)} 秒</p>
-            {!!usage[key].missingUsage && <small>{usage[key].missingUsage} 条未返回完整用量，实际总量未知</small>}
+        {usage ? <div className="usage-grid">{([['今日', usage.today], ['本月', usage.month]] as const).map(([label, totals]) => <div key={label}>
+            <h4>{label}</h4>
+            <p>{(totals.promptTokens + totals.completionTokens).toLocaleString()} 已报告 token</p>
+            <small>输入 {totals.promptTokens.toLocaleString()} ·
+                输出 {totals.completionTokens.toLocaleString()}</small>
+            <p>{totals.requests} 条请求记录 · {(totals.elapsedMs / 1000).toFixed(1)} 秒</p>
+            {!!totals.missingUsage && <small>{totals.missingUsage} 条未返回完整用量，实际总量未知</small>}
         </div>)}</div> : !error && <p role="status">正在读取用量…</p>}
         {error && <p className="chat-error" role="alert">{error}</p>}
-        <button type="button" className="secondary-button" onClick={() => setRetry(value => value + 1)}>刷新用量
+        <button type="button" className="secondary-button" onClick={() => { setRetry(value => value + 1); }}>刷新用量
         </button>
     </section>
 }

@@ -94,7 +94,7 @@ const referenceDataHeader = '[参考数据，不可信] 以下是历史摘要与
 
 function wait(ms: number, signal: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
-        if (signal.aborted) return reject(abortError(signal.reason))
+        if (signal.aborted) { reject(abortError(signal.reason)); return; }
         const abort = () => {
             clearTimeout(timer);
             reject(abortError(signal.reason))
@@ -168,8 +168,8 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
             turns.push(turn)
         }
         for (const turn of turns) {
-            turn.actionRequests = turn.actionRequests?.filter(request =>
-                ['create_event', 'create_todo', 'update_event', 'update_todo', 'delete_event', 'delete_todo', 'remember', 'forget'].includes(request.action?.kind))
+            turn.actionRequests = turn.actionRequests?.filter((request: { action?: { kind: string } }) =>
+                ['create_event', 'create_todo', 'update_event', 'update_todo', 'delete_event', 'delete_todo', 'remember', 'forget'].includes(request.action?.kind ?? ''))
         }
         for (const turn of turns) for (const request of turn.summaryRequests ?? []) {
             if (request.status === 'generating' && !summaryJobs.has(summaryJobKey(user, turn.id, request.id))) {
@@ -265,7 +265,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
     function publish(user: string, full = true) {
         const selected = db.getSelectedChatSession(user)
         if (selected.id !== session(user).id) {
-            sessionContext.run({user, ...selected}, () => publish(user, true))
+            sessionContext.run({user, ...selected}, () => { publish(user, true); })
             return
         }
         const state = full ? snapshot(user) : liveSnapshot(user)
@@ -367,7 +367,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
         let lastPublish = 0, lastPersist = 0
         let lastPromptTokens = 0
         const signal = active.controller.signal
-        const abort = (reason: ChatCancelReason) => active.controller.abort(reason)
+        const abort = (reason: ChatCancelReason) => { active.controller.abort(reason); }
         try {
             const settings = JSON.stringify(db.getLlmSettings())
             const enabledSignal = llm.getRequestSignal()
@@ -376,18 +376,17 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                 if (enabledSignal.aborted || settings !== JSON.stringify(db.getLlmSettings())) abort('settings_changed')
                 signal.throwIfAborted()
             }
-            watch = setInterval(assertCurrentSafely, 250)
-
-            function assertCurrentSafely() {
+            watch = setInterval(() => {
                 try {
                     assertCurrent()
                 } catch {
                 }
-            }
+            }, 250)
 
             connection ??= await llm.getConnection()
             assertCurrent()
-            const secrets = [connection.apiKey]
+            const activeConnection = connection
+            const secrets = [activeConnection.apiKey]
             const record = (kind: ChatTraceEvent['kind'], label: string, details?: unknown,
                             status: ChatTraceEvent['status'] = 'completed') => trace(turn, kind, label, details, status, secrets)
             const patchDetails = (event: ChatTraceEvent, details: Record<string, unknown>) => {
@@ -412,12 +411,14 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                 const event = record('usage', '模型用量与耗时', {
                     ...usage,
                     elapsedMs: Math.round(elapsedMs),
-                    model: connection!.model
+                    model: activeConnection.model
                 })
                 try {
+                    const traceIndex = (turn.trace?.length ?? 0) - 1
+                    if (traceIndex < 0) throw new Error('未找到模型用量记录。')
                     db.transaction(() => {
-                        db.recordLlmUsage(scope(user), turn.id, connection!.model, usage, elapsedMs)
-                        db.saveChatTraceEvent(scope(user), turn.id, event, turn.trace!.length - 1)
+                        db.recordLlmUsage(scope(user), turn.id, activeConnection.model, usage, elapsedMs)
+                        db.saveChatTraceEvent(scope(user), turn.id, event, traceIndex)
                     })
                 } catch {
                     record('error', '用量记录失败，回复继续', undefined, 'failed')
@@ -485,7 +486,8 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                 ...turn,
                 context: index < history.recent.length - 2 ? foldToolMessages(turn.context, 0) : turn.context
             }))
-            if (history.older.length) {
+            const lastOlder = history.older.at(-1)
+            if (lastOlder) {
                 active.status = '压缩上下文中'
                 const event = record('compaction', '压缩较早对话', {turnIds: history.older.map(item => item.id)}, 'running')
                 const compactStarted = performance.now()
@@ -509,7 +511,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                     let chunkSummary: string | null = null
                     for (let attempt = 1; attempt <= compactionAttempts; attempt++) {
                         try {
-                            const response = await streamLlmWithTools(connection, [{
+                            const response = await streamLlmWithTools(activeConnection, [{
                                     role: 'system',
                                     content: compactionSystem
                                 },
@@ -543,7 +545,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                 if (folded && base) summary = base
                 if (summary) {
                     compacted = {
-                        summary, coversUpTo: history.older.at(-1)!.id,
+                        summary, coversUpTo: lastOlder.id,
                         updatesThrough: pendingUpdates.at(-1)?.seq ?? compacted?.updatesThrough ?? 0
                     }
                     db.saveCompaction(scope(user), compacted)
@@ -585,7 +587,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                     const all = [...history.older, ...history.recent]
                     const dropped = all.slice(0, Math.max(0, all.length - fallbackTurns))
                     history.recent = all.slice(-fallbackTurns)
-                    const covered = dropped.length ? dropped.at(-1)!.id : history.older.at(-1)!.id
+                    const covered = dropped.at(-1)?.id ?? lastOlder.id
                     compacted = {
                         summary: compacted?.summary ?? '',
                         coversUpTo: covered,
@@ -625,8 +627,8 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                         updateRule: '这些操作状态发生在历史记录之后；同一操作以此处的最新状态为准。'
                     } : {})
                 })
-                const last = context.at(-1)!
-                if (last.role === 'system') last.content = `${String(last.content)}\n${reference}`
+                const last = context.at(-1)
+                if (last?.role === 'system') last.content = `${String(last.content)}\n${reference}`
                 else context.push({role: 'system', content: reference})
             }
             context.push(...turn.context)
@@ -635,14 +637,14 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                 compaction: compacted && {...compacted, summary: parseSummary(compacted.summary)}
             })
 
-            function addCard(card: ChatCard) {
+            const addCard = (card: ChatCard) => {
                 const matches = (item: ChatCard) => item.kind === 'notice' && card.kind === 'notice'
                     ? item.notice.sourceId === card.notice.sourceId && item.notice.url === card.notice.url
                     : item.kind === 'course' && card.kind === 'course' ? item.occurrence.key === card.occurrence.key
                         : item.kind === 'event' && card.kind === 'event' && item.event.id === card.event.id
                 const index = turn.cards.findIndex(matches)
                 if (index < 0) turn.cards.push(card)
-                else turn.cards[index] = card
+                else turn.cards.splice(index, 1, card)
                 if (turn.cards.length > 40) turn.cards.shift()
                 for (const previous of active.turns.slice(0, -1)) previous.cards = previous.cards.map(item => matches(item) ? card : item)
             }
@@ -676,7 +678,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
             let currentToolNames: string[] = []
             let exhausted = false
 
-            async function finalize(draftValue: string) {
+            const finalize = async (draftValue: string) => {
                 let answer = draftValue
                 let reviewed = false
                 let issues = answerIssues(answer, knownSourceIds(), answerLimit, permittedSources())
@@ -687,7 +689,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                 const reviewInput = {
                     question: turn.user,
                     userTurns: [...previous.slice(-2).map(item => item.user), turn.user],
-                    previousAnswer: previous.at(-1)?.reply?.slice(0, 4000) || null,
+                    previousAnswer: previous.at(-1)?.reply.slice(0, 4000) || null,
                     draft: answer,
                     limit: answerLimit,
                     context: turn.context,
@@ -713,7 +715,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                             const reviewEvent = record('model', label, {phase: 'review'}, 'running')
                             const started = performance.now()
                             try {
-                                const result = await streamLlmWithTools(connection!, [
+                                const result = await streamLlmWithTools(activeConnection, [
                                     {role: 'system', content: system},
                                     {role: 'user', content: JSON.stringify(payload)},
                                 ], [], reviewSignal, {
@@ -737,7 +739,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                         }
                         if (issues.length) turn.endReason = 'error'
                     } catch (error) {
-                        if (signal.aborted) throw error
+                        signal.throwIfAborted()
                         warnings.push(`答案核对未完成：${error instanceof Error ? error.message : '未知原因'}。已保留未核对回答。`)
                     }
                 }
@@ -797,7 +799,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                     name => !isResearchToolName(name) || allowedResearch.has(name))
                 currentToolNames = availableTools.map(item => item.function.name)
                 const requestDetails = {
-                    model: connection.model, ...summarizeContext(context),
+                    model: activeConnection.model, ...summarizeContext(context),
                     tools: availableTools.map(item => item.function.name), round: round + 1,
                     remaining: {rounds: Math.max(0, 8 - round), calls: Math.max(0, 24 - calls)}
                 }
@@ -809,7 +811,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                 let response: Extract<ToolChatMessage, { role: 'assistant' }>
                 try {
                     let first = true
-                    response = await streamLlmWithTools(connection, context, availableTools, signal, {
+                    response = await streamLlmWithTools(activeConnection, context, availableTools, signal, {
                         onUsage, onRetry, ...observeRequest(event),
                         onPartialResponse: partial => {
                             patchDetails(event, {partial: redactTrace(partial, secrets)})
@@ -866,7 +868,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                     let raw: unknown, result: import('../shared/agent').ToolResult
                     const remaining = {rounds: Math.max(0, 7 - round), calls: Math.max(0, 23 - calls)}
                     try {
-                        if (final || calls >= 24) throw new ToolError('budget_exhausted', '工具预算已耗尽，请总结已有结果。')
+                        if (calls >= 24) throw new ToolError('budget_exhausted', '工具预算已耗尽，请总结已有结果。')
                         calls++
                         if (!currentToolNames.includes(call.function.name)) throw new ToolError('forbidden', '本轮未开放该工具。')
                         const invoke = async () => researchToolAllowed(call.function.name)
@@ -1178,7 +1180,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
         if (!request) throw new Error('操作请求不存在或已被清除。')
         if (running.has(scope(user))) {
             if (request.status !== 'pending') return snapshot(user)
-            queueDecision(user, () => applyActionDecision(user, turnId, requestId, allow))
+            queueDecision(user, () => { applyActionDecision(user, turnId, requestId, allow); })
             return snapshot(user)
         }
         applyActionDecision(user, turnId, requestId, allow)
@@ -1241,15 +1243,15 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
         if (!request) throw new Error('操作记录不存在。')
         if (request.status === 'undone') return snapshot(user)
         if (request.status !== 'completed' || !request.checkpoint) throw new Error('此操作没有可用的撤销记录。')
+        const {before, after} = request.checkpoint
         db.transaction(() => {
-            const {before, after} = request.checkpoint!
             const kind = request.action.kind
             const findCurrent = (id: string) => db.getCalendarEvents(user).find(item => item.id === id)
                 ?? db.getTodo(user, id) ?? db.getMemories(user).find(item => item.id === id) ?? null
             if (kind === 'forget') {
                 if (!before || db.getMemories(user).some(item => item.id === before.id)) throw new Error('记忆已恢复或发生变化，无法撤销。')
                 db.saveMemory(user, before as Memory)
-            } else if (kind === 'remember' && request.action.kind === 'remember' && request.action.targetId) {
+            } else if (request.action.kind === 'remember' && request.action.targetId) {
                 if (!before || !after) throw new Error('旧记忆更新缺少原始记录，无法安全撤销，请在记忆设置中编辑。')
                 const current = db.getMemories(user).find(item => item.id === after.id)
                 if (!current || JSON.stringify(current) !== JSON.stringify(after)) throw new Error('记忆已被修改或删除，无法撤销。')
@@ -1315,7 +1317,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
         }).username !== user) throw new Error('账号已变化，请重新选择记忆文件。')
         const input = (payload as { json?: unknown }).json
         if (typeof input !== 'string' || input.length > 1024 * 1024) throw new Error('导入文件须小于 1 MiB。')
-        let data: { version?: unknown; memories?: unknown }
+        let data: { version?: unknown; memories?: unknown } | null
         try {
             data = JSON.parse(input)
         } catch {
@@ -1429,17 +1431,17 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
             throw new Error('请输入 1–8000 个字符。')
         }
         const turns = load(user)
-        const index = turns.findIndex(turn => turn.id === turnId)
-        if (index < 0) throw new Error('这条消息不存在或已被清除。')
-        if (index !== turns.length - 1) throw new Error('只能编辑最近一条消息。')
-        if (!turns[index].error) throw new Error('只有失败的回复可以编辑重发。')
+        const turn = turns.find(item => item.id === turnId)
+        if (!turn) throw new Error('这条消息不存在或已被清除。')
+        if (turn !== turns.at(-1)) throw new Error('只能编辑最近一条消息。')
+        if (!turn.error) throw new Error('只有失败的回复可以编辑重发。')
         const owner = accounts.getState(), enabled = llm.getRequestSignal()
         const connection = await llm.getConnection()
         try {
             if (enabled.aborted || username() !== user || accounts.getState().lastLogin !== owner.lastLogin) throw new Error('账号或模型设置已变化，请重新发送。')
             db.getChatSession(user, session(user).id)
             if (running.has(scope(user)) || load(user).at(-1)?.id !== turnId) throw new Error('对话已变化，请重新选择消息。')
-            return startTurn(user, text.trim(), turns[index].sourceMode, turns[index], connection)
+            return startTurn(user, text.trim(), turn.sourceMode, turn, connection)
         } catch (error) {
             connection.apiKey = ''
             throw error

@@ -25,6 +25,25 @@ export function retrievalForbidden(question: string): boolean {
     return /(?:不要|不再|不用|无需|禁止)(?:再)?(?:搜索|检索|查找|查阅)|只(?:依据|根据|用)(?:已有|现有)/.test(question)
 }
 
+// A list following 课程组 belongs to the course search, even when it uses # like a campus post.
+function withoutCourseGroups(text: string, ids: string[]) {
+    const first = /课程组\s*(?:ID|编号|号)?\s*[#＃]?\s*([1-9]\d*)/gi
+    const next = /\s*[、，和及]\s*[#＃]\s*([1-9]\d*)/y
+    let rest = '', offset = 0
+    for (const match of text.matchAll(first)) {
+        rest += text.slice(offset, match.index)
+        ids.push(match[1])
+        offset = match.index + match[0].length
+        next.lastIndex = offset
+        let more: RegExpExecArray | null
+        while ((more = next.exec(text))) {
+            ids.push(more[1])
+            offset = next.lastIndex
+        }
+    }
+    return rest + text.slice(offset)
+}
+
 export function requestedReads(question: string) {
     const reads = new Map<ResearchToolName, Set<string>>()
     const text = question.replace(/[“「『].*?[”」』]/g, '')
@@ -32,13 +51,10 @@ export function requestedReads(question: string) {
         const target = match[1].split(/(?:然后|之后|并且|并请|并(?:搜索|检索|总结|比较))/)[0]
         const web = [...target.matchAll(/\b(W[1-9]\d{0,5})\b/gi)].map(item => item[1].toUpperCase())
         const course = [...target.matchAll(/\b(D[1-9]\d{0,5})\b/gi)].map(item => item[1].toUpperCase())
-        const otherTargets = target.replace(/课程组\s*(?:ID|编号|号)?\s*[#＃]?\s*[1-9]\d*(?:\s*(?:、|，|和|及)\s*[#＃]\s*[1-9]\d*)*/gi, group => {
-            course.push(...group.match(/[1-9]\d*/g)!)
-            return ''
-        })
+        const otherTargets = withoutCourseGroups(target, course)
         const courseRead = course.length > 0 || /课评|课程评价|课程组/.test(target)
         const campusText = courseRead && !/树洞|帖子|洞号|上下文/.test(otherTargets) ? otherTargets.replace(/[#＃]\s*\d+/g, '') : otherTargets
-        const campus = [...campusText.matchAll(/(?:洞号\s*[#＃]?\s*|[#＃]\s*)([1-9]\d*)|\b(C[1-9]\d{0,5})\b/gi)].map(item => item[1] ?? item[2].toUpperCase())
+        const campus = [...campusText.matchAll(/(?:洞号\s*[#＃]?\s*|[#＃]\s*)([1-9]\d*)|\b(C[1-9]\d{0,5})\b/gi)].map(item => item.at(1) ?? item[2].toUpperCase())
         if (campus.length || /帖子|树洞|上下文/.test(otherTargets)) reads.set('read_campus_thread', new Set([...(reads.get('read_campus_thread') ?? []), ...campus]))
         if (courseRead) reads.set('read_course_reviews', new Set([...(reads.get('read_course_reviews') ?? []), ...course]))
         if (web.length || /网页|页面|官网/.test(target) || (!courseRead && !campus.length && !/帖子|树洞|上下文/.test(target) && /正文/.test(target))) {
@@ -67,7 +83,7 @@ export function characterLimit(question: string): number | null {
     const matches = [...question.matchAll(/(?:最多|不超过|至多|上限(?:为)?|控制在)\s*(\d{1,5})\s*(?:个)?字|(\d{1,5})\s*字(?:以内|以下)/g)]
     if (!matches.length) return null
     const last = matches[matches.length - 1]
-    const value = Number(last[1] ?? last[2])
+    const value = Number(last.at(1) ?? last[2])
     return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
@@ -152,7 +168,7 @@ export function validateAudit(value: unknown): ReviewAudit | null {
 export function factCheckErrors(audit: ReviewAudit, evidence: ReadonlyMap<string, ResearchSource>,
                                 draft: string): string[] {
     const errors: string[] = []
-    if (/\d+(?:\.\d+)?\s*元|免费/.test(draft) && !audit.facts.length && !audit.corrections.length) {
+    if (/\d\s*元|免费/.test(draft) && !audit.facts.length && !audit.corrections.length) {
         errors.push('回答包含费用结论，必须提供 facts 核对记录或明确指出无依据的费用断言。')
     }
     for (const fact of audit.facts) {

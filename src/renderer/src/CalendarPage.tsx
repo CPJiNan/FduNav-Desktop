@@ -119,7 +119,7 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
             void loadTimetable();
             void loadEvents()
         }, 0)
-        const todayTimer = window.setInterval(() => setToday(localToday()), 60_000)
+        const todayTimer = window.setInterval(() => { setToday(localToday()); }, 60_000)
         return () => {
             window.clearTimeout(timer);
             window.clearInterval(todayTimer);
@@ -142,7 +142,7 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
             if (target) target.scrollIntoView({block: 'nearest', inline: 'center'})
             else content?.scrollTo({top: 0})
         })
-        return () => cancelAnimationFrame(frame)
+        return () => { cancelAnimationFrame(frame); }
     }, [todayJump])
 
     async function changeStartDate(value: string) {
@@ -172,7 +172,8 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
     const range = calendarRange(date, view)
     if (view === 'agenda') range[1] = dateAfter(date, agendaDays - 1)
     const items = useMemo(() => calendarOccurrences(timetable, events, range[0], range[1]), [timetable, events, range[0], range[1]])
-    const week = timetable?.startDate ? Math.floor(dayDifference(weekStartDate(date), timetable.startDate) / 7) + 1 : null
+    const startDate = timetable?.startDate
+    const week = startDate ? Math.floor(dayDifference(weekStartDate(date), startDate) / 7) + 1 : null
     const weekCount = timetable ? Math.max(18, ...timetable.courses.flatMap(course => course.weeks)) : 18
     const title = view === 'year' ? `${date.slice(0, 4)}年` : `${date.slice(0, 4)}年${Number(date.slice(5, 7))}月`
 
@@ -197,7 +198,9 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
 
     function closeEditor() {
         setEditor(null)
-        requestAnimationFrame(() => previousFocus.current?.isConnected && previousFocus.current.focus())
+        requestAnimationFrame(() => {
+            if (previousFocus.current?.isConnected) previousFocus.current.focus()
+        })
     }
 
     function tabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -218,12 +221,12 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
         <div className="calendar-toolbar">
             <label className="calendar-date-picker"><span>{title}</span><Icon name="chevron"/>
                 <input type="date" min="1900-01-01" max="2100-12-31" aria-label="选择日期" value={date}
-                       onChange={event => chooseDate(event.target.value)}/>
+                       onChange={event => { chooseDate(event.target.value); }}/>
             </label>
             <div className="calendar-actions">
                 <button type="button" className="icon-button" aria-label="课表设置" title="课表设置"
                         aria-expanded={settingsOpen}
-                        onClick={() => setSettingsOpen(value => !value)}><Icon name="settings"/></button>
+                        onClick={() => { setSettingsOpen(value => !value); }}><Icon name="settings"/></button>
                 <button type="button" className="icon-button" aria-label="今天" title="今天" onClick={goToToday}><Icon
                     name="map-pin"/></button>
                 <button type="button" className="icon-button" aria-label="刷新日历" title="刷新日历"
@@ -234,7 +237,7 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
                             void syncExams(true)
                         }}><Icon name="refresh"/></button>
                 <button type="button" className="icon-button" aria-label="新建日程" title="新建日程"
-                        onClick={() => openItem(null)}><Icon name="plus"/></button>
+                        onClick={() => { openItem(null); }}><Icon name="plus"/></button>
             </div>
         </div>
         {settingsOpen && <div className="calendar-settings">
@@ -251,12 +254,12 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
             <div className="calendar-view-tabs" role="tablist" aria-label="日历视图">{calendarViews.map((item, index) =>
                 <button type="button" key={item.id} id={`calendar-tab-${item.id}`} role="tab"
                         aria-selected={view === item.id} tabIndex={view === item.id ? 0 : -1}
-                        aria-controls={`calendar-panel-${view}`} onKeyDown={event => tabKey(event, index)}
-                        onClick={() => setView(item.id)}>{item.label}</button>)}</div>
-            {timetable?.startDate &&
+                        aria-controls={`calendar-panel-${view}`} onKeyDown={event => { tabKey(event, index); }}
+                        onClick={() => { setView(item.id); }}>{item.label}</button>)}</div>
+            {startDate &&
                 <select aria-label="教学周" className={`calendar-teaching-week ${view !== 'week' ? 'is-hidden' : ''}`}
                         value={week && week >= 1 && week <= weekCount ? week : ''}
-                        onChange={event => chooseDate(dateAfter(timetable.startDate!, (Number(event.target.value) - 1) * 7))}>
+                        onChange={event => { chooseDate(dateAfter(startDate, (Number(event.target.value) - 1) * 7)); }}>
                     <option value="" disabled>非教学周</option>
                     {Array.from({length: weekCount}, (_, index) => <option value={index + 1}
                                                                            key={index}>第 {index + 1} 周</option>)}
@@ -269,18 +272,18 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
         <div className="calendar-view" role="tabpanel" id={`calendar-panel-${view}`}
              aria-labelledby={`calendar-tab-${view}`}>
             {view === 'year' &&
-                <CalendarYear date={date} today={today} items={items} onMonth={value => chooseDate(value, 'month')}/>}
+                <CalendarYear date={date} today={today} items={items} onMonth={value => { chooseDate(value, 'month'); }}/>}
             {view === 'month' && <CalendarMonth date={date} today={today} items={items}
-                                                onDate={value => chooseDate(value, value.slice(0, 7) === date.slice(0, 7) ? 'day' : 'month')}
+                                                onDate={value => { chooseDate(value, value.slice(0, 7) === date.slice(0, 7) ? 'day' : 'month'); }}
                                                 onOpen={openItem}/>}
             {(view === 'week' || view === 'day') &&
                 <CalendarTimeline mode={view} date={date} today={today} items={items}
-                                  onDate={value => chooseDate(value, view === 'week' ? 'day' : undefined)}
+                                  onDate={value => { chooseDate(value, view === 'week' ? 'day' : undefined); }}
                                   onOpen={openItem}
-                                  onCreate={(day, minute) => openItem(null, day, minute)}
-                                  onNavigate={amount => chooseDate(shiftCalendarDate(date, 'week', amount))}/>}
+                                  onCreate={(day, minute) => { openItem(null, day, minute); }}
+                                  onNavigate={amount => { chooseDate(shiftCalendarDate(date, 'week', amount)); }}/>}
             {view === 'agenda' && <CalendarAgenda items={items} onOpen={openItem}
-                                                  onMore={agendaDays < 360 ? () => setAgendaDays(value => value + 30) : undefined}/>}
+                                                  onMore={agendaDays < 360 ? () => { setAgendaDays(value => value + 30); } : undefined}/>}
         </div>
         {editor && <CalendarEventDialog date={editor.date} startMinute={editor.startMinute}
                                         item={editor.item} create={editor.create} onClose={closeEditor}

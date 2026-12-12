@@ -43,9 +43,11 @@ function Root({runtime, managerRequest, returnToApp, startupError}: {
 }
 
 async function start() {
+    const container = document.getElementById('root')
+    if (!container) throw new Error('缺少应用根节点。')
+    const root = createRoot(container)
     if (window.pluginWidgets?.widget) {
         document.documentElement.classList.add('plugin-widget-root')
-        const root = createRoot(document.getElementById('root')!)
         const result = await window.pluginWidgets.context()
         root.render(result.ok ? <StrictMode><WidgetFrame context={result.data}/></StrictMode>
             : <div className="plugin-widget-error" role="alert">{result.error}</div>)
@@ -67,7 +69,6 @@ async function start() {
     if (runtime.state.openManager) managerRequest ??= {...runtime.state.openManager, seq: 0}
     if (runtime.state.safeMode || result?.ok === false) managerRequest ??= {tab: 'local', host: true, seq: 0}
 
-    const root = createRoot(document.getElementById('root')!)
     const returnToApp = () => {
         managerRequest = null
         render?.()

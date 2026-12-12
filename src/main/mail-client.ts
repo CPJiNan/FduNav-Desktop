@@ -1,3 +1,4 @@
+import {asciiControl} from '../shared/control-characters.ts'
 import {createHash} from 'node:crypto'
 import {ImapFlow, type SearchObject} from 'imapflow'
 import {MailAccounts, mapMailLimit, type StoredMailAccount} from './mail-accounts'
@@ -28,7 +29,7 @@ import {MailDrafts} from './mail-drafts'
 import {deliverMail, prepareMailMessage} from './mail-smtp'
 
 type Position = { before: number; validity: string }
-type PageCursor = { v: 1; signature: string; positions: Record<string, Position> }
+type PageCursor = { v: 1; signature: string; positions: Partial<Record<string, Position>> }
 type Stream = { key: string; validity: string; items: { uid: number; item: MailItem }[]; hasMore: boolean }
 const streamKey = (id: string, folder: string) => id + ':' + Buffer.from(folder).toString('base64url')
 
@@ -48,17 +49,21 @@ export class MailClient {
         })
         result.forEach((value, index) => {
             if (value.status === 'fulfilled') folders.push(...value.value)
-            else errors.push({
-                accountId: selected[index].id,
-                address: selected[index].address,
-                message: safeMailError(value.reason).message
-            })
+            else {
+                const account = selected.at(index)
+                if (!account) throw new MailError('transient', '邮箱列表已变化，请刷新后重试。')
+                errors.push({
+                    accountId: account.id,
+                    address: account.address,
+                    message: safeMailError(value.reason).message
+                })
+            }
         })
         this.accounts.assert(owner, revision);
         return {folders, errors}
     }
 
-    async messages(raw: MailQuery = {}, options: {
+    async messages(raw: MailQuery | null = {}, options: {
         agent?: boolean;
         period?: MailPeriod;
         external?: AbortSignal
@@ -66,9 +71,9 @@ export class MailClient {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new MailError('invalid_args', '邮件查询条件无效。')
         if (raw.query !== undefined && typeof raw.query !== 'string') throw new MailError('invalid_args', '搜索条件须为文本。')
         const scope = raw.scope ?? 'inbox', query = raw.query?.trim() ?? '', limit = raw.limit ?? 30
-        if (!['inbox', 'all', 'starred', 'sent', 'trash', 'drafts', 'junk', 'archive'].includes(scope) || typeof query !== 'string' || query.length > 200 || /[\x00-\x1f\x7f]/.test(query) ||
+        if (!['inbox', 'all', 'starred', 'sent', 'trash', 'drafts', 'junk', 'archive'].includes(scope) || typeof query !== 'string' || query.length > 200 || asciiControl.test(query) ||
             !Number.isInteger(limit) || limit < 1 || limit > 50 || (raw.unreadOnly !== undefined && typeof raw.unreadOnly !== 'boolean') ||
-            (raw.folder !== undefined && (typeof raw.folder !== 'string' || !raw.folder || raw.folder.length > 1000 || /[\x00-\x1f\x7f]/.test(raw.folder)))) throw new MailError('invalid_args', '邮件查询条件无效。')
+            (raw.folder !== undefined && (typeof raw.folder !== 'string' || !raw.folder || raw.folder.length > 1000 || asciiControl.test(raw.folder)))) throw new MailError('invalid_args', '邮件查询条件无效。')
         const owner = this.accounts.owner(), revision = this.accounts.revision(owner),
             selected = await this.selected(raw.accountIds, options.agent)
         if (raw.folder && selected.length !== 1) throw new MailError('invalid_args', '查看单个文件夹时，请先选择一个邮箱。')
@@ -85,14 +90,15 @@ export class MailClient {
         if (raw.cursor !== undefined) {
             try {
                 if (typeof raw.cursor !== 'string' || raw.cursor.length > 262144 || !/^[a-zA-Z0-9_-]+$/.test(raw.cursor)) throw new Error()
-                const parsed = JSON.parse(Buffer.from(raw.cursor, 'base64url').toString()) as PageCursor
-                if (parsed.v !== 1 || parsed.signature !== signature || !parsed.positions || typeof parsed.positions !== 'object' || Array.isArray(parsed.positions)) throw new Error()
+                const parsed = JSON.parse(Buffer.from(raw.cursor, 'base64url').toString()) as Partial<PageCursor> | null
+                if (parsed?.v !== 1 || parsed.signature !== signature || !parsed.positions || typeof parsed.positions !== 'object' || Array.isArray(parsed.positions)) throw new Error()
                 for (const value of Object.values(parsed.positions)) if (!value || !Number.isInteger(value.before) || value.before < 1 || value.before > 4294967296 || !/^\d{1,10}$/.test(value.validity)) throw new Error()
-                cursor = parsed
+                cursor = {v: 1, signature, positions: parsed.positions}
             } catch {
                 throw new MailError('invalid_args', '邮件列表已变化，请刷新后重新查看。')
             }
         }
+        const positions = new Map(Object.entries(cursor.positions))
         const streams: Stream[] = [], errors: MailPage['errors'] = []
         const results = await mapMailLimit(selected, 3, async account => this.imap(owner, account.id, !!options.agent, async (client, stored, signal) => {
             const result: Stream[] = []
@@ -102,7 +108,7 @@ export class MailClient {
                 signal.throwIfAborted()
                 const box = await client.mailboxOpen(folder.path, {readOnly: true}),
                     validity = box.uidValidity.toString(), key = streamKey(account.id, folder.path)
-                const position = cursor.positions[key]
+                const position = positions.get(key)
                 if (position && position.validity !== validity) throw new MailError('invalid_args', '收件箱已变化，请刷新邮件列表。')
                 const search: SearchObject = {deleted: false}
                 if (query) search.or = [{subject: query}, {from: query}, {to: query}, {body: query}]
@@ -134,25 +140,30 @@ export class MailClient {
         }, options.external))
         results.forEach((result, index) => {
             if (result.status === 'fulfilled') streams.push(...result.value)
-            else errors.push({
-                accountId: selected[index].id,
-                address: selected[index].address,
-                message: safeMailError(result.reason).message
-            })
+            else {
+                const account = selected.at(index)
+                if (!account) throw new MailError('transient', '邮箱列表已变化，请刷新后重试。')
+                errors.push({
+                    accountId: account.id,
+                    address: account.address,
+                    message: safeMailError(result.reason).message
+                })
+            }
         })
-        const items: MailItem[] = [], positions = {...cursor.positions}
+        const items: MailItem[] = []
         // Retain UIDVALIDITY even for a stream whose first item was not selected on this page.
-        for (const stream of streams) if (!positions[stream.key] && stream.items.length) positions[stream.key] = {
+        for (const stream of streams) if (!positions.has(stream.key) && stream.items.length) positions.set(stream.key, {
             before: stream.items[0].uid + 1,
             validity: stream.validity
-        }
+        })
         // Merge the head of each UID-ordered stream. Advancing only consumed prefixes avoids gaps on backdated messages.
         while (items.length < limit) {
-            const next = streams.filter(stream => stream.items.length).sort((a, b) => (b.items[0].item.receivedAt ?? '').localeCompare(a.items[0].item.receivedAt ?? '') || a.key.localeCompare(b.key))[0]
+            const next = streams.filter(stream => stream.items.length).sort((a, b) => (b.items[0].item.receivedAt ?? '').localeCompare(a.items[0].item.receivedAt ?? '') || a.key.localeCompare(b.key)).at(0)
             if (!next) break
-            const selectedItem = next.items.shift()!;
+            const selectedItem = next.items.shift()
+            if (!selectedItem) break
             items.push(selectedItem.item)
-            positions[next.key] = {before: selectedItem.uid, validity: next.validity}
+            positions.set(next.key, {before: selectedItem.uid, validity: next.validity})
         }
         const hasMore = streams.some(stream => stream.items.length || stream.hasMore)
         this.accounts.assert(owner, revision)
@@ -162,7 +173,7 @@ export class MailClient {
             nextCursor: hasMore ? Buffer.from(JSON.stringify({
                 v: 1,
                 signature,
-                positions
+                positions: Object.fromEntries(positions)
             } satisfies PageCursor)).toString('base64url') : null,
             errors
         }
@@ -182,7 +193,7 @@ export class MailClient {
         })
     }
 
-    async flags(input: { id: string; read?: boolean; starred?: boolean }): Promise<null> {
+    async flags(input: { id: string; read?: boolean; starred?: boolean } | null): Promise<null> {
         if (!input || (input.read !== undefined && typeof input.read !== 'boolean') || (input.starred !== undefined && typeof input.starred !== 'boolean') || (input.read === undefined && input.starred === undefined)) throw new MailError('invalid_args', '邮件标记参数无效。')
         const reference = parseMailReference(input.id), owner = this.accounts.owner()
         await this.imap(owner, reference.accountId, false, async client => {
@@ -199,7 +210,7 @@ export class MailClient {
     async trash(id: string): Promise<null> {
         const reference = parseMailReference(id), owner = this.accounts.owner()
         await this.imap(owner, reference.accountId, false, async (client, account) => {
-            const folders = await this.listFolders(client, account), trash = this.chooseFolders(folders, 'trash')[0]
+            const folders = await this.listFolders(client, account), trash = this.chooseFolders(folders, 'trash').at(0)
             if (!trash) throw new MailError('forbidden', '邮箱没有可识别的垃圾箱，请先在网页版建立或指定垃圾箱。')
             if (trash.path === reference.folder) throw new MailError('forbidden', '这封邮件已在垃圾箱中。FduNav 不提供永久删除。')
             await this.selectMessage(client, id, false)
@@ -211,7 +222,7 @@ export class MailClient {
     }
 
     async attachment(id: string, part: string): Promise<{ data: Buffer; name: string; type: string }> {
-        if (typeof part !== 'string' || !/^\d+(?:\.\d+)*$/.test(part) || part.length > 60) throw new MailError('invalid_args', '附件引用无效。')
+        if (typeof part !== 'string' || part.length > 60 || !part.split('.').every(segment => /^\d+$/.test(segment))) throw new MailError('invalid_args', '附件引用无效。')
         const reference = parseMailReference(id), owner = this.accounts.owner()
         return this.imap(owner, reference.accountId, false, async (client, _account, signal) => {
             const {message} = await this.selectMessage(client, id, true),
@@ -237,7 +248,7 @@ export class MailClient {
         return draft
     }
 
-    async send(raw: { draft: MailDraft; requestId: string }): Promise<MailSendResult> {
+    async send(raw: { draft: MailDraft; requestId: string } | null): Promise<MailSendResult> {
         if (!raw || typeof raw.requestId !== 'string' || !/^[a-zA-Z0-9_-]{16,64}$/.test(raw.requestId)) throw new MailError('invalid_args', '发送请求无效。')
         const checked = validateMailDraft(raw.draft)
         if (!checked.ok) throw new MailError('invalid_args', checked.error)
@@ -255,13 +266,13 @@ export class MailClient {
             }
             const receipt = await this.drafts.receipt(owner, raw.requestId)
             if (receipt && receipt.fingerprint !== fingerprint) throw new MailError('invalid_args', '发送内容已变化，请重新打开草稿后发送。')
-            if (receipt?.state === 'sent') {
+            if (receipt?.state === 'sent' && receipt.result) {
                 try {
                     if (this.drafts.fingerprint(await this.drafts.get(draft.id)) === fingerprint) this.drafts.remove(draft.id)
                 } catch (error) {
                     if (!(error instanceof MailError) || error.code !== 'not_found') throw error
                 }
-                return receipt.result!
+                return receipt.result
             }
             if (receipt && receipt.state !== 'failed') return receipt.result ?? {
                 status: 'unknown',
@@ -312,7 +323,7 @@ export class MailClient {
                 try {
                     await this.imap(owner, account.id, false, async (client, stored) => {
                         const folders = await this.listFolders(client, stored),
-                            sent = this.chooseFolders(folders, 'sent')[0]
+                            sent = this.chooseFolders(folders, 'sent').at(0)
                         if (!sent) throw new Error()
                         await client.mailboxOpen(sent.path, {readOnly: true})
                         const copies = await client.search({header: {'Message-ID': prepared.messageId}}, {uid: true})
@@ -336,7 +347,7 @@ export class MailClient {
     private async imap<T>(owner: string, id: string, agent: boolean,
                           work: (client: ImapFlow, account: StoredMailAccount, signal: AbortSignal) => Promise<T>, external?: AbortSignal) {
         return this.accounts.withAccount(owner, id, agent, async (account, signal) => {
-            const client = this.factory(mailConnectionOptions(account)), abort = () => client.close()
+            const client = this.factory(mailConnectionOptions(account)), abort = () => { client.close(); }
             client.on('error', () => {
             });
             signal.addEventListener('abort', abort, {once: true})
@@ -362,13 +373,13 @@ export class MailClient {
 
     private async listFolders(client: ImapFlow, account: StoredMailAccount): Promise<MailFolder[]> {
         const rows = await client.list({statusQuery: {messages: true, unseen: true}})
-        return resolveMailFolders(rows.filter(folder => folder.path && folder.path.length <= 1000 && !/[\x00-\x1f\x7f]/.test(folder.path))
+        return resolveMailFolders(rows.filter(folder => folder.path && folder.path.length <= 1000 && !asciiControl.test(folder.path))
             .map(folder => ({
                 accountId: account.id,
                 path: folder.path,
                 name: folder.name || folder.path,
                 delimiter: folder.delimiter || null,
-                selectable: !folder.flags?.has('\\Noselect'),
+                selectable: !folder.flags.has('\\Noselect'),
                 specialUse: folder.specialUse ?? null,
                 messages: folder.status?.messages ?? null,
                 unread: folder.status?.unseen ?? null

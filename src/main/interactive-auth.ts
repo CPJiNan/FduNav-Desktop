@@ -13,9 +13,9 @@ export async function completeInteractiveAuthentication(
     const target = validateUrl(challenge.target)
     const targetOrigin = new URL(target).origin
     const browserSession = session.fromPartition(`fdunav-auth-${randomUUID()}`, {cache: false})
-    browserSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
+    browserSession.setPermissionRequestHandler((_contents, _permission, callback) => { callback(false); })
     browserSession.setPermissionCheckHandler(() => false)
-    browserSession.on('will-download', event => event.preventDefault())
+    browserSession.on('will-download', event => { event.preventDefault(); })
     let window: BrowserWindow | undefined
     try {
         for (const cookie of browserCookies(jar)) await browserSession.cookies.set(cookie)
@@ -33,23 +33,22 @@ export async function completeInteractiveAuthentication(
         authWindow.setMenu(null)
         return await new Promise<CookieJar>((resolve, reject) => {
             const controller = new AbortController()
-            let settled = false
             let checking = false
             const finish = (error?: AuthError, cookies?: CookieJar) => {
-                if (settled) return
-                settled = true
-                clearTimeout(timer)
+                if (controller.signal.aborted) return
                 controller.abort()
+                clearTimeout(timer)
                 parent?.removeListener('closed', cancel)
                 if (!authWindow.isDestroyed()) authWindow.destroy()
-                if (error) reject(error)
-                else resolve(cookies!)
+                if (error instanceof Error) reject(error)
+                else if (cookies) resolve(cookies)
+                else reject(new AuthError('未能完成学校身份验证，请重试。'))
             }
-            const cancel = () => finish(new AuthError('已取消学校身份验证。'))
-            const timer = setTimeout(() => finish(new AuthError('学校身份验证超时，请重新登录。')), 5 * 60_000)
+            const cancel = () => { finish(new AuthError('已取消学校身份验证。')); }
+            const timer = setTimeout(() => { finish(new AuthError('学校身份验证超时，请重新登录。')); }, 5 * 60_000)
             parent?.once('closed', cancel)
             authWindow.once('closed', cancel)
-            authWindow.webContents.on('render-process-gone', () => finish(new AuthError('认证窗口异常退出，请重试。')))
+            authWindow.webContents.on('render-process-gone', () => { finish(new AuthError('认证窗口异常退出，请重试。')); })
 
             const allowed = (value: string) => {
                 try {
@@ -77,13 +76,13 @@ export async function completeInteractiveAuthentication(
             })
 
             const checkSession = async () => {
-                if (settled || checking || authWindow.isDestroyed() || authWindow.webContents.isLoading()) return
+                if (controller.signal.aborted || checking || authWindow.isDestroyed() || authWindow.webContents.isLoading()) return
                 const current = authWindow.webContents.getURL()
                 if (!allowed(current) || new URL(current).origin !== targetOrigin) return
                 checking = true
                 try {
                     const cookies = await browserCookieJar(await browserSession.cookies.get({}))
-                    if (settled) return
+                    controller.signal.throwIfAborted()
                     const transport = new FudanTransport(cookies, AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]))
                     if (!await verify(transport)) {
                         throw new AuthError('认证后未能建立目标网站会话，请重新登录。')

@@ -34,7 +34,7 @@ import type {
 const daily: import('../shared/daily-report').DailyAPI = {
     view: date => ipcRenderer.invoke('daily:view', date),
     onChanged: callback => {
-        const listener = () => callback()
+        const listener = () => { callback(); }
         ipcRenderer.on('daily:changed', listener)
         return () => ipcRenderer.removeListener('daily:changed', listener)
     },
@@ -111,7 +111,7 @@ const chat: ChatAPI = {
     decideSummary: (turnId, requestId, allow) => ipcRenderer.invoke('chat:decide-summary', {turnId, requestId, allow}),
     decideAction: (turnId, requestId, allow) => ipcRenderer.invoke('chat:decide-action', {turnId, requestId, allow}),
     onChanged: callback => {
-        const listener = (_event: IpcRendererEvent, state: ChatPushState) => callback(state)
+        const listener = (_event: IpcRendererEvent, state: ChatPushState) => { callback(state); }
         ipcRenderer.on('chat:changed', listener)
         return () => ipcRenderer.removeListener('chat:changed', listener)
     },
@@ -137,7 +137,7 @@ const generalSettings: GeneralSettingsAPI = {
     setCloseAction: action => ipcRenderer.invoke('settings:set-close-action', action),
     setSidebar: items => ipcRenderer.invoke('settings:set-sidebar', items),
     onSidebarChanged: callback => {
-        const listener = (_event: IpcRendererEvent, items: SidebarItem[]) => callback(items)
+        const listener = (_event: IpcRendererEvent, items: SidebarItem[]) => { callback(items); }
         ipcRenderer.on('settings:sidebar-changed', listener)
         return () => ipcRenderer.removeListener('settings:sidebar-changed', listener)
     },
@@ -220,7 +220,7 @@ const messagePreferences: MessagePreferencesAPI = {
     get: () => ipcRenderer.invoke('preferences:get-messages'),
     save: input => ipcRenderer.invoke('preferences:set-messages', input),
     onChanged: callback => {
-        const listener = (_event: IpcRendererEvent, value: MessagePreferences) => callback(value)
+        const listener = (_event: IpcRendererEvent, value: MessagePreferences) => { callback(value); }
         ipcRenderer.on('preferences:messages-changed', listener)
         return () => ipcRenderer.removeListener('preferences:messages-changed', listener)
     },
@@ -232,12 +232,12 @@ const notices: NoticesAPI = {
         const listener = (_event: IpcRendererEvent, state: {
             username: string | null;
             unread: boolean
-        }) => callback(state)
+        }) => { callback(state); }
         ipcRenderer.on('notices:unread-changed', listener)
         return () => ipcRenderer.removeListener('notices:unread-changed', listener)
     },
     onChanged: callback => {
-        const listener = () => callback()
+        const listener = () => { callback(); }
         ipcRenderer.on('notices:changed', listener)
         return () => ipcRenderer.removeListener('notices:changed', listener)
     },
@@ -251,7 +251,7 @@ const notices: NoticesAPI = {
     markManyRead: notices => ipcRenderer.invoke('notices:mark-many-read', notices),
     setRelevance: (notice, relevance) => ipcRenderer.invoke('notices:set-relevance', {...notice, relevance}),
     onSummaryQueueChanged: callback => {
-        const listener = (_event: IpcRendererEvent, tasks: SummaryTask[]) => callback(tasks)
+        const listener = (_event: IpcRendererEvent, tasks: SummaryTask[]) => { callback(tasks); }
         ipcRenderer.on('notices:summary-queue-changed', listener)
         return () => ipcRenderer.removeListener('notices:summary-queue-changed', listener)
     },
@@ -286,7 +286,7 @@ const plugins: PluginManagerAPI = {
     installFromArchive: () => ipcRenderer.invoke('plugins:install-archive'),
     installFromUrl: url => ipcRenderer.invoke('plugins:install-url', url),
     onDownloadProgress: callback => {
-        const listener = (_event: IpcRendererEvent, progress: PluginDownloadProgress) => callback(progress)
+        const listener = (_event: IpcRendererEvent, progress: PluginDownloadProgress) => { callback(progress); }
         ipcRenderer.on('plugins:download-progress', listener)
         return () => ipcRenderer.removeListener('plugins:download-progress', listener)
     },
@@ -295,7 +295,7 @@ const plugins: PluginManagerAPI = {
     remove: id => ipcRenderer.invoke('plugins:remove', id),
     openManager: options => ipcRenderer.invoke('plugins:open-manager', options),
     onOpenManager: callback => {
-        const listener = (_event: IpcRendererEvent, options: OpenPluginManagerEvent) => callback(options)
+        const listener = (_event: IpcRendererEvent, options: OpenPluginManagerEvent) => { callback(options); }
         ipcRenderer.on('plugins:open-manager', listener)
         return () => ipcRenderer.removeListener('plugins:open-manager', listener)
     },
@@ -377,12 +377,12 @@ const pluginSecrets: PluginSecretsBridge = {
 contextBridge.exposeInMainWorld('pluginSecrets', pluginSecrets)
 
 const windowControls: WindowControlsAPI = {
-    minimize: () => ipcRenderer.send('window:minimize'),
-    toggleMaximize: () => ipcRenderer.send('window:toggle-maximize'),
-    close: () => ipcRenderer.send('window:close'),
+    minimize: () => { ipcRenderer.send('window:minimize'); },
+    toggleMaximize: () => { ipcRenderer.send('window:toggle-maximize'); },
+    close: () => { ipcRenderer.send('window:close'); },
     isMaximized: (): Promise<boolean> => ipcRenderer.invoke('window:is-maximized'),
     onMaximizedChanged: (callback: (maximized: boolean) => void) => {
-        const listener = (_event: IpcRendererEvent, maximized: boolean) => callback(maximized)
+        const listener = (_event: IpcRendererEvent, maximized: boolean) => { callback(maximized); }
         ipcRenderer.on('window:maximized-changed', listener)
         return () => ipcRenderer.removeListener('window:maximized-changed', listener)
     },

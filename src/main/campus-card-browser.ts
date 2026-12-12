@@ -12,9 +12,9 @@ const cardOrigin = new URL(entryUrl).origin
 
 export async function readCampusCardWithBrowser(jar: CookieJar, interactive: boolean, parent?: BrowserWindow) {
     const reader = session.fromPartition(`fdunav-card-${randomUUID()}`, {cache: false})
-    reader.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
+    reader.setPermissionRequestHandler((_contents, _permission, callback) => { callback(false); })
     reader.setPermissionCheckHandler(() => false)
-    reader.on('will-download', event => event.preventDefault())
+    reader.on('will-download', event => { event.preventDefault(); })
     let window: BrowserWindow | undefined
     try {
         for (const cookie of browserCookies(jar)) await reader.cookies.set(cookie)
@@ -48,13 +48,14 @@ export async function readCampusCardWithBrowser(jar: CookieJar, interactive: boo
                 clearInterval(poll)
                 parent?.removeListener('closed', cancel)
                 if (!cardWindow.isDestroyed()) cardWindow.destroy()
-                if (error) reject(error)
-                else resolve(result!)
+                if (error instanceof Error) reject(error)
+                else if (result) resolve(result)
+                else reject(new AuthError('未能完成学校身份验证，请重试。'))
             }
-            const cancel = () => finish(new AuthError('已取消校园卡身份验证。'))
+            const cancel = () => { finish(new AuthError('已取消校园卡身份验证。')); }
             const timeout = interactive
-                ? setTimeout(() => finish(new AuthError('校园卡身份验证超时，请重新刷新。')), 300_000)
-                : setTimeout(() => finish(new AuthError('校园卡查询超时，请点击刷新重试。')), 30_000)
+                ? setTimeout(() => { finish(new AuthError('校园卡身份验证超时，请重新刷新。')); }, 300_000)
+                : setTimeout(() => { finish(new AuthError('校园卡查询超时，请点击刷新重试。')); }, 30_000)
             const allowed = (url: string) => {
                 try {
                     validateUrl(url);
@@ -69,8 +70,9 @@ export async function readCampusCardWithBrowser(jar: CookieJar, interactive: boo
                     if (!settled && error?.code !== 'ERR_ABORTED') finish(new AuthError('无法加载校园卡网站，请检查网络后重试。'))
                 })
             }
+            const closed = () => settled || cardWindow.isDestroyed()
             const check = async () => {
-                if (settled || checking || !ready || cardWindow.isDestroyed()) return
+                if (checking || !ready || closed()) return
                 const current = cardWindow.webContents.getURL()
                 if (!allowed(current)) return
                 if (isAuthUrl(current)) {
@@ -90,7 +92,7 @@ export async function readCampusCardWithBrowser(jar: CookieJar, interactive: boo
                 cardSince ||= Date.now()
                 try {
                     const html: unknown = await cardWindow.webContents.executeJavaScript('document.documentElement.outerHTML')
-                    if (settled || cardWindow.isDestroyed() || cardWindow.webContents.getURL() !== current) return
+                    if (closed() || cardWindow.webContents.getURL() !== current) return
                     if (typeof html !== 'string') return
                     let balance: string
                     try {
@@ -107,7 +109,7 @@ export async function readCampusCardWithBrowser(jar: CookieJar, interactive: boo
                     const cookies = await browserCookieJar(await reader.cookies.get({}))
                     finish(undefined, {balance, jar: cookies})
                 } catch {
-                    if (!settled && Date.now() - cardSince >= 10_000) finish(new AuthError('无法读取校园卡页面，请刷新重试。'))
+                    if (!closed() && Date.now() - cardSince >= 10_000) finish(new AuthError('无法读取校园卡页面，请刷新重试。'))
                 } finally {
                     checking = false
                 }
@@ -135,7 +137,7 @@ export async function readCampusCardWithBrowser(jar: CookieJar, interactive: boo
             cardWindow.webContents.on('did-navigate-in-page', () => {
                 void check()
             })
-            cardWindow.webContents.on('render-process-gone', () => finish(new AuthError('校园卡认证窗口异常退出，请重试。')))
+            cardWindow.webContents.on('render-process-gone', () => { finish(new AuthError('校园卡认证窗口异常退出，请重试。')); })
             cardWindow.webContents.on('did-fail-load', (_event, code, _description, _url, mainFrame) => {
                 if (mainFrame && code !== -3) finish(new AuthError('无法加载校园卡网站，请检查网络后重试。'))
             })

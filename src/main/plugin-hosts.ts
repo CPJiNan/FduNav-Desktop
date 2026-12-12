@@ -1,17 +1,25 @@
+import {validHostLabel} from '../shared/hostname.ts'
 import {isIP} from 'node:net'
 
-const wildcards: Record<string, (url: URL) => boolean> = {
-    'https://*.fudan.edu.cn': url => !url.port && url.hostname.endsWith('.fudan.edu.cn'),
-    'https://*.fduhole.com': url => !url.port && url.hostname.endsWith('.fduhole.com')
+const wildcards = new Map([
+    ['https://*.fudan.edu.cn', isFudanHost],
+    ['https://*.fduhole.com', isFduholeHost]
+])
+
+function validHostname(hostname: string) {
+    const labels = hostname.split('.')
+    const tld = labels.pop()
+    return !!tld && /^[a-z]{2,63}$/.test(tld) && labels.length > 0 &&
+        labels.every(validHostLabel)
 }
 
 export function isHostPermission(value: unknown): value is string {
     if (typeof value !== 'string' || value.length > 300) return false
-    if (Object.hasOwn(wildcards, value)) return true
+    if (wildcards.has(value)) return true
     try {
         const url = new URL(value)
         return url.protocol === 'https:' && url.origin === value && !isIP(url.hostname) &&
-            /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(url.hostname) &&
+            validHostname(url.hostname) &&
             !url.hostname.endsWith('.localhost') && !url.hostname.endsWith('.local')
     } catch {
         return false
@@ -29,7 +37,7 @@ export function isFduholeHost(hostname: string) {
 export function checkedTarget(input: string, hosts: readonly string[]) {
     const url = new URL(input)
     if (url.username || url.password || url.protocol !== 'https:' ||
-        !hosts.some(rule => rule === url.origin || wildcards[rule]?.(url))) {
+        !hosts.some(rule => rule === url.origin || (!url.port && wildcards.get(rule)?.(url.hostname)))) {
         throw new Error('目标地址超出插件授权范围')
     }
     return url

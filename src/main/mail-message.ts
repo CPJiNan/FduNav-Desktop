@@ -1,12 +1,13 @@
+import {asciiControl} from '../shared/control-characters.ts'
 import type {FetchMessageObject, ImapFlow, MessageAddressObject, MessageStructureObject} from 'imapflow'
 import sanitizeHtml from 'sanitize-html'
 import {load} from 'cheerio'
 import type {MailAttachment, MailItem, MailMessage} from '../shared/mail'
 import type {StoredMailAccount} from './mail-accounts'
-import {cleanMailText, mailHtmlToText} from './mail-imap'
-import {MailError} from './mail-errors'
+import {cleanMailText, mailHtmlToText} from './mail-imap.ts'
+import {MailError} from './mail-errors.ts'
 
-export const mailHeader = (value: unknown, limit = 1000) => String(value ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, limit)
+export const mailHeader = (value: unknown, limit = 1000) => String(value ?? '').replace(/[^\x20-\x7e\x80-\uffff]/g, ' ').trim().slice(0, limit)
 export const mailAddressList = (addresses?: MessageAddressObject[]) => (addresses ?? []).map(item => item.address).filter((value): value is string => !!value && value.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value))
 
 export function mailReference(accountId: string, folder: string, validity: string, uid: number) {
@@ -20,7 +21,7 @@ export function parseMailReference(id: unknown) {
     const folder = match ? Buffer.from(match[2], 'base64url').toString('utf8') : 'INBOX'
     const accountId = match?.[1] ?? legacy?.[1], validity = match?.[3] ?? legacy?.[2],
         uid = Number(match?.[4] ?? legacy?.[3])
-    if (!accountId || !validity || !Number.isInteger(uid) || uid < 1 || uid > 4294967295 || !folder || folder.length > 1000 || /[\x00-\x1f\x7f]/.test(folder)) throw new MailError('invalid_args', '邮件引用无效，请重新选择邮件。')
+    if (!accountId || !validity || !Number.isInteger(uid) || uid < 1 || uid > 4294967295 || !folder || folder.length > 1000 || asciiControl.test(folder)) throw new MailError('invalid_args', '邮件引用无效，请重新选择邮件。')
     return {accountId, folder, validity, uid}
 }
 
@@ -160,9 +161,10 @@ export async function presentMailMessage(client: ImapFlow, account: StoredMailAc
     let originalHtml = html.join('\n')
     const inline = structureParts(message.bodyStructure).filter(part => part.id && part.part && /^image\/(?:png|jpeg|gif|webp)$/i.test(part.type) && (part.size ?? Infinity) < 1048576)
     for (const part of inline.slice(0, 4)) {
-        const cid = part.id!.replace(/^<|>$/g, '')
+        if (!part.id || !part.part) continue
+        const cid = part.id.replace(/^<|>$/g, '')
         if (!originalHtml.includes('cid:' + cid)) continue
-        const result = await downloadMailPart(client, message.uid, part.part!, 1048576, signal)
+        const result = await downloadMailPart(client, message.uid, part.part, 1048576, signal)
         if (!result.truncated) originalHtml = originalHtml.split('cid:' + cid).join('data:' + part.type + ';base64,' + result.data.toString('base64'))
     }
     const sanitized = sanitizeMailHtml(originalHtml), envelope = message.envelope

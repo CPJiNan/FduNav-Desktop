@@ -29,7 +29,9 @@ export function parseNotices(html: string, baseUrl: string, sourceId: SourceId,
         }
         let url: URL
         try {
-            url = new URL(link.attr('href')!, baseUrl)
+            const href = link.attr('href')
+            if (!href) return
+            url = new URL(href, baseUrl)
         } catch {
             return
         }
@@ -69,7 +71,9 @@ export function discoverNoticeLists(html: string, baseUrl: string): string[] {
         }
         if (!matched) return
         try {
-            const url = new URL(link.attr('href')!, base)
+            const href = link.attr('href')
+            if (!href) return
+            const url = new URL(href, base)
             url.hash = ''
             if (url.origin === base.origin && url.href !== base.href && !url.username && !url.password &&
                 !/page\.htm|\.(?:pdf|docx?|xlsx?|zip)$/i.test(url.pathname)) candidates.add(url.href)

@@ -17,7 +17,7 @@ import type {registerNoticeHandlers} from './notices'
 import type {ChatTool} from './llm-connection'
 import {MailError, type MailService} from './mail-service'
 import {researchTools} from './research-tools'
-import {parseToolArguments} from './tool-args'
+import {ownField, parseToolArguments} from './tool-args'
 
 type Fields = Record<string, unknown>
 const str = (description: string) => ({type: 'string', description})
@@ -111,7 +111,7 @@ export const chatTools: ChatTool[] = [
     ...researchTools,
 ]
 
-export function configuredChatTools(descriptions: Record<ChatToolName, string>,
+export function configuredChatTools(descriptions: Partial<Record<ChatToolName, string>>,
                                     allowed?: (name: string) => boolean): ChatTool[] {
     return chatTools.filter(item => !allowed || allowed(item.function.name)).map(item => ({
         ...item, function: {
@@ -194,8 +194,7 @@ export function presentAction(action: ChatAction) {
 }
 
 function changedFields(before: object, after: object) {
-    const values = before as Record<string, unknown>
-    return Object.fromEntries(Object.entries(after).filter(([key, value]) => key !== 'id' && value !== values[key]))
+    return Object.fromEntries(Object.entries(after).filter(([key, value]) => key !== 'id' && value !== ownField(before, key)))
 }
 
 export function presentActionResult(action: ChatAction, result: CalendarEvent | Todo | Memory | undefined) {
@@ -206,7 +205,7 @@ export function presentActionResult(action: ChatAction, result: CalendarEvent | 
 }
 
 function textArg(args: Fields, key: string, required = false, max = 500): string {
-    const value = args[key]
+    const value = ownField(args, key)
     if (value === undefined && !required) return ''
     if (typeof value !== 'string' || value.length > max || (required && !value.trim())) throw new ToolError('invalid_args', `${key} 参数无效。`)
     return value.trim()
@@ -357,13 +356,14 @@ export function createChatToolRunner(db: AppDatabase, username: string,
                 `${item.title} ${item.location} ${item.notes}`.toLocaleLowerCase().includes(query))
                 .map(event => ({...event, kind: 'event' as const, readOnly: false, event}))
             const courses = calendarOccurrences(timetable, [], from || '1900-01-01', to || '2100-12-31')
-                .filter(item => `${item.title} ${item.location} ${item.course!.teachers.join(' ')}`.toLocaleLowerCase().includes(query))
+                .filter((item): item is typeof item & {course: NonNullable<typeof item.course>} => !!item.course)
+                .filter(item => `${item.title} ${item.location} ${item.course.teachers.join(' ')}`.toLocaleLowerCase().includes(query))
                 .map(occurrence => ({
                     kind: 'course' as const, readOnly: true, id: occurrence.key, title: occurrence.title,
                     startDate: occurrence.date, endDate: occurrence.date, startTime: timeLabel(occurrence.startMinute),
                     endTime: timeLabel(occurrence.endMinute), allDay: false, location: occurrence.location,
-                    teachers: occurrence.course!.teachers, startUnit: occurrence.course!.startUnit,
-                    endUnit: occurrence.course!.endUnit, occurrence
+                    teachers: occurrence.course.teachers, startUnit: occurrence.course.startUnit,
+                    endUnit: occurrence.course.endUnit, occurrence
                 }))
             const items = [...events, ...courses]
                 .sort((a, b) => a.startDate.localeCompare(b.startDate) || Number(b.allDay) - Number(a.allDay) ||
@@ -443,7 +443,10 @@ export function createChatToolRunner(db: AppDatabase, username: string,
         }
         if (name === 'update_event') {
             const before = getEvent(input)
-            const pick = <T>(key: string, fallback: T): T => (input[key] === undefined ? fallback : input[key] as T)
+            const pick = (key: string, fallback: unknown) => {
+                const value = ownField(input, key)
+                return value === undefined ? fallback : value
+            }
             const checked = validateCalendarEvent({
                 title: pick('title', before.title),
                 startDate: pick('startDate', before.startDate), endDate: pick('endDate', before.endDate),

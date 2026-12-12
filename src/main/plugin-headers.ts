@@ -25,14 +25,15 @@ export function responseHeaderNames(input: unknown): string[] {
 }
 
 export function pickResponseHeaders(headers: Record<string, unknown>, names: readonly string[]): Record<string, string> {
-    const normalized: Record<string, unknown> = Object.create(null)
-    for (const [key, value] of Object.entries(headers)) normalized[key.toLowerCase()] = value
-    const result: Record<string, string> = {}
+    const normalized = new Map<string, unknown>()
+    for (const [key, value] of Object.entries(headers)) normalized.set(key.toLowerCase(), value)
+    const result = new Map<string, string>()
     for (const name of names) {
-        const value = normalized[name]
-        if (Array.isArray(value)) result[name] = value.filter(item => typeof item === 'string').join(', ')
-        else if (typeof value === 'string') result[name] = value
-        else if (typeof value === 'number') result[name] = String(value)
+        if (!safeResponseHeaders.has(name)) continue
+        const value = normalized.get(name)
+        if (Array.isArray(value)) result.set(name, value.filter(item => typeof item === 'string').join(', '))
+        else if (typeof value === 'string') result.set(name, value)
+        else if (typeof value === 'number') result.set(name, String(value))
     }
-    return result
+    return Object.fromEntries(result)
 }

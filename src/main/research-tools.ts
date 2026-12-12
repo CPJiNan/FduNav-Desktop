@@ -14,7 +14,7 @@ import {CampusBudget, type CampusPost, type CampusResearchService, type CourseRe
 import type {CampusAuthService} from './campus-auth'
 import {ResearchError} from './research-error'
 import {readWebPage} from './research-reader'
-import {parseToolArguments} from './tool-args'
+import {ownField, parseToolArguments} from './tool-args'
 import {searchWeb} from './web-search'
 import {awaitWithAbort} from './abortable'
 
@@ -93,7 +93,7 @@ function toolError(error: unknown): ToolError {
 }
 
 function textArg(input: Fields, key: string, required = false, max = 500): string {
-    const value = input[key]
+    const value = ownField(input, key)
     if (value === undefined) {
         if (required) throw new ToolError('invalid_args', `缺少 ${key}。`)
         return ''
@@ -149,7 +149,7 @@ export function createResearchToolRunner(context: ResearchToolContext): Research
 
     function remember(source: ResearchSource) {
         const index = sources.findIndex(item => item.id === source.id)
-        if (index >= 0) sources[index] = source
+        if (index >= 0) sources.splice(index, 1, source)
         else sources.push(source)
     }
 

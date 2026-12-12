@@ -8,7 +8,10 @@ export function readSidebarItems(): SidebarItem[] {
 }
 
 export function applySidebarItems(items: SidebarItem[]) {
-    if (items.length === current.length && items.every((item, i) => item.id === current[i].id && item.enabled === current[i].enabled)) return
+    if (items.length === current.length && items.every((item, i) => {
+        const previous = current.at(i)
+        return item.id === previous?.id && item.enabled === previous.enabled
+    })) return
     current = items
     for (const listener of listeners) listener(current)
 }

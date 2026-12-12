@@ -7,15 +7,15 @@ export class MailError extends Error {
 
 export function safeMailError(error: unknown, action = '访问邮箱'): MailError {
     if (error instanceof MailError) return error
-    const v = error as {
+    const v = (error ?? {}) as {
         authenticationFailed?: boolean;
         code?: unknown;
         responseText?: unknown;
         responseStatus?: unknown;
         serverResponseCode?: unknown
     }
-    const code = typeof v?.code === 'string' ? v.code : ''
-    if (v?.authenticationFailed || /AUTH|EAUTH|LOGIN/i.test(code)) {
+    const code = typeof v.code === 'string' ? v.code : ''
+    if (v.authenticationFailed || /AUTH|EAUTH|LOGIN/i.test(code)) {
         const reply = typeof v.responseText === 'string' ? v.responseText.slice(0, 8192) : ''
         let reason = '请确认已开启 IMAP/SMTP，并核对密码或授权码。'
         if (/too many (?:login |authentication )?(?:attempts|connections)|rate[ -]?limit|登录过于频繁/i.test(reply)) reason = '登录尝试过于频繁，请稍后再试。'

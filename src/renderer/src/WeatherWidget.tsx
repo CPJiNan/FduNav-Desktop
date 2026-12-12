@@ -51,7 +51,7 @@ function campusNotes(campuses: WeatherCampus[]) {
 
 function CampusWeather({campus}: { campus: WeatherCampus }) {
     const current = campus.days[0]
-    const next = campus.days[1]
+    const next = campus.days.at(1)
     const wind = [current.windDirection, current.windLevel].filter(Boolean).join(' ')
     return <article className="dashboard-weather-campus" aria-label={`${campus.name}天气`}>
         <div className="dashboard-weather-campus-heading">

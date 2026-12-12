@@ -302,8 +302,8 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
     }
 
     handle('decide', async (user, input) => {
-        const v = input as { ids: string[]; state: string }
-        if (!['ignored', 'pending'].includes(v?.state)) throw new Error('事项状态无效。')
+        const v = input as { ids: string[]; state: string } | null
+        if (!v || !['ignored', 'pending'].includes(v.state)) throw new Error('事项状态无效。')
         const opts = settings(user)
         const check = sessionCheck(user, opts)
         const groups = await sourceGroups(opts.sources, check)
@@ -531,7 +531,7 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                 try {
                     const requestSignal = AbortSignal.any([signal, llm.getRequestSignal()])
 
-                    async function ask(prompt: string, data: unknown) {
+                    const ask = async (prompt: string, data: unknown) => {
                         check()
                         checkProfile()
                         const raw = await awaitWithAbort(complete(connection, [{role: 'system', content: prompt}, {
@@ -611,11 +611,11 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                             completed: todo?.completed,
                             sources: citations.map(c => c.label)
                         }))
-                    }) as { overview: string; advice: Advice[] }
+                    }) as { overview?: unknown; advice?: (Advice | null)[] } | null
                     if (typeof summary?.overview !== 'string' || !Array.isArray(summary.advice)) throw new Error('综合建议格式无效。')
                     summaryItems = items
                     overview = summary.overview.replaceAll('·', ' ')
-                    advice = summary.advice.filter(a => a && typeof a.text === 'string' && typeof a.itemId === 'string' &&
+                    advice = summary.advice.filter((a): a is Advice => a !== null && typeof a.text === 'string' && typeof a.itemId === 'string' &&
                         (!a.itemId || items.some(i => i.id === a.itemId))).map(a => ({
                         ...a,
                         text: a.text.replaceAll('·', ' '),

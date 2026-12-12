@@ -97,7 +97,8 @@ export class PluginWidgetManager {
         const value = record(input)
         const entry = this.entry(pluginId, value.id)
         if (action === 'getState') return this.state(entry)
-        if (owner && (owner.preferences.locked || !owner.preferences.visible)) throw new Error('组件已锁定。')
+        const ownerUnavailable = () => owner && (owner.preferences.locked || !owner.preferences.visible)
+        if (ownerUnavailable()) throw new Error('组件已锁定。')
         if (action === 'open' || action === 'show') return this.show(entry)
         if (action === 'setLocked') {
             if (typeof value.locked !== 'boolean') throw new Error('锁定状态无效。')
@@ -110,7 +111,7 @@ export class PluginWidgetManager {
                 const result = await (window && !window.isDestroyed() ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options))
                 this.manifest(pluginId)
                 if (!this.current(entry) || (sender && sender.isDestroyed()) ||
-                    (owner && (!sender || !this.current(owner) || owner.preferences.locked || !owner.preferences.visible || this.owner(sender) !== owner))) {
+                    (owner && (!this.current(owner) || ownerUnavailable() || this.owner(sender) !== owner))) {
                     throw new Error('桌面组件状态已变化。')
                 }
                 if (result.response !== 1) return this.state(entry)

@@ -101,7 +101,7 @@ async function requestSource(value: string, kind: 'page' | 'pdf' | 'image', refe
                     resolve({bytes: Buffer.concat(chunks), type})
                 })
             })
-            req.on('error', () => reject(new Error('连接来源网站失败或超时。')))
+            req.on('error', () => { reject(new Error('连接来源网站失败或超时。')); })
             req.end()
         })
         if (response.location) {

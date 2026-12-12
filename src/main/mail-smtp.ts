@@ -21,7 +21,7 @@ const smtpFactory: SmtpFactory = options => nodemailer.createTransport(options)
 
 export async function verifyMailSmtp(account: StoredMailAccount, signal: AbortSignal, factory: SmtpFactory = smtpFactory) {
     signal.throwIfAborted()
-    const transport = factory(smtpConnectionOptions(account)), abort = () => transport.close()
+    const transport = factory(smtpConnectionOptions(account)), abort = () => { transport.close(); }
     signal.addEventListener('abort', abort, {once: true})
     try {
         await transport.verify();
@@ -69,7 +69,7 @@ export async function prepareMailMessage(account: StoredMailAccount, draft: Mail
 export async function deliverMail(account: StoredMailAccount, message: Awaited<ReturnType<typeof prepareMailMessage>>, signal: AbortSignal, factory: SmtpFactory = smtpFactory) {
     if (signal.aborted) throw new MailError('transient', '邮件尚未提交，发送请求已取消。')
     const transport = factory(smtpConnectionOptions(account))
-    const abort = () => transport.close()
+    const abort = () => { transport.close(); }
     signal.addEventListener('abort', abort, {once: true})
     try {
         const result = await transport.sendMail({raw: message.raw, envelope: message.envelope})
@@ -77,7 +77,7 @@ export async function deliverMail(account: StoredMailAccount, message: Awaited<R
         return {accepted: result.accepted.map(String), rejected: result.rejected.map(String)}
     } catch (error) {
         const v = error as { code?: string; responseCode?: number }
-        if (error instanceof MailError || /^(?:EAUTH|EENVELOPE|EDNS)$/.test(v.code ?? '') || (Number.isInteger(v.responseCode) && v.responseCode! >= 400 && v.responseCode! <= 599)) throw safeMailError(error, '发送邮件')
+        if (error instanceof MailError || /^(?:EAUTH|EENVELOPE|EDNS)$/.test(v.code ?? '') || (typeof v.responseCode === 'number' && Number.isInteger(v.responseCode) && v.responseCode >= 400 && v.responseCode <= 599)) throw safeMailError(error, '发送邮件')
         throw new MailError('send_unknown', '发送结果尚未确认，请先检查“已发送”，不要重复发送。')
     } finally {
         signal.removeEventListener('abort', abort)

@@ -22,7 +22,7 @@ import {
     readExamPage as readExamPageFromBrowser,
     readMyFudanPage as readMyFudanPageFromBrowser
 } from './authenticated-page'
-import type {AccountState, LoginInput, Result, Theme} from '../shared/accounts'
+import type {AccountState, Result} from '../shared/accounts'
 import type {Timetable, TimetableCourse} from '../shared/timetable'
 import {secureStorage} from './secure-storage'
 import {readCampusCardWithBrowser} from './campus-card-browser'
@@ -78,9 +78,10 @@ export class AccountService {
         return {...this.state}
     }
 
-    async login(input: LoginInput, parent?: BrowserWindow) {
+    async login(input: unknown, parent?: BrowserWindow) {
         return this.exclusive(async () => {
-            if (!input || typeof input.username !== 'string' || typeof input.password !== 'string' ||
+            if (!input || typeof input !== 'object' || !('username' in input) || !('password' in input) ||
+                typeof input.username !== 'string' || typeof input.password !== 'string' ||
                 !input.username.trim() || input.username.length > 128 || !input.password || input.password.length > 1024) {
                 throw new AuthError('请输入有效的学号和密码。')
             }
@@ -119,7 +120,8 @@ export class AccountService {
 
     async verify() {
         return this.exclusive(async () => {
-            if (!this.jar || !this.state.username) throw new AuthError('请先登录账号。')
+            const {username, lastLogin} = this.state
+            if (!this.jar || !username || !lastLogin) throw new AuthError('请先登录账号。')
             try {
                 const valid = await verifySession(new FudanTransport(this.jar))
                 this.state = {
@@ -128,9 +130,9 @@ export class AccountService {
                     message: valid ? '会话有效。' : '登录已过期，请重新登录。'
                 }
                 if (valid) this.db.saveAccount({
-                    username: this.state.username!,
+                    username,
                     target: this.target,
-                    last_login: this.state.lastLogin!,
+                    last_login: lastLogin,
                     cookies: await secureStorage.encrypt(JSON.stringify(this.jar.serializeSync()))
                 })
                 else {
@@ -213,7 +215,7 @@ export class AccountService {
 
     async openCourseReplay(course: TimetableCourse, timetable: Timetable, parent?: BrowserWindow): Promise<void> {
         return this.exclusive(async () => {
-            if (this.state.status !== 'signed-in' || !this.jar || !this.state.username) throw new AuthError('请先登录账号。')
+            if (this.state.status !== 'signed-in' || !this.jar || !this.state.username || !this.state.lastLogin) throw new AuthError('请先登录账号。')
             const key = JSON.stringify([this.state.username, timetable.kind, timetable.semesterId,
                 timetable.updatedAt, timetable.startDate, course.id])
             const knownId = this.replayCourseIds.get(key)
@@ -224,7 +226,7 @@ export class AccountService {
 
             const result = await resolveCourseReplay(course, timetable.startDate, this.state.username, this.jar, parent)
             this.db.saveAccount({
-                username: this.state.username, target: this.target, last_login: this.state.lastLogin!,
+                username: this.state.username, target: this.target, last_login: this.state.lastLogin,
                 cookies: await secureStorage.encrypt(JSON.stringify(result.jar.serializeSync())),
             })
             this.jar = result.jar
@@ -244,10 +246,10 @@ export class AccountService {
 
     async readCampusCardBalance(interactive: boolean, parent?: BrowserWindow): Promise<string> {
         return this.exclusive(async () => {
-            if (this.state.status !== 'signed-in' || !this.jar) throw new AuthError('请先登录账号。')
+            if (this.state.status !== 'signed-in' || !this.jar || !this.state.username || !this.state.lastLogin) throw new AuthError('请先登录账号。')
             const result = await readCampusCardWithBrowser(this.jar, interactive, parent)
             this.db.saveAccount({
-                username: this.state.username!, target: this.target, last_login: this.state.lastLogin!,
+                username: this.state.username, target: this.target, last_login: this.state.lastLogin,
                 cookies: await secureStorage.encrypt(JSON.stringify(result.jar.serializeSync())),
             })
             this.jar = result.jar
@@ -257,8 +259,10 @@ export class AccountService {
 
     async withServiceSession<T>(work: (read: <R>(url: string, parse: (text: string, link?: string) => R) => Promise<R>) => Promise<T>, parent?: BrowserWindow, interactive = true): Promise<T> {
         return this.exclusive(async () => {
-            if (this.state.status !== 'signed-in' || !this.jar) throw new AuthError('请先登录账号。')
-            let jar = CookieJar.deserializeSync(this.jar.serializeSync()!)
+            if (this.state.status !== 'signed-in' || !this.jar || !this.state.username || !this.state.lastLogin) throw new AuthError('请先登录账号。')
+            const serialized = this.jar.serializeSync()
+            if (!serialized) throw new AuthError('无法读取登录会话。')
+            let jar = CookieJar.deserializeSync(serialized)
             const result = await work(async <R>(url: string, parse: (text: string, link?: string) => R): Promise<R> => {
                 let page = await new FudanTransport(jar).request(url)
                 if (isAuthUrl(page.url)) {
@@ -277,7 +281,7 @@ export class AccountService {
                 return parse(page.text, page.link)
             })
             this.db.saveAccount({
-                username: this.state.username!, target: this.target, last_login: this.state.lastLogin!,
+                username: this.state.username, target: this.target, last_login: this.state.lastLogin,
                 cookies: await secureStorage.encrypt(JSON.stringify(jar.serializeSync()))
             })
             this.jar = jar
@@ -309,7 +313,7 @@ export async function registerAccountHandlers(db: AppDatabase, register: Registe
     const service = new AccountService(db)
     await service.initialize()
 
-    function handle<T>(channel: string, action: (input: any, event: BusinessContext) => T | Promise<T>) {
+    function handle<T>(channel: string, action: (input: unknown, event: BusinessContext) => T | Promise<T>) {
         register(channel, async (event, input): Promise<Result<T>> => {
             try {
                 return {ok: true, data: await action(input, event)}
@@ -332,7 +336,7 @@ export async function registerAccountHandlers(db: AppDatabase, register: Registe
     }
 
     handle('account:state', () => service.getState())
-    handle('account:login', async (input: LoginInput, event) => {
+    handle('account:login', async (input, event) => {
         const parent = event.window ?? undefined
         const owner = await changeAccount(event, () => service.login(input, parent))
         try {
@@ -346,8 +350,8 @@ export async function registerAccountHandlers(db: AppDatabase, register: Registe
     handle('account:verify', (_input, event) => changeAccount(event, () => service.verify()))
     handle('account:logout', (_input, event) => changeAccount(event, () => service.logout()))
     handle('preferences:get-theme', () => db.getTheme())
-    handle('preferences:set-theme', (theme: Theme) => {
-        if (!['light', 'dark', 'auto'].includes(theme)) throw new AuthError('主题选项无效。')
+    handle('preferences:set-theme', theme => {
+        if (theme !== 'light' && theme !== 'dark' && theme !== 'auto') throw new AuthError('主题选项无效。')
         db.setTheme(theme)
         return theme
     })

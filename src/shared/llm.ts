@@ -1,3 +1,4 @@
+import {asciiControl} from './control-characters.ts'
 import type {Result} from './accounts'
 import {
     type AdditionalLlmPrompts,
@@ -75,13 +76,13 @@ export const emptyLlmSettings = (): LlmSettings => ({
 export function validateLlmSettings(input: unknown, requireModel = true): Result<LlmSettingsInput> {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return {ok: false, error: 'LLM 设置格式无效。'}
     const value = input as Record<string, unknown>
-    for (const [key, label, max] of [
-        ['chatPrompt', '聊天提示词', 8000],
-        ['connectionTestPrompt', '测试连接提示词', 8000],
-        ['dailyExtractPrompt', '日报提取提示词', dailyExtractPromptMaxLength],
-        ['dailyGenerationPrompt', '日报生成提示词', dailyGenerationPromptMaxLength],
+    for (const [prompt, label, max] of [
+        [value.chatPrompt, '聊天提示词', 8000],
+        [value.connectionTestPrompt, '测试连接提示词', 8000],
+        [value.dailyExtractPrompt, '日报提取提示词', dailyExtractPromptMaxLength],
+        [value.dailyGenerationPrompt, '日报生成提示词', dailyGenerationPromptMaxLength],
     ] as const) {
-        if (typeof value[key] !== 'string' || !value[key].trim() || value[key].length > max) {
+        if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > max) {
             return {ok: false, error: `请输入${label}（最多 ${max} 个字符）。`}
         }
     }
@@ -94,7 +95,7 @@ export function validateLlmSettings(input: unknown, requireModel = true): Result
     const descriptions = value.toolDescriptions as Record<string, unknown>
     const toolDescriptions = {} as Record<ChatToolName, string>
     for (const key of Object.keys(defaultToolDescriptions) as ChatToolName[]) {
-        const description = descriptions[key]
+        const description: unknown = Object.getOwnPropertyDescriptor(descriptions, key)?.value
         if (typeof description !== 'string' || !description.trim() || description.length > 2000) {
             return {ok: false, error: `请输入 ${key} 的工具提示词（最多 2000 个字符）。`}
         }
@@ -120,7 +121,7 @@ export function validateLlmSettings(input: unknown, requireModel = true): Result
     if (/\/(chat\/completions|responses)\/?$/i.test(url.pathname)) {
         return {ok: false, error: '填写的地址不应该带有 /chat/completions 或 /responses。'}
     }
-    if (typeof value.model !== 'string' || (requireModel && !value.model.trim()) || value.model.length > 200 || /[\x00-\x1f\x7f]/.test(value.model)) {
+    if (typeof value.model !== 'string' || (requireModel && !value.model.trim()) || value.model.length > 200 || asciiControl.test(value.model)) {
         return {ok: false, error: '请输入有效的模型名称（最多 200 个字符）。'}
     }
     let responseLimitMiB: number | undefined
@@ -133,7 +134,7 @@ export function validateLlmSettings(input: unknown, requireModel = true): Result
         }
         responseLimitMiB = value.responseLimitMiB
     }
-    if (typeof value.apiKey !== 'string' || value.apiKey.length > 4096 || /[\x00-\x1f\x7f]/.test(value.apiKey) ||
+    if (typeof value.apiKey !== 'string' || value.apiKey.length > 4096 || asciiControl.test(value.apiKey) ||
         typeof value.clearApiKey !== 'boolean' || (value.clearApiKey && value.apiKey.trim())) {
         return {ok: false, error: 'API Key 设置无效。'}
     }

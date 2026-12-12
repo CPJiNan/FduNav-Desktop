@@ -1,3 +1,4 @@
+import {abortError} from './abortable.ts'
 import {randomUUID} from 'node:crypto'
 import {type Notice, type NoticeSummary, type SummaryTask, summaryTaskFinished} from '../shared/notices.ts'
 
@@ -102,7 +103,7 @@ export class SummaryQueue {
                 }
                 try {
                     const cancelled = new Promise<never>((_resolve, reject) => {
-                        abort = () => reject(signal.reason)
+                        abort = () => { reject(abortError(signal.reason)); }
                         signal.addEventListener('abort', abort, {once: true})
                     })
                     const result = await Promise.race([entry.work(signal, stage), cancelled])

@@ -279,7 +279,7 @@ export class AppDatabase {
             const emptySessions = this.getChatSessions(username).filter(item =>
                 this.getChatConversation(item.storageKey) === null && !this.getRunningTurn(item.storageKey))
             const selected = this.db.prepare('SELECT session_id FROM chat_selection WHERE username = ?').get(username)
-            const empty = emptySessions.find(item => item.id === selected?.session_id) ?? emptySessions[0]
+            const empty = emptySessions.find(item => item.id === selected?.session_id) ?? emptySessions.at(0)
             if (empty) {
                 this.selectChatSession(username, empty.id)
                 for (const duplicate of emptySessions) {
@@ -349,7 +349,7 @@ export class AppDatabase {
     }
 
     saveChatTrace(username: string, turnId: string, events: ChatTraceEvent[]) {
-        events.forEach((event, index) => this.saveChatTraceEvent(username, turnId, event, index))
+        events.forEach((event, index) => { this.saveChatTraceEvent(username, turnId, event, index); })
     }
 
     getChatTrace(username: string, turnId: string): ChatTraceEvent[] {
@@ -576,13 +576,14 @@ export class AppDatabase {
                                               COALESCE(SUM(completion_tokens), 0) AS completion,
                                               COALESCE(SUM(elapsed_ms), 0)        AS elapsed
                                        FROM llm_usage
-                                       WHERE username = ?`).get(username)!
+                                       WHERE username = ?`).get(username)
         const last = this.db.prepare('SELECT prompt_tokens FROM llm_usage WHERE username = ? ORDER BY id DESC LIMIT 1').get(username)
-        const steps = this.db.prepare("SELECT COUNT(*) AS steps FROM chat_traces WHERE username = ? AND json_extract(data, '$.kind') = 'tool'").get(username)!
+        const steps = this.db.prepare("SELECT COUNT(*) AS steps FROM chat_traces WHERE username = ? AND json_extract(data, '$.kind') = 'tool'").get(username)
         const cache = this.db.prepare(`SELECT SUM(json_extract(details, '$.cacheHitTokens')) AS hits
                                        FROM chat_traces
                                        WHERE username = ?
-                                         AND json_extract(data, '$.kind') = 'usage'`).get(username)!
+                                         AND json_extract(data, '$.kind') = 'usage'`).get(username)
+        if (!usage || !steps || !cache) throw new Error('无法读取聊天统计。')
         const saved = this.db.prepare('SELECT data FROM chat_conversations WHERE username = ?').get(username)
         const turns = saved ? (JSON.parse(String(saved.data)) as unknown[]).length : 0
         return {
@@ -724,7 +725,7 @@ export class AppDatabase {
     }
 
     getAccount(): SavedAccount | null {
-        return (this.db.prepare('SELECT username, cookies, target, last_login FROM account WHERE id = 1').get() as unknown as SavedAccount) ?? null
+        return (this.db.prepare('SELECT username, cookies, target, last_login FROM account WHERE id = 1').get() as unknown as SavedAccount | undefined) ?? null
     }
 
     getResearchSettings(): SavedResearchSettings | null {
@@ -857,7 +858,7 @@ export class AppDatabase {
     }
 
     getMailDraft(username: string, id: string): Uint8Array | null {
-        return (this.db.prepare('SELECT encrypted_data AS encryptedData FROM mail_drafts WHERE username = ? AND id = ?').get(username, id)?.encryptedData as Uint8Array) ?? null
+        return (this.db.prepare('SELECT encrypted_data AS encryptedData FROM mail_drafts WHERE username = ? AND id = ?').get(username, id)?.encryptedData as Uint8Array | undefined) ?? null
     }
 
     saveMailDraft(username: string, id: string, value: Uint8Array, updatedAt: string) {
@@ -869,7 +870,7 @@ export class AppDatabase {
     }
 
     getMailSend(username: string, id: string): Uint8Array | null {
-        return (this.db.prepare('SELECT encrypted_data AS encryptedData FROM mail_sends WHERE username=? AND id=?').get(username, id)?.encryptedData as Uint8Array) ?? null
+        return (this.db.prepare('SELECT encrypted_data AS encryptedData FROM mail_sends WHERE username=? AND id=?').get(username, id)?.encryptedData as Uint8Array | undefined) ?? null
     }
 
     saveMailSend(username: string, id: string, value: Uint8Array) {
@@ -1115,7 +1116,7 @@ export class AppDatabase {
         })[]
         const items = rows.map(row => ({...row, read: !!row.read}))
         const sources = this.getSources()
-        const updatedAt = sources.filter(source => source.enabled && source.updatedAt).map(source => source.updatedAt!).sort().at(-1) ?? null
+        const updatedAt = sources.flatMap(source => source.enabled && source.updatedAt ? [source.updatedAt] : []).sort().at(-1) ?? null
         return {items, updatedAt, sources}
     }
 
@@ -1204,7 +1205,7 @@ export class AppDatabase {
             summary: string;
             checkedAt: number;
             relevance: string
-        } ?? null
+        } | undefined ?? null
     }
 
     saveNoticeSummary(sourceId: string, url: string, cacheKey: string, model: string, summary: string,

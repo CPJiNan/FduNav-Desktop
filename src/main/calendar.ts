@@ -33,14 +33,14 @@ export function registerCalendarHandlers(db: AppDatabase, accounts: AccountServi
         if (result.data.id && !current) throw new AuthError('日程不存在或已被删除。')
         const event = {...result.data, id: result.data.id ?? randomUUID(), ...(current?.exam && {exam: current.exam})}
         db.saveCalendarEvent(username, event)
-        db.afterCommit(() => reminders.changed(username, event.id))
+        db.afterCommit(() => { reminders.changed(username, event.id); })
         return event
     }
 
     function remove(username: string, input: unknown) {
         if (typeof input !== 'string' || !db.hasCalendarEvent(username, input)) throw new AuthError('日程不存在或已被删除。')
         db.removeCalendarEvent(username, input)
-        db.afterCommit(() => reminders.changed(username, input))
+        db.afterCommit(() => { reminders.changed(username, input); })
         return null
     }
 
@@ -70,7 +70,7 @@ export function registerCalendarHandlers(db: AppDatabase, accounts: AccountServi
                 const result = reconcileExams(schedule, db.getCalendarEvents(username))
                 for (const item of [...result.added, ...result.updated]) {
                     db.saveCalendarEvent(username, item)
-                    db.afterCommit(() => reminders.changed(username, item.id))
+                    db.afterCommit(() => { reminders.changed(username, item.id); })
                 }
                 for (const id of result.removed) remove(username, id)
                 return result
@@ -95,7 +95,7 @@ export function registerCalendarHandlers(db: AppDatabase, accounts: AccountServi
     function restore(username: string, event: CalendarEvent) {
         if (db.hasCalendarEvent(username, event.id)) throw new AuthError('日程已存在，无法恢复。')
         db.saveCalendarEvent(username, event)
-        db.afterCommit(() => reminders.changed(username, event.id))
+        db.afterCommit(() => { reminders.changed(username, event.id); })
     }
 
     return {save, remove, restore}

@@ -24,21 +24,22 @@ export function parseNoticeBody(nodes: AnyNode[], baseUrl?: string): NoticeBodyN
         if (++count > 20_000 || depth > 64) return []
         if (node.type === 'text') return [{type: 'text', text: node.data}]
         if (node.type !== 'tag') return []
-        const attrs = node.attribs
+        const attrs: Partial<Record<string, string>> = node.attribs
         const style = attrs.style ?? ''
         if (discardedTags.has(node.name) || 'hidden' in attrs ||
             /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i.test(style)) return []
-        const dimension = (name: string): number | undefined => {
-            const raw = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*(\\d+(?:\\.\\d+)?)px\\b`, 'i').exec(style)?.[1] ?? attrs[name]
-            if (!raw || !/^\d+(?:\.\d+)?$/.test(raw)) return undefined
+        const dimension = (pattern: RegExp, attribute?: string): number | undefined => {
+            const raw = pattern.exec(style)?.[1] ?? attribute
+            if (!raw || !/^(?:\d+\.\d+|\d+)$/.test(raw)) return undefined
             return Math.min(10_000, Number(raw))
         }
         if (node.name === 'img') {
             if (!baseUrl) return []
-            const width = dimension('width'), height = dimension('height')
+            const width = dimension(/(?:^|;)\s*width\s*:\s*(\d+\.\d+|\d+)px\b/i, attrs.width)
+            const height = dimension(/(?:^|;)\s*height\s*:\s*(\d+\.\d+|\d+)px\b/i, attrs.height)
             if (width === 0 || height === 0) return []
             const candidates = [attrs['data-original'], attrs['data-src'], attrs['data-lazy-src'], attrs.src]
-            const url = candidates.filter(Boolean).map(raw => noticeImageUrl(raw, baseUrl)).find(Boolean)
+            const url = candidates.filter((raw): raw is string => !!raw).map(raw => noticeImageUrl(raw, baseUrl)).find(Boolean)
             return url ? [{type: 'image', url, alt: (attrs.alt ?? attrs.title ?? '').slice(0, 500), width, height}] : []
         }
         const children = node.children.flatMap(child => visit(child, depth + 1))
@@ -48,7 +49,7 @@ export function parseNoticeBody(nodes: AnyNode[], baseUrl?: string): NoticeBodyN
         const cellSpan = (value?: string) => value && /^\d+$/.test(value) ? Math.max(1, Math.min(100, Number(value))) : undefined
         return [{
             type: 'element', tag, children,
-            ...(['left', 'center', 'right', 'justify'].includes(align) ? {align: align as 'left' | 'center' | 'right' | 'justify'} : {}),
+            ...(align && ['left', 'center', 'right', 'justify'].includes(align) ? {align: align as 'left' | 'center' | 'right' | 'justify'} : {}),
             ...(['td', 'th'].includes(tag) ? {colSpan: cellSpan(attrs.colspan), rowSpan: cellSpan(attrs.rowspan)} : {})
         }]
     }

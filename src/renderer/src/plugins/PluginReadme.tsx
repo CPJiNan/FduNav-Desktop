@@ -13,9 +13,10 @@ function ReadmeDialog({document, close}: { document: PluginReadme; close: () => 
     const ref = useRef<HTMLDialogElement>(null)
     const [error, setError] = useState('')
     useEffect(() => {
-        const dialog = ref.current!
+        const dialog = ref.current
+        if (!dialog) return
         dialog.showModal()
-        return () => dialog.close()
+        return () => { dialog.close(); }
     }, [])
 
     const base = document.repo ? document.repo + '/blob/HEAD/README.md' : undefined
@@ -25,9 +26,9 @@ function ReadmeDialog({document, close}: { document: PluginReadme; close: () => 
         if (!url) return <>{children}</>
         return <a href={url} onClick={event => {
             event.preventDefault()
-            void window.plugins!.openLink(url).then(result => {
+            void window.plugins?.openLink(url).then(result => {
                 if (!result.ok) setError(result.error)
-            }).catch(() => setError('无法打开文档链接。'))
+            }).catch(() => { setError('无法打开文档链接。'); })
         }}><InsideReadmeLink.Provider value={true}>{children}</InsideReadmeLink.Provider></a>
     }
 
@@ -61,7 +62,7 @@ function ReadmeDialog({document, close}: { document: PluginReadme; close: () => 
 export function PluginReadmes({initialIds, children}: { initialIds: string[]; children: ReactNode }) {
     const [queue, setQueue] = useState<OpenRequest[]>(() => initialIds.map(id => ({id})))
     const [document, setDocument] = useState<PluginReadme | null>(null)
-    const next = queue[0]
+    const next = queue.at(0)
     useEffect(() => {
         const api = window.plugins
         if (!next || !api) return
@@ -84,8 +85,8 @@ export function PluginReadmes({initialIds, children}: { initialIds: string[]; ch
         }
     }, [next])
 
-    return <OpenReadme.Provider value={(id, unavailable) => setQueue(items =>
-        items.some(item => item.id === id) ? items : [...items, {id, unavailable}])}>
+    return <OpenReadme.Provider value={(id, unavailable) => { setQueue(items =>
+        items.some(item => item.id === id) ? items : [...items, {id, unavailable}]); }}>
         {children}
         {document && <ReadmeDialog document={document} close={() => {
             setDocument(null)
@@ -102,10 +103,10 @@ export function PluginDocsButton({id, installedReadme, busy, onError}: {
     if (!installedReadme || hidden) return null
     return <button type="button" className="plugin-doc-button" disabled={busy}
                    aria-label="Docs" title="Docs"
-                   onClick={() => open(id, error => {
+                   onClick={() => { open(id, error => {
                        if (error) onError(error)
                        else setHidden(true)
-                   })}>
+                   }); }}>
         <Icon name="docs"/>
     </button>
 }

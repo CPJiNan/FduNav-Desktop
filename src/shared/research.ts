@@ -1,3 +1,4 @@
+import {asciiControl, textControl} from './control-characters.ts'
 import type {Result} from './accounts'
 
 export const researchSourceModes = ['auto', 'web', 'all'] as const
@@ -130,7 +131,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function boundedString(value: unknown, max: number, min = 1): value is string {
-    return typeof value === 'string' && value.length >= min && value.length <= max && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)
+    return typeof value === 'string' && value.length >= min && value.length <= max && !textControl.test(value)
 }
 
 export function isResearchSource(value: unknown): value is ResearchSource {
@@ -141,15 +142,18 @@ export function isResearchSource(value: unknown): value is ResearchSource {
     if (value.publishedAt !== null && !boundedString(value.publishedAt, 64, 0)) return false
     if (typeof value.truncated !== 'boolean') return false
     if (value.url !== undefined && (!boundedString(value.url, 2048) || !/^https?:\/\//i.test(value.url))) return false
-    for (const key of ['pageRead', 'pageTruncated', 'redacted', 'threadRead'] as const) {
-        if (value[key] !== undefined && typeof value[key] !== 'boolean') return false
+    for (const flag of [value.pageRead, value.pageTruncated, value.redacted, value.threadRead]) {
+        if (flag !== undefined && typeof flag !== 'boolean') return false
     }
-    for (const key of ['holeId', 'floorId', 'courseGroupId', 'reviewId'] as const) {
-        if (value[key] !== undefined && (!Number.isSafeInteger(value[key]) || (value[key] as number) <= 0)) return false
+    for (const id of [value.holeId, value.floorId, value.courseGroupId, value.reviewId]) {
+        if (id !== undefined && (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0)) return false
     }
     if (value.reviewVote !== undefined && (!Number.isSafeInteger(value.reviewVote) || (value.reviewVote as number) < -1_000_000)) return false
-    for (const [key, max] of [['courseCode', 64], ['courseName', 200], ['courseTeachers', 300], ['courseTerm', 64], ['reviewRank', 200]] as const) {
-        if (value[key] !== undefined && !boundedString(value[key], max)) return false
+    for (const [field, max] of [
+        [value.courseCode, 64], [value.courseName, 200], [value.courseTeachers, 300],
+        [value.courseTerm, 64], [value.reviewRank, 200]
+    ] as const) {
+        if (field !== undefined && !boundedString(field, max)) return false
     }
     if (value.source === 'campus' && (typeof value.holeId !== 'number' || typeof value.floorId !== 'number')) return false
     if (value.source === 'web' && typeof value.url !== 'string') return false
@@ -229,7 +233,7 @@ export function validateResearchSettings(input: unknown): Result<ResearchSetting
     if (!integer(value.maxCampusPages, 1, 20)) return {ok: false, error: '树洞分页上限须为 1–20 的整数。'}
     if (!finiteNumber(value.requestBudgetSeconds, 30, 600)) return {ok: false, error: '单轮总时限须为 30–600 秒。'}
     if (typeof value.reviewEnabled !== 'boolean') return {ok: false, error: '答案核对开关无效。'}
-    if (typeof value.searchApiKey !== 'string' || value.searchApiKey.length > 4096 || /[\x00-\x1f\x7f]/.test(value.searchApiKey)) {
+    if (typeof value.searchApiKey !== 'string' || value.searchApiKey.length > 4096 || asciiControl.test(value.searchApiKey)) {
         return {ok: false, error: 'Tavily API Key 设置无效。'}
     }
     if (typeof value.clearSearchApiKey !== 'boolean' || (value.clearSearchApiKey && value.searchApiKey.trim())) {
@@ -260,7 +264,7 @@ export function validateCampusLogin(input: unknown): Result<{ email: string; pas
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length < 3 || email.length > 320) {
         return {ok: false, error: '请输入有效的邮箱。'}
     }
-    if (!password || password.length > 1024 || /[\x00-\x1f\x7f]/.test(password)) return {
+    if (!password || password.length > 1024 || asciiControl.test(password)) return {
         ok: false,
         error: '请输入密码。'
     }

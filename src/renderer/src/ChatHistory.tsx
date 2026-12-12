@@ -67,7 +67,7 @@ export function ChatHistory({sessions, selectedId, disabled, onAction, onClose}:
         </button>
         {searchOpen && <input ref={search} id="chat-history-search" className="chat-history-search" type="search"
                               aria-label="搜索对话" placeholder="搜索对话名称"
-                              value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
+                              value={query} onChange={event => { setQuery(event.target.value); }} onKeyDown={event => {
             if (event.key === 'Escape') {
                 setSearchOpen(false);
                 setQuery('');
@@ -86,10 +86,10 @@ export function ChatHistory({sessions, selectedId, disabled, onAction, onClose}:
                     </button>
                     <div className="chat-history-actions">
                         <ChatMenu ownerId="chat-history" label={`对话选项：${item.title}`} disabled={disabled} items={[
-                            {label: '重命名', icon: 'pencil', onSelect: () => beginAction('rename', item)},
+                            {label: '重命名', icon: 'pencil', onSelect: () => { beginAction('rename', item); }},
                             {
                                 label: '删除对话', icon: 'trash', danger: true, disabled: item.busy,
-                                onSelect: () => beginAction('delete', item)
+                                onSelect: () => { beginAction('delete', item); }
                             }
                         ]}/>
                     </div>
@@ -100,24 +100,24 @@ export function ChatHistory({sessions, selectedId, disabled, onAction, onClose}:
         {action?.kind === 'delete' && <ConfirmDialog title="删除对话"
                                                      message={error || `确定删除“${action.session.title}”吗？`}
                                                      confirmLabel="删除" danger busy={disabled}
-                                                     onCancel={() => setAction(null)}
+                                                     onCancel={() => { setAction(null); }}
                                                      onConfirm={() => void perform()}/>}
         {action?.kind === 'rename' &&
             <dialog ref={dialog} className="calendar-dialog chat-rename-dialog" aria-label="重命名对话"
                     onCancel={event => {
                         if (disabled) event.preventDefault(); else setAction(null)
-                    }} onClose={() => setAction(null)}>
+                    }} onClose={() => { setAction(null); }}>
                 <form onSubmit={event => {
                     event.preventDefault();
                     void perform()
                 }}>
                     <div className="calendar-dialog-header"><strong>重命名对话</strong></div>
                     <label>对话名称<input autoFocus required maxLength={80} value={title} disabled={disabled}
-                                          onChange={event => setTitle(event.target.value)}/></label>
+                                          onChange={event => { setTitle(event.target.value); }}/></label>
                     {error && <p className="chat-error" role="alert">{error}</p>}
                     <div className="calendar-dialog-actions">
                         <button type="button" className="secondary-button" disabled={disabled}
-                                onClick={() => setAction(null)}>取消
+                                onClick={() => { setAction(null); }}>取消
                         </button>
                         <button type="submit" className="primary-button" disabled={disabled || !title.trim()}>保存名称
                         </button>

@@ -49,11 +49,14 @@ export class CalendarReminderService {
         } catch (error) {
             console.warn('无法检查日历提醒。', error)
         } finally {
-            if (!this.stopped) {
-                this.timer = setTimeout(this.check, Math.max(1, delay))
-                this.timer.unref()
-            }
+            this.schedule(delay)
         }
+    }
+
+    private schedule(delay: number) {
+        if (this.stopped) return
+        this.timer = setTimeout(this.check, Math.max(1, delay))
+        this.timer.unref()
     }
 
     private show(username: string, event: CalendarEvent, remindAt: number) {

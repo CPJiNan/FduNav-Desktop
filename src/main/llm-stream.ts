@@ -1,5 +1,5 @@
-import {type ChatTool, type Connection, llmUrl, type ToolCall, type ToolChatMessage} from './llm-connection'
-import {abortError} from './abortable'
+import {type ChatTool, type Connection, llmUrl, type ToolCall, type ToolChatMessage} from './llm-connection.ts'
+import {abortError} from './abortable.ts'
 
 const maxStoredRawChars = 1024 * 1024
 
@@ -37,10 +37,10 @@ function finishMessage(reason: string | null): string {
 
 export function readUsage(value: unknown): LlmUsage {
     const v = value && typeof value === 'object' ? value as Record<string, unknown> : {}
-    const count = (key: string) => typeof v[key] === 'number' && Number.isSafeInteger(v[key]) && (v[key] as number) >= 0 ? v[key] as number : null
+    const count = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null
     return {
-        promptTokens: count('prompt_tokens'), completionTokens: count('completion_tokens'),
-        cacheHitTokens: count('prompt_cache_hit_tokens'), cacheMissTokens: count('prompt_cache_miss_tokens')
+        promptTokens: count(v.prompt_tokens), completionTokens: count(v.completion_tokens),
+        cacheHitTokens: count(v.prompt_cache_hit_tokens), cacheMissTokens: count(v.prompt_cache_miss_tokens)
     }
 }
 
@@ -86,7 +86,7 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
     let controller = new AbortController()
     const resetIdle = () => {
         clearTimeout(idle)
-        idle = setTimeout(() => controller.abort(new DOMException('模型响应空闲超时。', 'TimeoutError')), options.idleMs ?? 60000)
+        idle = setTimeout(() => { controller.abort(new DOMException('模型响应空闲超时。', 'TimeoutError')); }, options.idleMs ?? 60000)
     }
     const delays = options.delays ?? [1000, 3000]
     const request = options.request ?? fetch
@@ -149,7 +149,7 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
                 await wait(delay, enabledSignal)
             }
         }
-        if (!response?.body) throw new Error('接口未返回响应内容。')
+        if (!response.body) throw new Error('接口未返回响应内容。')
         const signal = AbortSignal.any([enabledSignal, controller.signal])
         const reader = response.body.getReader()
         const stopReading = () => {
@@ -159,15 +159,16 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
         signal.addEventListener('abort', stopReading, {once: true})
         const decoder = new TextDecoder()
         const maxBytes = connection.responseLimitMiB * 1024 * 1024
-        let buffer = '', size = 0, content = '', reasoning = '', hasReasoning = false, doneEvent = false,
-            finishReason: string | null = null
+        let buffer = '', size = 0, content = ''
+        const stream: {reasoning?: string; done: boolean; finishReason: string | null; rawTruncated: boolean} = {
+            done: false, finishReason: null, rawTruncated: false
+        }
         const rawChunks: string[] = []
         let storedRaw = 0
-        let rawTruncated = false
         const keepRaw = (text: string) => {
-            if (!text || rawTruncated) return
+            if (!text || stream.rawTruncated) return
             if (storedRaw + text.length > maxStoredRawChars) {
-                rawTruncated = true
+                stream.rawTruncated = true
                 return
             }
             rawChunks.push(text)
@@ -177,22 +178,21 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
         const json = response.headers.get('content-type')?.includes('application/json')
         const consume = (data: string) => {
             if (data === '[DONE]') {
-                doneEvent = true;
+                stream.done = true;
                 return
             }
-            if (doneEvent) throw new Error('模型在结束标记后继续返回内容。')
+            if (stream.done) throw new Error('模型在结束标记后继续返回内容。')
             const chunk = JSON.parse(data)
             if (chunk.error) throw new Error('模型流返回错误。')
             if (chunk.usage) usage = readUsage(chunk.usage)
             const choice = chunk.choices?.[0]
             if (!choice) return
-            if (choice.finish_reason) finishReason = choice.finish_reason
+            if (choice.finish_reason) stream.finishReason = choice.finish_reason
             const delta = choice.delta
             if (delta?.reasoning_content !== undefined && delta.reasoning_content !== null) {
                 if (typeof delta.reasoning_content !== 'string') throw new Error('模型协议状态分片无效。')
-                hasReasoning = true;
-                reasoning += delta.reasoning_content
-                if (reasoning.length > 256000) throw new Error('模型协议状态过长。')
+                stream.reasoning = (stream.reasoning ?? '') + delta.reasoning_content
+                if (stream.reasoning.length > 256000) throw new Error('模型协议状态过长。')
             }
             if (typeof delta?.content === 'string') {
                 content += delta.content
@@ -209,13 +209,17 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
                         function: {name: '', arguments: ''}
                     }
                     if (part.type !== undefined && part.type !== 'function') throw new Error('工具调用类型无效。')
-                    for (const field of ['id'] as const) if (part[field] !== undefined) {
-                        if (typeof part[field] !== 'string') throw new Error('工具调用 ID 无效。')
-                        call[field] += part[field]
+                    if (part.id !== undefined) {
+                        if (typeof part.id !== 'string') throw new Error('工具调用 ID 无效。')
+                        call.id += part.id
                     }
-                    for (const field of ['name', 'arguments'] as const) if (part.function?.[field] !== undefined) {
-                        if (typeof part.function[field] !== 'string') throw new Error('工具调用参数分片无效。')
-                        call.function[field] += part.function[field]
+                    if (part.function?.name !== undefined) {
+                        if (typeof part.function.name !== 'string') throw new Error('工具调用名称分片无效。')
+                        call.function.name += part.function.name
+                    }
+                    if (part.function?.arguments !== undefined) {
+                        if (typeof part.function.arguments !== 'string') throw new Error('工具调用参数分片无效。')
+                        call.function.arguments += part.function.arguments
                     }
                     if (call.function.arguments.length > 16000 || call.id.length > 200 || call.function.name.length > 100) throw new Error('工具调用分片过长。')
                     calls.set(part.index, call)
@@ -226,9 +230,9 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
         const drain = () => {
             for (; ;) {
                 const index = buffer.search(/[\r\n]/)
-                if (index < 0 || (buffer[index] === '\r' && index === buffer.length - 1)) break
+                if (index < 0 || (buffer.charAt(index) === '\r' && index === buffer.length - 1)) break
                 const line = buffer.slice(0, index)
-                const length = buffer[index] === '\r' && buffer[index + 1] === '\n' ? 2 : 1
+                const length = buffer.charAt(index) === '\r' && buffer[index + 1] === '\n' ? 2 : 1
                 buffer = buffer.slice(index + length)
                 if (!line) {
                     if (dataLines.length) consume(dataLines.join('\n'))
@@ -238,7 +242,7 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
         }
 
         try {
-            while (true) {
+            for (;;) {
                 signal.throwIfAborted()
                 const {done, value} = await reader.read()
                 if (done) break
@@ -250,7 +254,7 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
                 keepRaw(decoded)
                 buffer += decoded
                 if (!json) drain()
-                if (doneEvent) break
+                if (stream.done) break
             }
             signal.throwIfAborted()
             const tail = decoder.decode()
@@ -268,18 +272,18 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
                 return result
             }
             drain()
-            if (buffer.trim() === 'data: [DONE]' || dataLines.join('\n') === '[DONE]') doneEvent = true
-            if (!doneEvent || !['stop', 'tool_calls'].includes(finishReason ?? '')) {
-                throw new Error(doneEvent ? finishMessage(finishReason) : '连接中断，已保留前半段回答，可以重试。')
+            if (buffer.trim() === 'data: [DONE]' || dataLines.join('\n') === '[DONE]') stream.done = true
+            if (!stream.done || !['stop', 'tool_calls'].includes(stream.finishReason ?? '')) {
+                throw new Error(stream.done ? finishMessage(stream.finishReason) : '连接中断，已保留前半段回答，可以重试。')
             }
             const ordered = [...calls.entries()].sort(([a], [b]) => a - b)
             if (ordered.some(([index], position) => index !== position)) throw new Error('工具调用分片缺少索引。')
-            return validateAssistant(content || null, ordered.map(([, call]) => call), hasReasoning ? reasoning : undefined)
+            return validateAssistant(content || null, ordered.map(([, call]) => call), stream.reasoning)
         } catch (error) {
             options.onPartialResponse?.({
                 content,
                 tool_calls: [...calls.values()],
-                finishReason,
+                finishReason: stream.finishReason,
                 responseTail: buffer.slice(-2000)
             })
             if (signal.aborted) throw abortError(signal.reason)
@@ -288,7 +292,7 @@ export async function streamLlmWithTools(connection: Connection, messages: ToolC
             options.onRawResponse?.({
                 contentType: response.headers.get('content-type') ?? '',
                 body: rawChunks.join(''),
-                ...(rawTruncated ? {truncated: true} : {})
+                ...(stream.rawTruncated ? {truncated: true} : {})
             })
             signal.removeEventListener('abort', stopReading)
             await reader.cancel().catch(() => {

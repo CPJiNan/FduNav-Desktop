@@ -39,14 +39,14 @@ export function ApplicationFrame({runtime, spec, state, managerRequest, fallback
         }
     }), [])
     const actions = useMemo<PluginPageActions>(() => ({
-        open: (route, region) => setPage({route, region: viewportRegion(region)}),
-        setRegion: region => setPage(current => current ? {
+        open: (route, region) => { setPage({route, region: viewportRegion(region)}); },
+        setRegion: region => { setPage(current => current ? {
             route: current.route,
             region: viewportRegion(region)
-        } : current),
-        close: () => setPage(null)
+        } : current); },
+        close: () => { setPage(null); }
     }), [])
-    const closePage = useCallback(() => setPage(null), [])
+    const closePage = useCallback(() => { setPage(null); }, [])
     const pageSpec = page ? runtime.pages.get(page.route) : undefined
 
     useEffect(() => {

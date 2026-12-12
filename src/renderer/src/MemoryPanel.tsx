@@ -26,7 +26,7 @@ export function MemoryPanel({active}: { active: boolean }) {
         let current = true
         setLoaded(false);
         setError('')
-        void window.memory?.get().then(result => {
+        void window.memory.get().then(result => {
             if (!current) return
             if (result.ok) {
                 setState(result.data);
@@ -97,7 +97,7 @@ export function MemoryPanel({active}: { active: boolean }) {
         </div>
         <div className="trace-toolbar memory-toolbar">
             <button type="button" className="secondary-button" disabled={busy || !loaded} aria-haspopup="dialog"
-                    onClick={() => setListOpen(true)}>查看记忆
+                    onClick={() => { setListOpen(true); }}>查看记忆
             </button>
             <button type="button" className="secondary-button" disabled={busy || !loaded}
                     onClick={() => {
@@ -106,7 +106,7 @@ export function MemoryPanel({active}: { active: boolean }) {
                         void window.memory?.exportJson().then(result => {
                             if (result.ok) downloadJson(JSON.parse(result.data), 'fdunav-memories.json')
                             else setError(result.error)
-                        }).catch(() => setError('导出记忆失败。'))
+                        }).catch(() => { setError('导出记忆失败。'); })
                     }}>导出 JSON
             </button>
             <button type="button" className="secondary-button" disabled={busy || !loaded}
@@ -122,18 +122,18 @@ export function MemoryPanel({active}: { active: boolean }) {
         {notice && <p role="status">{notice}</p>}
         {error && <div role="alert"><p className="chat-error">{error}</p>{!loaded &&
             <button type="button" className="secondary-button"
-                    onClick={() => setRetry(value => value + 1)}>重试</button>}</div>}
+                    onClick={() => { setRetry(value => value + 1); }}>重试</button>}</div>}
         {!loaded && !error && <p role="status">正在读取记忆…</p>}
         {listOpen &&
             <MemoryListDialog items={state.items} busy={busy} error={error} nestedOpen={!!editing || !!deleting}
-                              onClose={() => setListOpen(false)} onEdit={item => setEditing({...item})}
-                              onRemove={item => setDeleting(item.id)}
+                              onClose={() => { setListOpen(false); }} onEdit={item => { setEditing({...item}); }}
+                              onRemove={item => { setDeleting(item.id); }}
                               onPin={item => void update(() => window.memory?.save({...item, pinned: !item.pinned}))}/>}
         {deleting && <ConfirmDialog title="删除这条记忆" message="是否删除这条记忆？" confirmLabel="删除"
                                     danger busy={busy}
                                     onConfirm={() => void confirmRemove()}
-                                    onCancel={() => setDeleting('')}/>}
-        {editing && <MemoryDialog item={editing} onClose={() => setEditing(null)}
+                                    onCancel={() => { setDeleting(''); }}/>}
+        {editing && <MemoryDialog item={editing} onClose={() => { setEditing(null); }}
                                   onSaved={next => {
                                       setState(next);
                                       setNotice('')

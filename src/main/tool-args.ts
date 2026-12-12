@@ -2,6 +2,10 @@ import {ToolError} from '../shared/agent'
 
 type Fields = Record<string, unknown>
 
+export function ownField(record: object, key: string): unknown {
+    return Object.getOwnPropertyDescriptor(record, key)?.value
+}
+
 export function parseToolArguments(schema: Record<string, unknown> | undefined, raw: string): Fields {
     if (!schema) throw new ToolError('forbidden', '不支持的工具。')
     let args: unknown
@@ -18,7 +22,7 @@ export function parseToolArguments(schema: Record<string, unknown> | undefined, 
         throw new ToolError('invalid_args', '工具参数缺失或包含未知字段。')
     }
     for (const [key, value] of Object.entries(input)) {
-        const rule = properties[key] as {
+        const rule = ownField(properties, key) as {
             type?: string | string[];
             enum?: unknown[];
             minimum?: number;
@@ -40,7 +44,8 @@ export function parseToolArguments(schema: Record<string, unknown> | undefined, 
             if (itemType && value.some(item => itemType === 'integer' ? !Number.isSafeInteger(item) : typeof item !== itemType)) {
                 throw new ToolError('invalid_args', `${key} 参数条目类型无效。`)
             }
-            if (rule.enum && value.some(item => !rule.enum!.includes(item))) {
+            const allowed = rule.enum
+            if (allowed && value.some(item => !allowed.includes(item))) {
                 throw new ToolError('invalid_args', `${key} 参数条目无效。`)
             }
         }

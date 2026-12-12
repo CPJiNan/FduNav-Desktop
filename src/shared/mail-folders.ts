@@ -1,27 +1,27 @@
 import type {MailFolder, MailFolderRole, MailScope} from './mail'
 
-const uses: Record<string, MailFolderRole> = {
-    inbox: 'inbox',
-    sent: 'sent',
-    drafts: 'drafts',
-    trash: 'trash',
-    junk: 'junk',
-    archive: 'archive',
-    all: 'all',
-    flagged: 'starred'
-}
+const uses = new Map<string, MailFolderRole>([
+    ['inbox', 'inbox'],
+    ['sent', 'sent'],
+    ['drafts', 'drafts'],
+    ['trash', 'trash'],
+    ['junk', 'junk'],
+    ['archive', 'archive'],
+    ['all', 'all'],
+    ['flagged', 'starred']
+])
 const aliases: [MailFolderRole, RegExp][] = [
     ['sent', /^(?:sent(?: messages| items| mail)?|已发送|已发送邮件)$/i],
     ['drafts', /^(?:drafts?|草稿|草稿箱)$/i],
     ['trash', /^(?:trash|deleted(?: messages| items)?|已删除|已删除邮件|废纸篓)$/i],
-    ['junk', /^(?:junk(?: e-?mail)?|spam|垃圾邮件)$/i],
+    ['junk', /^(?:junk|junk e-?mail|spam|垃圾邮件)$/i],
     ['archive', /^(?:archives?|归档|归档邮件)$/i],
 ]
 
 function purpose(folder: MailFolder): { role: MailFolderRole; priority: number } | null {
     if (folder.selectable === false) return null
     if (folder.path.toUpperCase() === 'INBOX') return {role: 'inbox', priority: 100}
-    const marked = uses[(folder.specialUse ?? '').replace(/^\\/, '').toLowerCase()]
+    const marked = uses.get((folder.specialUse ?? '').replace(/^\\/, '').toLowerCase())
     if (marked) return {role: marked, priority: 90}
     if (folder.specialUse) return null
     // Restrict name fallbacks to root/provider namespaces, never arbitrary user subfolders.
@@ -79,7 +79,7 @@ export function mailFolderTree(folders: MailFolder[]): MailFolderNode[] {
         // A custom child of INBOX stays visible without repeating the system INBOX as a group.
         if (delimiter) {
             const parent = resolved.filter(value => value.role && value.accountId === folder.accountId && folder.path.startsWith(value.path + delimiter))
-                .sort((a, b) => b.path.length - a.path.length)[0]
+                .sort((a, b) => b.path.length - a.path.length).at(0)
             if (parent) {
                 parts.splice(0, parent.path.split(delimiter).filter(Boolean).length);
                 prefix = parent.path

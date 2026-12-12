@@ -69,7 +69,8 @@ export function registerTimetableHandlers(db: AppDatabase, accounts: AccountServ
                 }
                 const {semesters, defaultId} = await read(timetableUrl, parseSemesters)
                 const selected = semesters.find(item => item.id === (semesterId ?? cached?.semesterId ?? defaultId))
-                    ?? semesters.find(item => item.id === defaultId)!
+                    ?? semesters.find(item => item.id === defaultId)
+                if (!selected) throw new AuthError('未找到学期，请刷新课表后重试。')
                 const courses = await read(`${timetableUrl}/semester/${selected.id}/print-data`, parseUndergraduateCourses)
                 return {
                     kind, semesters, semesterId: selected.id,
@@ -101,9 +102,9 @@ export function registerTimetableHandlers(db: AppDatabase, accounts: AccountServ
             const course = db.getTimetable(username, kind)?.courses.find(item => item.id === courseId)
             if (!course) throw new AuthError('未找到这门课程，请刷新课表后重试。')
             const url = courseSyllabusUrl(course)
-            if (!url) throw new AuthError('这门课程缺少教学班编号，暂时无法直接打开教学大纲。')
+            if (!url || !course.lessonId) throw new AuthError('这门课程缺少教学班编号，暂时无法直接打开教学大纲。')
             const checkUrl = new URL('../check-can-info', url)
-            checkUrl.searchParams.set('id', course.lessonId!)
+            checkUrl.searchParams.set('id', course.lessonId)
             const response = await net.fetch(checkUrl.href, {
                 credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15000)
             })

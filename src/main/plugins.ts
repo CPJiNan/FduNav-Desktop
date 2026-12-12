@@ -125,6 +125,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     const storage = new PluginStorage(join(app.getPath('userData'), 'plugins', 'storage'))
     let safeMode = app.commandLine.hasSwitch('safe-mode')
     let safeModeRevision = 0
+    const accessRevoked = (revision: number) => safeMode || revision !== safeModeRevision
     const generation = new PluginLlmManager(options.llm, id => {
         if (safeMode) throw new Error('安全模式已启用。')
         return requirePlugin(store, id).manifest
@@ -137,12 +138,13 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
 
     protocol.handle(pluginScheme, async request => {
         if (safeMode) return new Response(null, {status: 403})
+        const revision = safeModeRevision
         if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, {status: 405})
         try {
             const url = new URL(request.url)
             const file = isPluginId(url.hostname) && !url.port && !url.username && !url.password
                 ? await store.asset(url.hostname, decodeURIComponent(url.pathname.slice(1))) : null
-            if (!file || safeMode) return new Response(null, {status: 404})
+            if (!file || accessRevoked(revision)) return new Response(null, {status: 404})
             const range = request.headers.get('range')
             const resource = await net.fetch(pathToFileURL(file).href, {
                 method: request.method, headers: range ? {Range: range} : undefined
@@ -160,7 +162,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     })
 
     const rendererSession = session.defaultSession
-    rendererSession.setPermissionRequestHandler((_contents, _permission, reply, details) => reply(!isPluginUrl(details.requestingUrl)))
+    rendererSession.setPermissionRequestHandler((_contents, _permission, reply, details) => { reply(!isPluginUrl(details.requestingUrl)); })
     rendererSession.setPermissionCheckHandler((_contents, _permission, origin, details) =>
         ![origin, details.requestingUrl, details.securityOrigin].some(isPluginUrl))
     rendererSession.webRequest.onBeforeRequest({urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*']}, (details, reply) => {
@@ -354,7 +356,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             ? input as Record<string, unknown> : null
         if (!value || !isPluginId(value.id)) throw new Error('插件 ID 无效。')
         const id = value.id
-        return remoteInstall(event, signal => registry.install(id, signal, progress => sendProgress(event, progress)))
+        return remoteInstall(event, signal => registry.install(id, signal, progress => { sendProgress(event, progress); }))
     })
     handle('install-directory', async (input, event) => {
         if (event.source === 'cli') {
@@ -388,7 +390,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
                 url: url.href,
                 source: 'url',
                 signal,
-                onProgress: progress => sendProgress(event, progress),
+                onProgress: progress => { sendProgress(event, progress); },
                 validateFinalUrl: final => {
                     if (!finalUrlAllowed(final)) throw new Error('插件地址必须使用 HTTPS。')
                 }
@@ -434,9 +436,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             const revision = safeModeRevision
             const value = storageRequest(typeof input === 'string' ? {id: input} : input)
             return store.withSecrets(value.id, async vault => {
-                if (safeMode || revision !== safeModeRevision) throw new Error('插件密钥服务不可用。')
+                if (accessRevoked(revision)) throw new Error('插件密钥服务不可用。')
                 const result = await action(vault, value.id, value)
-                if (safeMode || revision !== safeModeRevision) throw new Error('插件密钥服务不可用。')
+                if (accessRevoked(revision)) throw new Error('插件密钥服务不可用。')
                 return result
             })
         }, 'renderer')
@@ -478,7 +480,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('open-manager', (input, event) => {
         openManager(event.window, input, event.source === 'cli')
     })
-    handle('enter-safe-mode', (_input, event) => enterSafeMode(event.window))
+    handle('enter-safe-mode', (_input, event) => { enterSafeMode(event.window); })
     handle('exit-safe-mode', (_input, event) => {
         safeMode = false
         void widgets.restore().catch(error => {

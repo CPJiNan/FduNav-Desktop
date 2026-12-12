@@ -8,7 +8,7 @@ export function downloadJson(value: unknown, filename: string) {
     link.href = url;
     link.download = filename;
     link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setTimeout(() => { URL.revokeObjectURL(url); }, 1000)
 }
 
 export function TracePayload({value, filename}: { value: unknown; filename: string }) {
@@ -20,8 +20,8 @@ export function TracePayload({value, filename}: { value: unknown; filename: stri
         <pre tabIndex={0}>{shown}</pre>
         <div className="trace-payload-actions">
             {truncated && <button type="button" className="secondary-button" aria-expanded={expanded}
-                                  onClick={() => setExpanded(value => !value)}>{expanded ? '收起' : '展开'}</button>}
-            <button type="button" className="secondary-button" onClick={() => downloadJson(value, filename)}>下载 JSON
+                                  onClick={() => { setExpanded(value => !value); }}>{expanded ? '收起' : '展开'}</button>}
+            <button type="button" className="secondary-button" onClick={() => { downloadJson(value, filename); }}>下载 JSON
             </button>
         </div>
     </>

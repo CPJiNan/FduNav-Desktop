@@ -157,7 +157,7 @@ export function DashboardPage({onNavigate, onOpenNotice, onOpenMail}: {
             setNow(new Date());
             setRefresh(value => value + 1)
         }
-        const timer = window.setInterval(() => setNow(new Date()), 30_000)
+        const timer = window.setInterval(() => { setNow(new Date()); }, 30_000)
         const unsubscribe = window.notices?.onChanged(reload)
         const unread = window.notices?.onUnreadChanged(reload)
         window.addEventListener('focus', reload)
@@ -189,17 +189,17 @@ export function DashboardPage({onNavigate, onOpenNotice, onOpenMail}: {
         card: <CampusCardWidget refreshVersion={widgetRefresh}/>,
         weather: <WeatherWidget refreshVersion={widgetRefresh}/>,
         mail: <MailWidget refreshVersion={widgetRefresh} onOpenMail={onOpenMail}
-                          onOpenMailbox={() => onNavigate('mail')}/>,
+                          onOpenMailbox={() => { onNavigate('mail'); }}/>,
         agenda: <>
             <div className="dashboard-widget-heading"><h2><Icon name="calendar"/>今日安排</h2>
-                <button type="button" onClick={() => onNavigate('calendar', 'agenda')}>全部<Icon name="chevron"/>
+                <button type="button" onClick={() => { onNavigate('calendar', 'agenda'); }}>全部<Icon name="chevron"/>
                 </button>
             </div>
             {loading && <p className="dashboard-widget-caption">正在加载…</p>}
             {scheduleError && <p className="dashboard-error">{scheduleError}</p>}
             {!loading && !scheduleError && !visibleAgenda.length && <p className="dashboard-empty">暂无安排</p>}
             <ul className="dashboard-agenda-list">{visibleAgenda.map(item => <li key={item.key}>
-                <button type="button" onClick={() => onNavigate('calendar')}>
+                <button type="button" onClick={() => { onNavigate('calendar'); }}>
                     <time>{item.allDay ? '全天' : timeLabel(item.startMinute)}</time>
                     <div><strong>{item.title}</strong><small>{item.location || (item.course ? '课程' : '日程')}</small>
                     </div>
@@ -208,7 +208,7 @@ export function DashboardPage({onNavigate, onOpenNotice, onOpenMail}: {
         </>,
         todos: <>
             <div className="dashboard-widget-heading"><h2><Icon name="todo"/>待办事项</h2>
-                <button type="button" onClick={() => onNavigate('todos')}>全部<Icon name="chevron"/></button>
+                <button type="button" onClick={() => { onNavigate('todos'); }}>全部<Icon name="chevron"/></button>
             </div>
             <div className="dashboard-todo-count">
                 <strong>{count(pending.length, todos.error)}</strong><span>项待完成</span>
@@ -218,21 +218,21 @@ export function DashboardPage({onNavigate, onOpenNotice, onOpenMail}: {
             {!loading && !todos.error && !pending.length &&
                 <p className="dashboard-empty">{completed ? '待办已全部完成' : '暂无待办'}</p>}
             <ul className="dashboard-todo-list">{pending.slice(0, 3).map(todo => <li key={todo.id}>
-                <button type="button" onClick={() => onNavigate('todos')}><span
+                <button type="button" onClick={() => { onNavigate('todos'); }}><span
                     className="dashboard-todo-circle"/><strong>{todo.title}</strong>
                     {todo.dueDate && <small>{todo.dueDate === today ? '今天' : todo.dueDate.slice(5)}</small>}</button>
             </li>)}</ul>
         </>,
         news: <>
             <div className="dashboard-widget-heading"><h2><Icon name="notices"/>通知速览</h2>
-                <button type="button" onClick={() => onNavigate('notices')}>全部<Icon name="chevron"/></button>
+                <button type="button" onClick={() => { onNavigate('notices'); }}>全部<Icon name="chevron"/></button>
             </div>
             {loading && <p className="dashboard-widget-caption">正在读取通知…</p>}
             {notices.error && <p className="dashboard-error">{notices.error}</p>}
             {!loading && !notices.error && !latest.length &&
                 <p className="dashboard-empty">暂无通知</p>}
             <ul>{latest.map(notice => <li key={`${notice.sourceId}:${notice.url}`}>
-                <button type="button" onClick={() => onOpenNotice(notice)}>
+                <button type="button" onClick={() => { onOpenNotice(notice); }}>
                     <span className="dashboard-news-meta">{notice.sourceName}
                         <time>{notice.published}</time></span>
                     <strong>{notice.title}{!notice.read &&
@@ -245,7 +245,7 @@ export function DashboardPage({onNavigate, onOpenNotice, onOpenMail}: {
     return <section className="dashboard-page" aria-label="仪表盘">
         <header className="dashboard-header">
             {editing && <button type="button" className="dashboard-edit-button" aria-expanded={adding}
-                                aria-controls="dashboard-widget-picker" onClick={() => setAdding(value => !value)}>
+                                aria-controls="dashboard-widget-picker" onClick={() => { setAdding(value => !value); }}>
                 <Icon name="plus"/>添加小组件
             </button>}
             <button type="button" className={editing ? 'dashboard-edit-button' : 'icon-button'}
@@ -267,7 +267,7 @@ export function DashboardPage({onNavigate, onOpenNotice, onOpenMail}: {
             <section id="dashboard-widget-picker" className="dashboard-widget-picker" aria-label="添加小组件">
                 {defaultLayout.map(id => <button key={id} type="button" className="dashboard-edit-button"
                                                  disabled={layout.includes(id)}
-                                                 onClick={() => saveLayout([...layout, id])}>
+                                                 onClick={() => { saveLayout([...layout, id]); }}>
                     <Icon name={layout.includes(id) ? 'check' : 'plus'}/>{widgetNames[id]}
                 </button>)}
             </section>}
@@ -294,7 +294,7 @@ export function DashboardPage({onNavigate, onOpenNotice, onOpenMail}: {
                 {editing && <div className="dashboard-widget-editor">
                     <button type="button" className="icon-button" title={`删除${widgetNames[id]}`}
                             aria-label={`删除${widgetNames[id]}`}
-                            onClick={() => saveLayout(layout.filter(value => value !== id))}><Icon name="close"/>
+                            onClick={() => { saveLayout(layout.filter(value => value !== id)); }}><Icon name="close"/>
                     </button>
                     <button type="button" className="icon-button dashboard-drag-handle" draggable
                             title={`拖动排序${widgetNames[id]}`}
@@ -302,7 +302,7 @@ export function DashboardPage({onNavigate, onOpenNotice, onOpenMail}: {
                             onDragStart={event => {
                                 event.dataTransfer.effectAllowed = 'move'
                                 event.dataTransfer.setData('text/plain', id)
-                                event.dataTransfer.setDragImage(event.currentTarget.closest('section')!, 30, 20)
+                                event.dataTransfer.setDragImage(event.currentTarget.closest('section') ?? event.currentTarget, 30, 20)
                                 setDragging(id)
                             }}
                             onDragEnd={() => {
@@ -313,7 +313,7 @@ export function DashboardPage({onNavigate, onOpenNotice, onOpenMail}: {
                                 const step = ['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1 : ['ArrowDown', 'ArrowRight'].includes(event.key) ? 1 : 0
                                 if (!step) return
                                 event.preventDefault()
-                                const target = layout[index + step]
+                                const target = index + step < 0 ? undefined : layout.at(index + step)
                                 if (target) moveWidget(id, target)
                             }}><Icon name="grip"/></button>
                 </div>}

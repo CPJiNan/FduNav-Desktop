@@ -1,3 +1,4 @@
+import {c0Control} from '../shared/control-characters.ts'
 import {extname} from 'node:path'
 import {
     type IconName,
@@ -21,10 +22,10 @@ function record(value: unknown): Record<string, unknown> | undefined {
 }
 
 const text = (value: unknown, limit: number): value is string =>
-    typeof value === 'string' && value.trim().length > 0 && value.length <= limit && !/[\u0000-\u001f]/.test(value)
+    typeof value === 'string' && value.trim().length > 0 && value.length <= limit && !c0Control.test(value)
 
 export function isPluginId(value: unknown): value is string {
-    return typeof value === 'string' && value.length <= 64 && /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/.test(value)
+    return typeof value === 'string' && value.length <= 64 && value.split('.').every(part => /^[a-z][a-z0-9-]*$/.test(part))
 }
 
 const isLocalId = (value: unknown): value is string => typeof value === 'string' && /^[a-z][a-z0-9-]{0,47}$/.test(value)
@@ -35,7 +36,7 @@ export function isTaskType(value: unknown): value is string {
 
 export function isPluginAssetPath(value: unknown): value is string {
     return typeof value === 'string' && value.length <= 1024 && value.split('/').every(part =>
-        part.length > 0 && !/[<>:"\\|?*\u0000-\u001f]|[. ]$/.test(part) &&
+        part.length > 0 && !c0Control.test(part) && !/[<>:"\\|?*]|[. ]$/.test(part) &&
         !/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(part))
 }
 

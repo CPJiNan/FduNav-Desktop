@@ -1,5 +1,6 @@
+import {asciiControl} from '../shared/control-characters.ts'
 import type {LlmConnectionTest} from '../shared/llm'
-import {defaultConnectionTestPrompt} from '../shared/llm-prompts'
+import {defaultConnectionTestPrompt} from '../shared/llm-prompts.ts'
 
 export interface Connection {
     baseUrl: string;
@@ -75,10 +76,10 @@ export async function testLlmConnection(connection: Connection, request: typeof 
 export async function fetchLlmModels(connection: Connection, request: typeof fetch = fetch,
                                      timeoutMs = 30_000, enabledSignal?: AbortSignal): Promise<string[]> {
     const data = await requestLlmJson(connection, '/models', {method: 'GET'}, request, timeoutMs, enabledSignal)
-    const payload = data as { error?: unknown; data?: { id?: unknown }[] } | null
+    const payload = data as { error?: unknown; data?: ({ id?: unknown } | null)[] } | null
     if (payload?.error || !Array.isArray(payload?.data)) throw new Error('接口未返回有效的模型列表，请确认支持 /models。')
     const models = [...new Set(payload.data.map(item => item?.id).filter((id): id is string =>
-        typeof id === 'string' && !!id.trim() && id.length <= 200 && !/[\x00-\x1f\x7f]/.test(id)))].sort()
+        typeof id === 'string' && !!id.trim() && id.length <= 200 && !asciiControl.test(id)))].sort()
     if (!models.length) throw new Error('该接口未返回可用模型。')
     return models
 }
@@ -114,7 +115,7 @@ async function requestLlmJson(connection: Connection, path: string, init: Reques
                 const timer = setTimeout(() => {
                     enabledSignal?.removeEventListener('abort', abort);
                     resolve()
-                }, [1000, 3000][attempt])
+                }, attempt === 0 ? 1000 : 3000)
                 enabledSignal?.addEventListener('abort', abort, {once: true})
                 if (enabledSignal?.aborted) abort()
             })
@@ -154,7 +155,7 @@ async function requestLlmJsonOnce(connection: Connection, path: string, init: Re
     const maxBytes = responseLimitBytes(connection)
     let size = 0
     try {
-        while (true) {
+        for (;;) {
             const {done, value} = await reader.read()
             if (done) break
             size += value.byteLength

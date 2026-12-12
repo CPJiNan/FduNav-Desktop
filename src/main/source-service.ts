@@ -38,7 +38,8 @@ async function fillMissingDates(items: ParsedNotice[], selector: string,
     const pending = items.filter(item => !item.published)
     await Promise.all(Array.from({length: Math.min(4, pending.length)}, async () => {
         while (pending.length) {
-            const item = pending.shift()!
+            const item = pending.shift()
+            if (!item) break
             try {
                 const detail = await requestPage(item.url)
                 item.published = parseNoticeDate(detail.text, selector) ?? ''
@@ -81,7 +82,9 @@ export class SourceRefreshService {
         const pending = this.db.getSources().filter(source => source.enabled)
         await Promise.all(Array.from({length: Math.min(3, pending.length)}, async () => {
             while (pending.length) {
-                await this.refreshSource(pending.shift()!)
+                const source = pending.shift()
+                if (!source) break
+                await this.refreshSource(source)
             }
         }))
         return this.db.getNotices()

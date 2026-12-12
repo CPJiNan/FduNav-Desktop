@@ -224,7 +224,7 @@ export async function reviewDraft(input: ReviewInput, payload: ReturnType<typeof
             reviewSystemPrompt,
             {
                 ...payload, corrections, factChecks: audit.facts,
-                validationErrors: issues.length ? issues : (payload.validationErrors ?? []),
+                validationErrors: issues.length ? issues : payload.validationErrors,
             },
             attempt === 0 ? '按核对结果修订回答' : '修正引用与长度问题',
         )

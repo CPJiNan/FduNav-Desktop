@@ -26,7 +26,7 @@ export function ChatTracePanel({turn, onClose}: { turn: ChatTurn; onClose: () =>
         let active = true
         setError('');
         setLoading(true)
-        void window.chat?.trace(turn.id).then(result => {
+        void window.chat.trace(turn.id).then(result => {
             if (!active) return
             if (result.ok) {
                 setEvents(result.data);
@@ -56,22 +56,22 @@ export function ChatTracePanel({turn, onClose}: { turn: ChatTurn; onClose: () =>
         </header>
         <p className="trace-question">{turn.user}</p>
         <div className="trace-toolbar">
-            <select aria-label="筛选步骤" value={filter} onChange={event => setFilter(event.target.value)}>
+            <select aria-label="筛选步骤" value={filter} onChange={event => { setFilter(event.target.value); }}>
                 <option value="all">全部步骤</option>
                 <option value="tool">工具调用</option>
                 <option value="failed">失败与停止</option>
             </select>
             <button type="button" className="secondary-button" disabled={loading || !!error || !events.length}
-                    onClick={() => downloadJson({
+                    onClick={() => { downloadJson({
                         version: 1,
                         turnId: turn.id,
                         user: turn.user,
                         events
-                    }, `fdunav-trace-${turn.id}.json`)}>导出 JSON
+                    }, `fdunav-trace-${turn.id}.json`); }}>导出 JSON
             </button>
         </div>
         {error && <div role="alert"><p className="chat-error">{error}</p>
-            <button type="button" className="secondary-button" onClick={() => setReload(value => value + 1)}>重试
+            <button type="button" className="secondary-button" onClick={() => { setReload(value => value + 1); }}>重试
             </button>
         </div>}
         {!events.length && <p role="status">{loading ? '正在读取…' : '这条历史消息没有执行记录。新消息会自动记录。'}</p>}

@@ -1,5 +1,5 @@
 export const forumOrigin = 'https://forum.fduhole.com'
-export const forumPath = /^\/(?:floors\/search|holes(?:\/[1-9][0-9]{0,18}(?:\/floors)?)?)$/
+export const forumPath = /^\/(?:floors\/search|holes|holes\/[1-9][0-9]{0,18}(?:\/floors)?)$/
 export const forumImageExtension = /\.(?:png|jpe?g|gif|webp|avif|svg)$/i
 
 const forumQueryKeys = new Set([

@@ -15,7 +15,7 @@ export function courseReplayLoginUrl(courseId?: string): string {
         r: 'auth/login', school_login: '1', tenant_code: '222',
         forward: courseId === undefined ? 'https://icourse.fudan.edu.cn/coursepage?tenant_code=222' : courseReplayUrl(courseId),
     })
-    return `https://icourse.fudan.edu.cn/casapi/index.php?${params}`
+    return `https://icourse.fudan.edu.cn/casapi/index.php?${params.toString()}`
 }
 
 export function isReplayLoginPage(value: string): boolean {

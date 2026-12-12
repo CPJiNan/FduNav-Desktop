@@ -24,7 +24,7 @@ interface Catalog {
 
 const packageByteLimit = 256 * 1024 * 1024
 const manifestByteLimit = 64 * 1024
-const missing = (error: unknown) => (error as NodeJS.ErrnoException)?.code === 'ENOENT'
+const missing = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
 const text = (value: string) => value.replace(/^\uFEFF/, '')
 
 function consentSignature(manifest: PluginManifest): string {
@@ -107,7 +107,7 @@ export class PluginStore {
             const stored: Catalog = JSON.parse(text(await readFile(this.catalogPath, 'utf8')))
             const installed: Catalog['installed'] = []
             for (const item of stored.installed) {
-                if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(item.directory) || typeof item.enabled !== 'boolean') {
+                if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(item.directory) || typeof item.enabled !== 'boolean') {
                     throw new Error('插件目录无效。')
                 }
                 if (item.readme) {

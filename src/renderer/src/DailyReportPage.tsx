@@ -78,7 +78,7 @@ export function DailySettingsPanel() {
 
     useEffect(() => {
         mounted.current = true
-        const unsubscribe = api?.onChanged(refresh)
+        const unsubscribe = api?.onChanged(() => void refresh())
         void refresh()
         return () => {
             mounted.current = false
@@ -99,30 +99,34 @@ export function DailySettingsPanel() {
     const allSelected = selectedCount === sourceKeys.length
     const isDefault = sameSources(value.sources, defaultDailySettings.sources)
 
+    const saveSettings = async () => {
+        const previous = saved.current
+        if (!previous || submitting.current) return
+        submitting.current = true
+        setSaving(true)
+        setStatus(null)
+        try {
+            unwrap(await api?.configure({...value, previousSources: previous.sources}))
+            if (!mounted.current) return
+            request.current++
+            const latest = saved.current ?? previous
+            const next = {sources: mergeDailySources(previous.sources, value.sources, latest.sources)}
+            saved.current = next
+            set(next)
+            setStatus({kind: 'ok', text: '日报设置已保存'})
+            void refresh()
+        } catch (e) {
+            if (mounted.current) setStatus({kind: 'error', text: message(e)})
+        } finally {
+            submitting.current = false
+            if (mounted.current) setSaving(false)
+        }
+    }
+
     return <div className="general-panel daily-settings">
-        <form className="daily-settings-form" onSubmit={async event => {
+        <form className="daily-settings-form" onSubmit={event => {
             event.preventDefault()
-            const previous = saved.current
-            if (!previous || submitting.current) return
-            submitting.current = true
-            setSaving(true)
-            setStatus(null)
-            try {
-                unwrap(await api?.configure({...value, previousSources: previous.sources}))
-                if (!mounted.current) return
-                request.current++
-                const latest = saved.current ?? previous
-                const next = {sources: mergeDailySources(previous.sources, value.sources, latest.sources)}
-                saved.current = next
-                set(next)
-                setStatus({kind: 'ok', text: '日报设置已保存'})
-                void refresh()
-            } catch (e) {
-                if (mounted.current) setStatus({kind: 'error', text: message(e)})
-            } finally {
-                submitting.current = false
-                if (mounted.current) setSaving(false)
-            }
+            void saveSettings()
         }}>
             <fieldset className="general-setting-group daily-sources-group" disabled={saving}>
                 <legend className="sr-only">来源</legend>
@@ -242,15 +246,16 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         const timer = window.setInterval(() => {
             if (!document.hidden && !history) void reload()
         }, working || view?.progress ? 800 : 60000)
-        const unsubscribe = !history ? api?.onChanged(reload) : undefined
-        window.addEventListener('focus', reload)
+        const onReload = () => void reload()
+        const unsubscribe = !history ? api?.onChanged(onReload) : undefined
+        window.addEventListener('focus', onReload)
         return () => {
             unsubscribe?.()
             request.current++
             clearInterval(timer)
-            window.removeEventListener('focus', reload)
+            window.removeEventListener('focus', onReload)
         }
-    }, [reload, history, working, !!view?.progress])
+    }, [api, reload, history, working, !!view?.progress])
 
     const report = view?.report, today = report?.date ?? (history || localToday()), items = report?.items ?? [],
         busy = !history && (working || !!view?.progress)
@@ -347,7 +352,8 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     function row(i: DailyItem) {
         const pending = !!i.candidateIds.length
         const overdue = isOverdue(i)
-        const completed = !!i.todo?.completed
+        const {todo} = i
+        const completed = !!todo?.completed
         const kind = kindMeta(i.kind)
         const sources = [...new Set(i.citations.map(c => c.label))]
         const inlineAdvice = (i.conflict || overdue || (i.date === today && i.kind === 'todo'))
@@ -373,13 +379,13 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             </div>
             <div className="daily-row-main">
                 <div className="daily-row-title">
-                    {i.todo && <button type="button" className="daily-todo-check"
+                    {todo && <button type="button" className="daily-todo-check"
                                        aria-pressed={completed}
                                        disabled={!!history}
                                        aria-label={`${completed ? '标记为待完成' : '标记为已完成'}：${i.title}`}
                                        title={completed ? '标记为待完成' : '标记为已完成'}
                                        onClick={() => void act(async () => {
-                                           unwrap(await window.todos?.save({...i.todo!, completed: !completed}))
+                                           unwrap(await window.todos?.save({...todo, completed: !completed}))
                                        })}>
                         <Icon name="check"/>
                     </button>}
@@ -412,7 +418,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                 </details>}
                 <div className="daily-actions">
                     {!history && pending && <button type="button" className="daily-action-btn"
-                                                    onClick={() => edit(i)}>
+                                                    onClick={() => { edit(i); }}>
                         <Icon name="plus"/>{i.kind === 'event' ? '加入日历' : '加入待办'}
                     </button>}
                     {i.citations.map((c, n) => c.notice || c.mailId ? <button key={n} type="button"
@@ -426,14 +432,14 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                                                                               })}>
                         <Icon name="external"/>{i.citations.length > 1 ? c.label + '原文' : '查看原文'}
                     </button> : null)}
-                    {i.todo?.elearning && <button type="button" className="daily-action-btn"
+                    {todo?.elearning && <button type="button" className="daily-action-btn"
                                                   onClick={() => void act(async () => {
-                                                      unwrap(await window.todos?.openElearning(i.todo!.id))
+                                                      unwrap(await window.todos?.openElearning(todo.id))
                                                   })}>
                         <Icon name="external"/>查看作业
                     </button>}
                     {!history && !pending && (i.todo || i.event) && <button type="button" className="daily-action-btn"
-                                                                            onClick={() => edit(i)}>
+                                                                            onClick={() => { edit(i); }}>
                         <Icon name="pencil"/>编辑
                     </button>}
                     {!history && pending && <button type="button" className="daily-action-btn is-ghost"
@@ -446,6 +452,26 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     }
 
     const filteredToday = todayItems.filter(i => matches(i, filter))
+
+    const saveTodo = async () => {
+        if (!draft) return
+        setSaving(true)
+        setDialogError('')
+        try {
+            const value = {...draft, dueTime: draft.dueDate ? draft.dueTime : '00:00'}
+            if (selected?.candidateIds.length) unwrap(await api?.confirm({
+                ids: selected.candidateIds,
+                kind: 'todo',
+                draft: value
+            }))
+            else unwrap(await window.todos?.save(value))
+            close()
+        } catch (e) {
+            setDialogError(message(e))
+        } finally {
+            setSaving(false)
+        }
+    }
 
     return <section className="daily-page" aria-label="日报">
         <header className="daily-header">
@@ -529,7 +555,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
 
                 <div className="daily-stat-grid">
                     <button type="button" className={`daily-stat-card ${filter === '日程' ? 'is-active' : ''}`}
-                            onClick={() => jumpToFilter('日程')}>
+                            onClick={() => { jumpToFilter('日程'); }}>
                         <span className="daily-stat-head">
                             <Icon name="calendar"/>
                             <span>今日日程</span>
@@ -540,7 +566,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                         </div>
                     </button>
                     <button type="button" className={`daily-stat-card ${filter === '待办' ? 'is-active' : ''}`}
-                            onClick={() => jumpToFilter('待办')}>
+                            onClick={() => { jumpToFilter('待办'); }}>
                         <span className="daily-stat-head">
                             <Icon name="todo"/>
                             <span>待办事项</span>
@@ -552,7 +578,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     </button>
                     <button type="button"
                             className={`daily-stat-card ${pendingCount > 0 ? 'has-pending' : ''} ${filter === '待确认' ? 'is-active' : ''}`}
-                            onClick={() => jumpToFilter('待确认')}>
+                            onClick={() => { jumpToFilter('待确认'); }}>
                         <span className="daily-stat-head">
                             <Icon name="check"/>
                             <span>待确认</span>
@@ -603,7 +629,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                                     return <button key={name} type="button"
                                                    className={`daily-filter ${filter === name ? 'is-active' : ''}`}
                                                    aria-pressed={filter === name}
-                                                   onClick={() => setFilter(name)}>
+                                                   onClick={() => { setFilter(name); }}>
                                         <span>{name}</span>
                                         <span className="daily-filter-count">{count}</span>
                                     </button>
@@ -651,9 +677,10 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                                 <div className="daily-actions">
                                     {items.some(i => i.id === advice.itemId) &&
                                         <button type="button" className="daily-action-btn" onClick={() => {
-                                            const item = items.find(i => i.id === advice.itemId)!
+                                            const item = items.find(i => i.id === advice.itemId)
+                                            if (!item) return
                                             setFilter(item.todo?.completed ? '已完成' : '全部')
-                                            requestAnimationFrame(() => related(item.id))
+                                            requestAnimationFrame(() => { related(item.id); })
                                         }}>
                                             <Icon name="search"/>查看关联事项
                                         </button>}
@@ -702,7 +729,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
 
         {!history && !!view?.ignored.length && <section className="daily-card daily-ignored" aria-label="已忽略事项">
             <button type="button" className="daily-ignored-toggle" aria-expanded={showIgnored}
-                    onClick={() => setIgnored(!showIgnored)}>
+                    onClick={() => { setIgnored(!showIgnored); }}>
                 <Icon name="chevron" className="daily-ignored-chevron"/>
                 <Icon name="eye-off"/>
                 <span>已忽略事项</span>
@@ -722,26 +749,9 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         </section>}
 
         {draft && <TodoDialog draft={draft} busy={saving} error={dialogError} onChange={setDraft} onClose={close}
-                              onSave={async () => {
-                                  setSaving(true)
-                                  setDialogError('')
-                                  try {
-                                      const value = {...draft, dueTime: draft.dueDate ? draft.dueTime : '00:00'}
-                                      if (selected?.candidateIds.length) unwrap(await api?.confirm({
-                                          ids: selected.candidateIds,
-                                          kind: 'todo',
-                                          draft: value
-                                      }))
-                                      else unwrap(await window.todos?.save(value))
-                                      close()
-                                  } catch (e) {
-                                      setDialogError(message(e))
-                                  } finally {
-                                      setSaving(false)
-                                  }
-                              }}/>}
+                              onSave={() => void saveTodo()}/>}
         {event && <CalendarEventDialog date={event.startDate} item={null} initial={event} create={!event.id}
-                                       confirmDraft={selected?.candidateIds.length ? d => api!.confirm({
+                                       confirmDraft={selected?.candidateIds.length && api ? d => api.confirm({
                                            ids: selected.candidateIds,
                                            kind: 'event',
                                            draft: d

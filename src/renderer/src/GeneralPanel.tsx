@@ -75,12 +75,12 @@ export function GeneralPanel({runtime}: { runtime: PluginRuntime }) {
 
     useEffect(() => onSidebarItemsChange(setSidebar), [])
 
-    async function save(action: () => Promise<Result<GeneralSettings>>) {
-        if (busy) return
+    async function save(action: (api: NonNullable<typeof window.generalSettings>, settings: GeneralSettings) => Promise<Result<GeneralSettings>>) {
+        if (!api || !settings || busy) return
         setBusy(true)
         setError('')
         try {
-            const result = await action()
+            const result = await action(api, settings)
             if (result.ok) {
                 setSettings(result.data)
             } else setError(result.error)
@@ -124,7 +124,7 @@ export function GeneralPanel({runtime}: { runtime: PluginRuntime }) {
         const index = next.findIndex(item => item.id === target)
         if (index < 0) return
         next.splice(index + Number(after), 0, source)
-        if (next.every((item, position) => item.id === sidebar[position].id)) return
+        if (next.every((item, position) => item.id === sidebar.at(position)?.id)) return
         void saveSidebar(next)
     }
 
@@ -145,14 +145,14 @@ export function GeneralPanel({runtime}: { runtime: PluginRuntime }) {
                 <button id="launch-at-login" type="button" className="llm-switch" role="switch"
                         aria-labelledby="launch-at-login-label" aria-checked={settings?.launchAtLogin ?? false}
                         disabled={!api || !settings?.launchAtLoginAvailable || busy}
-                        onClick={() => void save(() => api!.setLaunchAtLogin(!settings!.launchAtLogin))}>
+                        onClick={() => void save((api, settings) => api.setLaunchAtLogin(!settings.launchAtLogin))}>
                     <span className="llm-switch-track" aria-hidden="true"><span/></span>
                 </button>
             </div>
             <div className="general-setting-row">
                 <label htmlFor="close-action">关闭 FduNav 时</label>
                 <select id="close-action" value={settings?.closeAction ?? 'tray'} disabled={!api || !settings || busy}
-                        onChange={event => void save(() => api!.setCloseAction(event.target.value as CloseAction))}>
+                        onChange={event => void save(api => api.setCloseAction(event.target.value as CloseAction))}>
                     <option value="tray">最小化至托盘</option>
                     <option value="quit">退出 FduNav</option>
                 </select>
@@ -161,7 +161,7 @@ export function GeneralPanel({runtime}: { runtime: PluginRuntime }) {
             {busy && <p className="save-status" role="status">{settings ? '正在保存…' : '正在读取设置…'}</p>}
             {error && <p className="account-error" role="alert">{error}{!settings &&
                 <button type="button" className="text-button" disabled={busy}
-                        onClick={() => setRetry(value => value + 1)}>重试</button>}</p>}
+                        onClick={() => { setRetry(value => value + 1); }}>重试</button>}</p>}
         </fieldset>
         <fieldset className="general-setting-group theme-options">
             <legend>主题</legend>
@@ -233,7 +233,8 @@ export function GeneralPanel({runtime}: { runtime: PluginRuntime }) {
                                     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
                                     event.preventDefault()
                                     const after = event.key === 'ArrowDown'
-                                    const neighbour = sidebar[index + (after ? 1 : -1)]
+                                    const position = index + (after ? 1 : -1)
+                                    const neighbour = position < 0 ? undefined : sidebar.at(position)
                                     if (neighbour) move(item.id, neighbour.id, after)
                                 }}><Icon name="grip"/></button>
                         <span className="sidebar-item-icon"><Icon name={meta.icon}/></span>
@@ -244,7 +245,7 @@ export function GeneralPanel({runtime}: { runtime: PluginRuntime }) {
                         <label className="sidebar-item-enabled">
                             <input type="checkbox" checked={item.enabled} disabled={busy || !api || !settings}
                                    aria-label={`显示 ${meta.label}`}
-                                   onChange={event => toggle(item.id, event.target.checked)}/>
+                                   onChange={event => { toggle(item.id, event.target.checked); }}/>
                             显示
                         </label>
                     </li>

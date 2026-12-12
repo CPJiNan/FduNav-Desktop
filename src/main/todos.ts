@@ -46,8 +46,8 @@ export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
                     }
                     const syncedAt = new Date().toISOString()
                     const existing = db.getTodos(username)
-                    const bySource = new Map(existing.filter(todo => todo.elearning).map(todo =>
-                        [`${todo.elearning!.courseId}:${todo.elearning!.assignmentId}`, todo]))
+                    const bySource = new Map<string, typeof existing[number]>(existing.flatMap(todo => todo.elearning
+                        ? [[`${todo.elearning.courseId}:${todo.elearning.assignmentId}`, todo] as const] : []))
                     db.transaction(() => {
                         for (const {course, assignment, submission} of rows) {
                             if (!isUnfinishedAssignment(submission)) continue
@@ -62,7 +62,7 @@ export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
                             const todo = assignmentTodo(course, assignment, submission, undefined, db.getTodoDefaultReminder(), syncedAt)
                             db.saveTodo(username, todo)
                             db.markElearningImport(username, courseId, assignmentId, syncedAt)
-                            db.afterCommit(() => reminders.changed(username, todo.id))
+                            db.afterCommit(() => { reminders.changed(username, todo.id); })
                         }
                     })
                     const todos = db.getTodos(username)
@@ -95,7 +95,7 @@ export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
 
     function save(username: string, input: unknown) {
         const todo = service.save(username, input)
-        db.afterCommit(() => reminders.changed(username, todo.id))
+        db.afterCommit(() => { reminders.changed(username, todo.id); })
         return todo
     }
 
@@ -103,7 +103,7 @@ export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
 
     function remove(username: string, input: unknown) {
         const result = service.remove(username, input)
-        db.afterCommit(() => reminders.changed(username, input as string))
+        db.afterCommit(() => { reminders.changed(username, input as string); })
         return result
     }
 
@@ -112,7 +112,7 @@ export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
     function restore(username: string, todo: import('../shared/todos').Todo) {
         if (db.getTodo(username, todo.id)) throw new TodoError('待办已存在，无法恢复。')
         db.saveTodo(username, todo)
-        db.afterCommit(() => reminders.changed(username, todo.id))
+        db.afterCommit(() => { reminders.changed(username, todo.id); })
     }
 
     return {save, remove, restore}

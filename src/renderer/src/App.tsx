@@ -141,7 +141,7 @@ export default function App({
 
     useEffect(() => runtime.onServiceChange(change => {
         if (change.type === 'account') {
-            if (account?.username !== change.value.username || account?.status !== change.value.status) setPreferences(null)
+            if (account?.username !== change.value.username || account.status !== change.value.status) setPreferences(null)
             setAccount(change.value)
         } else {
             setPreferences(change.value)
@@ -186,7 +186,7 @@ export default function App({
 
     useEffect(() => {
         const available = sidebarItems.filter(item => item.enabled && railMeta(item.id))
-        const first = available[0]
+        const first = available.at(0)
         if (!first) return
         setPage(current => available.some(item => item.id === current) ? current : first.id)
     }, [runtime, sidebarItems])
@@ -199,7 +199,7 @@ export default function App({
         }
 
         window.addEventListener('keydown', onKey)
-        return () => window.removeEventListener('keydown', onKey)
+        return () => { window.removeEventListener('keydown', onKey); }
     }, [needsSetup, pluginPage, settings, tab, onReturnToApplication])
 
     function openPage(next: BuiltinPage | `plugin.${string}`, calendarView: CalendarView = 'week') {
@@ -227,7 +227,7 @@ export default function App({
     function navigatePlugin(route: PluginRoute, pluginId: string) {
         if (route.startsWith('page.')) {
             const id = route.slice(5) as BuiltinPage
-            if (pluginBuiltinPages.includes(id)) return openPage(id)
+            if (pluginBuiltinPages.includes(id)) { openPage(id); return; }
         } else if (route.startsWith('settings.')) {
             const id = route.slice(9) as Tab
             if ((id === 'plugins' || pluginBuiltinSettings.includes(id)) && tabAllowed(id)) {
@@ -237,7 +237,7 @@ export default function App({
             }
         } else if (route.startsWith('plugin.')) {
             const next = `plugin.${pluginId}/${route.slice(7)}` as const
-            if (runtime.pages.has(next)) return openPage(next)
+            if (runtime.pages.has(next)) { openPage(next); return; }
         }
         throw new Error('当前无法打开该页面。')
     }
@@ -279,7 +279,7 @@ export default function App({
                                    aria-label={unread ? `${config.label}，有未读消息` : config.label}
                                    title={unread ? `${config.label}（有未读消息）` : config.label}
                                    aria-current={active ? 'page' : undefined}
-                                   onClick={() => openPage(item.id)}>
+                                   onClick={() => { openPage(item.id); }}>
                         {unread
                             ? <span className="rail-notice-icon"><Icon name={config.icon}/>
                                 <span className="rail-unread-dot" aria-hidden="true"/></span>
@@ -298,7 +298,7 @@ export default function App({
                     <button type="button" ref={settingsButton}
                             className={`icon-button rail-button ${showSettings ? 'is-active' : ''}`}
                             aria-label="设置" title="设置" aria-current={showSettings ? 'page' : undefined}
-                            onClick={() => setSettings(true)}><Icon name="settings"/></button>
+                            onClick={() => { setSettings(true); }}><Icon name="settings"/></button>
                 </div>
             </nav>
 
@@ -315,8 +315,8 @@ export default function App({
                                                               aria-controls={`settings-panel-${item.id}`}
                                                               tabIndex={tab === item.id ? 0 : -1}
                                                               disabled={!tabAllowed(item.id)}
-                                                              onKeyDown={event => tabKey(event, item.id)}
-                                                              onClick={() => setTab(item.id)}
+                                                              onKeyDown={event => { tabKey(event, item.id); }}
+                                                              onClick={() => { setTab(item.id); }}
                                                               className={`settings-tab ${tab === item.id ? 'is-active' : ''}`}>
                                         <Icon name={item.icon}/>
                                         <span>{item.label}</span></button>)}
@@ -340,7 +340,7 @@ export default function App({
                                     <div className="plugin-settings-content"
                                          hidden={tab !== 'mail'}>{tab === 'mail' && showSettings &&
                                         view('settings.mail', <MailPanel key={account?.username}
-                                                                         active={showSettings && tab === 'mail'}
+                                                                         active
                                                                          campusUsername={account?.username ?? undefined}/>, {}, true)}</div>
                                     <div className="plugin-settings-content"
                                          hidden={tab !== 'messages'}>{view('settings.messages', <MessagePreferencesPanel
@@ -381,7 +381,7 @@ export default function App({
                                            }}/>)}
                         {showNoticesPage && canShowPage && view('page.notices',
                             <NoticesPage key={account?.username} noticeToOpen={noticeToOpen}
-                                         onNoticeOpened={() => setNoticeToOpen(null)}
+                                         onNoticeOpened={() => { setNoticeToOpen(null); }}
                                          onLogin={() => {
                                              setTab('account');
                                              setSettings(true)
@@ -402,7 +402,7 @@ export default function App({
                         {showTodosPage && canShowPage && view('page.todos', <TodosPage key={account?.username}/>)}
                         {showMailPage && canShowPage && view('page.mail',
                             <MailboxPage key={account?.username} initialMail={mailToOpen}
-                                         onInitialMailOpened={() => setMailToOpen(null)}
+                                         onInitialMailOpened={() => { setMailToOpen(null); }}
                                          onSettings={() => {
                                              setTab('mail');
                                              setSettings(true)

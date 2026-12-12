@@ -51,7 +51,7 @@ export function resultShape(value: unknown): Record<string, unknown> {
 }
 
 export function toolSuccess(data: unknown, remaining: ToolBudget): Extract<ToolResult, { ok: true }> {
-    const serialized = JSON.stringify(data) ?? 'null'
+    const serialized = JSON.stringify(data) || 'null'
     if (serialized.length <= maxToolResultChars - 400) return {ok: true, data, truncated: false, remaining}
     return {
         ok: true, data: {

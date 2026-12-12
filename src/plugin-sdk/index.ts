@@ -117,7 +117,7 @@ export function connectPlugin(options: {
     commands?: Record<string, (...args: unknown[]) => unknown>
 } = {}): Promise<PluginClient> {
     return new Promise(resolve => {
-        const connect = (event: MessageEvent<PluginHandshake>) => {
+        const connect = (event: MessageEvent<(Omit<PluginHandshake, 'type' | 'apiVersion'> & {type?: unknown; apiVersion?: unknown}) | null>) => {
             const handshake = event.data
             if (window.parent === window || event.source !== window.parent || !handshake || handshake.type !== 'fdunav:connect' ||
                 handshake.apiVersion !== pluginApiVersion || window.location.protocol !== `${pluginScheme}:` ||
@@ -133,7 +133,7 @@ export function connectPlugin(options: {
             const connection = new PluginConnection(event.ports[0], (method, [name, args]) => {
                 if (typeof name !== 'string' || !Array.isArray(args)) throw new Error('插件调用参数无效。')
                 const handlers = method === 'override' ? options.overrides : method === 'command' ? options.commands : undefined
-                const handler = handlers && Object.hasOwn(handlers, name) ? (handlers as Record<string, unknown>)[name] : undefined
+                const handler: unknown = handlers && Object.getOwnPropertyDescriptor(handlers, name)?.value
                 if (typeof handler !== 'function') throw new Error(`插件未实现 ${name}。`)
                 return handler(...args)
             }, (name, value) => {
@@ -211,7 +211,7 @@ export function connectPlugin(options: {
                 get state() {
                     return state
                 },
-                ready: () => connection.signal('ready'),
+                ready: () => { connection.signal('ready'); },
                 call: <T extends PluginOperation>(operation: T, ...args: PluginArguments<T>) =>
                     connection.request('call', [operation, args]) as PluginReturn<T>,
                 on: subscribe,

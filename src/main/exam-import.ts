@@ -122,7 +122,7 @@ export function reconcileExams({exams, completeTerm}: ReturnType<typeof parseExa
         const matches = existing.filter(event => event.id === item.id ||
             (!!exam.sourceId && event.exam?.sourceId === exam.sourceId && event.exam.term === exam.term))
         if (matches.length > 1 || (matches[0] && used.has(matches[0].id))) throw ambiguous()
-        row.match = matches[0]
+        row.match = matches.at(0)
         if (row.match) used.add(row.match.id)
     }
     for (const row of pending) {

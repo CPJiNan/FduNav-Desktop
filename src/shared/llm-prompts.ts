@@ -60,21 +60,19 @@ export function readAdditionalLlmPrompts(value: unknown): AdditionalLlmPrompts {
     const defaults = defaultAdditionalLlmPrompts()
     if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults
     const input = value as Record<string, unknown>
-    for (const [field, max] of [
-        ['chatPrompt', 8000],
-        ['connectionTestPrompt', 8000],
-        ['dailyExtractPrompt', dailyExtractPromptMaxLength],
-        ['dailyGenerationPrompt', dailyGenerationPromptMaxLength],
-    ] as const) {
-        if (typeof input[field] === 'string' && input[field].trim() && input[field].length <= max) defaults[field] = input[field]
-    }
+    const prompt = (text: unknown, max: number, fallback: string) =>
+        typeof text === 'string' && text.trim() && text.length <= max ? text : fallback
+    defaults.chatPrompt = prompt(input.chatPrompt, 8000, defaultChatPrompt)
+    defaults.connectionTestPrompt = prompt(input.connectionTestPrompt, 8000, defaultConnectionTestPrompt)
+    defaults.dailyExtractPrompt = prompt(input.dailyExtractPrompt, dailyExtractPromptMaxLength, defaultDailyExtractPrompt)
+    defaults.dailyGenerationPrompt = prompt(input.dailyGenerationPrompt, dailyGenerationPromptMaxLength, defaultDailyGenerationPrompt)
     if (typeof input.dailyInstructions === 'string' && input.dailyInstructions.length <= dailyInstructionsMaxLength) {
         defaults.dailyInstructions = input.dailyInstructions
     }
     if (input.toolDescriptions && typeof input.toolDescriptions === 'object' && !Array.isArray(input.toolDescriptions)) {
         const descriptions = input.toolDescriptions as Record<string, unknown>
         for (const key of Object.keys(defaultToolDescriptions) as ChatToolName[]) {
-            const description = descriptions[key]
+            const description: unknown = Object.getOwnPropertyDescriptor(descriptions, key)?.value
             if (typeof description === 'string' && description.trim() && description.length <= 2000) defaults.toolDescriptions[key] = description
         }
     }

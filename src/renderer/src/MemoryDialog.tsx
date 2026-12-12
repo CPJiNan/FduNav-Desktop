@@ -58,24 +58,24 @@ export function MemoryDialog({item, onClose, onSaved}: {
             <button type="button" className="icon-button" aria-label="关闭编辑记忆" disabled={busy}
                     onClick={onClose}><Icon name="close"/></button>
         </div>
-        <form className="calendar-event-form" onSubmit={save}>
+        <form className="calendar-event-form" onSubmit={event => void save(event)}>
             <label>内容<textarea autoFocus rows={4} value={draft.text} maxLength={600} disabled={busy}
-                                 onChange={event => change('text', event.target.value)}/></label>
+                                 onChange={event => { change('text', event.target.value); }}/></label>
             <label>依据<textarea rows={2} value={draft.evidence} maxLength={1000} disabled={busy}
-                                 onChange={event => change('evidence', event.target.value)}/></label>
+                                 onChange={event => { change('evidence', event.target.value); }}/></label>
             <label>类型<select value={draft.kind} disabled={busy}
-                               onChange={event => change('kind', event.target.value as Memory['kind'])}>
+                               onChange={event => { change('kind', event.target.value as Memory['kind']); }}>
                 <option value="fact">事实</option>
                 <option value="preference">偏好</option>
                 <option value="event">事项</option>
             </select></label>
             <label>可信度<input type="number" min={0} max={1} step={0.1} value={draft.confidence} disabled={busy}
-                                onChange={event => change('confidence', Number(event.target.value))}/></label>
+                                onChange={event => { change('confidence', Number(event.target.value)); }}/></label>
             <label>到期时间<input type="text" value={draft.expiresAt ?? ''} disabled={busy}
                                   placeholder="2026-12-31T23:59:00+08:00"
-                                  onChange={event => change('expiresAt', event.target.value || null)}/></label>
+                                  onChange={event => { change('expiresAt', event.target.value || null); }}/></label>
             <label>状态<select value={draft.status} disabled={busy}
-                               onChange={event => change('status', event.target.value as Memory['status'])}>
+                               onChange={event => { change('status', event.target.value as Memory['status']); }}>
                 <option value="active">有效</option>
                 <option value="archived">归档</option>
             </select></label>

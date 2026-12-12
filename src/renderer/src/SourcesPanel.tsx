@@ -68,7 +68,7 @@ export function SourcesPanel({active}: { active: boolean }) {
         const index = next.findIndex(item => item.id === target)
         if (index < 0) return
         next.splice(index + Number(after), 0, source)
-        if (next.every((item, position) => item.id === sources[position].id)) return
+        if (next.every((item, position) => item.id === sources.at(position)?.id)) return
         mutation.current = true
         const version = ++requestVersion.current
         setBusy(true)
@@ -120,7 +120,7 @@ export function SourcesPanel({active}: { active: boolean }) {
         {error && <div className="source-error">
             <p className="account-error" role="alert">{error}</p>
             {!loaded && api && <button type="button" className="secondary-button" disabled={busy}
-                                       onClick={() => setRetry(value => value + 1)}>重试</button>}
+                                       onClick={() => { setRetry(value => value + 1); }}>重试</button>}
         </div>}
         <ul className="source-list" aria-label="消息来源">
             {visibleSources.map((source, index) => <li key={source.id}
@@ -164,7 +164,8 @@ export function SourcesPanel({active}: { active: boolean }) {
                             if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
                             event.preventDefault()
                             const after = event.key === 'ArrowDown'
-                            const target = visibleSources[index + (after ? 1 : -1)]
+                            const position = index + (after ? 1 : -1)
+                            const target = position < 0 ? undefined : visibleSources.at(position)
                             if (target) void move(source.id, target.id, after)
                         }}><Icon name="grip"/></button>
                 <div className="source-info"><strong>{source.name}</strong><span

@@ -148,12 +148,18 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         return refreshing
     }
 
+    function currentUsername() {
+        const account = db.getAccount()
+        if (!account) throw new AuthError('请先登录。')
+        return account.username
+    }
+
     function requireReady() {
-        if (!db.getAccount()) throw new AuthError('请先登录。')
+        currentUsername()
         if (!validateRequiredMessagePreferences(db.getMessagePreferences()).ok) throw new AuthError('请先完善消息偏好。')
     }
 
-    function handle<T>(name: string, action: (input: any, event: BusinessContext) => Promise<T>, ready = true) {
+    function handle<T>(name: string, action: (input: unknown, event: BusinessContext) => Promise<T>, ready = true) {
         register(name, async (event, input): Promise<Result<T>> => {
             try {
                 if (ready) requireReady()
@@ -291,7 +297,7 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         }
         summaries.queue.cancel(input, db.getAccount()?.username ?? '')
     }, false)
-    handle('notices:clear-summary-queue', async () => summaries.queue.clear(db.getAccount()?.username ?? ''), false)
+    handle('notices:clear-summary-queue', async () => { summaries.queue.clear(db.getAccount()?.username ?? ''); }, false)
     handle('notices:remove-summaries', async (input: unknown) => {
         if (!Array.isArray(input) || input.length > 400 || !input.every(id => typeof id === 'string')) {
             throw new AuthError('摘要任务参数无效。')
@@ -301,7 +307,8 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
     handle('notices:get', async (input: unknown) => {
         knownUrl(input)
         const ref = input as NoticeRef
-        const notice = db.getNotice(ref.sourceId, ref.url)!
+        const notice = db.getNotice(ref.sourceId, ref.url)
+        if (!notice) throw new AuthError('未找到这条通知，请刷新列表。')
         return {...notice, relevance: summaries.relevanceFor(notice)}
     })
 
@@ -312,7 +319,7 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         if (value.relevance !== 'related' && value.relevance !== 'maybe' && value.relevance !== 'none') {
             throw new AuthError('相关性选项无效。')
         }
-        db.setNoticeRelevanceChoice(db.getAccount()!.username, value.sourceId, value.url, value.relevance)
+        db.setNoticeRelevanceChoice(currentUsername(), value.sourceId, value.url, value.relevance)
         remindNotice(detailKey(value), true)
         for (const sender of listSubscribers) {
             if (sender.isDestroyed()) listSubscribers.delete(sender)
@@ -326,7 +333,7 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
     handle('notices:mark-read', async (input: unknown) => {
         knownUrl(input)
         const ref = input as NoticeRef
-        db.markNoticeRead(db.getAccount()!.username, ref.sourceId, ref.url)
+        db.markNoticeRead(currentUsername(), ref.sourceId, ref.url)
         publishUnreadState()
     })
 
@@ -334,7 +341,7 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         if (!Array.isArray(input) || !input.length) throw new AuthError('请选择需要标记已读的通知。')
         input.forEach(knownUrl)
         try {
-            db.markNoticesRead(db.getAccount()!.username, input as NoticeRef[])
+            db.markNoticesRead(currentUsername(), input as NoticeRef[])
         } catch {
             throw new AuthError('已读状态保存失败，请重试。')
         }
@@ -354,7 +361,8 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
 
     async function readDetail(input: unknown) {
         const url = knownUrl(input)
-        const source = db.getSource((input as NoticeRef).sourceId)!
+        const source = db.getSource((input as NoticeRef).sourceId)
+        if (!source) throw new AuthError('未找到通知来源，请刷新列表。')
         const isJwc = new URL(url).hostname === 'jwc.fudan.edu.cn'
         let html = isJwc ? await accounts.readNotice(url) : await accounts.readPage(url)
         if (html === null) html = await accounts.readPageWithBrowser(url)
@@ -364,7 +372,10 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         const key = detailKey(input as NoticeRef)
         detailImages.delete(key)
         detailImages.set(key, new Set(noticeImageUrls(detail.body)))
-        if (detailImages.size > 64) detailImages.delete(detailImages.keys().next().value!)
+        if (detailImages.size > 64) {
+            const oldest = detailImages.keys().next()
+            if (!oldest.done) detailImages.delete(oldest.value)
+        }
         return detail
     }
 

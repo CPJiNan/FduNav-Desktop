@@ -36,7 +36,7 @@ export function NoticeRelevanceMenu({notice, relevance, onChanged}: {
             if (!root.current?.contains(event.target as Node)) setOpen(false)
         }
         document.addEventListener('pointerdown', dismiss)
-        return () => document.removeEventListener('pointerdown', dismiss)
+        return () => { document.removeEventListener('pointerdown', dismiss); }
     }, [open, value])
 
     async function choose(choice: NoticeRelevanceChoice) {
@@ -81,7 +81,7 @@ export function NoticeRelevanceMenu({notice, relevance, onChanged}: {
                 setOpen(true)
             }
         }}>
-            {choices.find(choice => choice.value === value)!.label}<Icon name="chevron"/>
+            {choices.find(choice => choice.value === value)?.label}<Icon name="chevron"/>
         </button>
         {open && <div id={menuId} className="notice-relevance-menu" role="menu" aria-label="通知相关性"
                       onKeyDown={event => {
@@ -91,7 +91,7 @@ export function NoticeRelevanceMenu({notice, relevance, onChanged}: {
                                   : event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1 : -1
                           if (next >= 0) {
                               event.preventDefault();
-                              items.current[next]?.focus()
+                              items.current.at(next)?.focus()
                           }
                       }}>
             {choices.map((choice, index) => <button key={choice.value} type="button" role="menuitemradio"

@@ -25,8 +25,8 @@ export async function bindBrowserNetwork(session: Session, origins: Set<string>,
         socket.once('close', () => sockets.delete(socket))
         socket.setTimeout(60000, () => socket.destroy())
     })
-    server.on('connect', async (request, client, head) => {
-        try {
+    server.on('connect', (request, client, head) => {
+        const openTunnel = async () => {
             check()
             const authority = request.url ?? ''
             if (!/^[a-z0-9.-]+:[0-9]{1,5}$/.test(authority)) throw new Error()
@@ -48,9 +48,8 @@ export async function bindBrowserNetwork(session: Session, origins: Set<string>,
                 if (head.length) remote.write(head)
                 client.pipe(remote).pipe(client)
             })
-        } catch {
-            client.destroy()
         }
+        void openTunnel().catch(() => client.destroy())
     })
     try {
         await new Promise<void>((resolve, reject) => {

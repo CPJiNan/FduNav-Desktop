@@ -151,9 +151,9 @@ function groupSummary(value: unknown): CourseGroupSummary | null {
 }
 
 function termText(year: unknown, semester: unknown): string {
-    if (!Number.isSafeInteger(year) || (year as number) < 1900 || (year as number) > 2200) return ''
+    if (typeof year !== 'number' || !Number.isSafeInteger(year) || year < 1900 || year > 2200) return ''
     const season = semester === 1 ? '秋季' : semester === 2 ? '寒假' : semester === 3 ? '春季' : semester === 4 ? '暑假' : ''
-    return season ? `${year}~${(year as number) + 1}学年-${season}` : `${year}学年`
+    return season ? `${year}~${year + 1}学年-${season}` : `${year}学年`
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -212,7 +212,7 @@ export function threadRecord(value: unknown): CampusThread | null {
 
 export function redactCampusText(text: string): { text: string; redacted: boolean } {
     let cleaned = text.replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, '[邮箱已隐藏]')
-    cleaned = cleaned.replace(/(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)/g, '[手机号已隐藏]')
+    cleaned = cleaned.replace(/(?<!\d)(?:\+?86[- ]?1|1)[3-9]\d{9}(?!\d)/g, '[手机号已隐藏]')
     return {text: cleaned, redacted: cleaned !== text}
 }
 
@@ -435,7 +435,7 @@ export class CampusResearchService {
         const response = await this.auth.getForum(username, url, this.settings().timeoutMs, signal)
         if (!response.ok || !response.body) {
             await response.body?.cancel()
-            const errors: Record<number, [string, string, number]> = {
+            const errors: Partial<Record<number, [string, string, number]>> = {
                 401: ['campus_auth_failed', '旦挞认证已失效，请重新登录。', 401],
                 403: ['campus_forbidden', '当前账号无权访问此旦挞资源。', 403],
                 404: ['campus_not_found', '旦挞内容不存在。', 404],
@@ -497,7 +497,7 @@ export class CampusResearchService {
         const {timeoutMs} = this.settings()
         const response = await this.auth.get(username, path, params, timeoutMs, signal)
         if (response.status >= 200 && response.status < 300) return response
-        const errors: Record<number, [string, string, number]> = {
+        const errors: Partial<Record<number, [string, string, number]>> = {
             401: ['campus_auth_failed', '旦挞认证已失效，请重新登录。', 401],
             403: ['campus_forbidden', '当前账号无权访问此旦挞资源。', 403],
             404: ['campus_not_found', '旦挞内容不存在。', 404],

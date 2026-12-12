@@ -6,9 +6,10 @@ export function NoticeReadDialog({count, busy, error, onConfirm, onClose}: {
 }) {
     const dialog = useRef<HTMLDialogElement>(null)
     useEffect(() => {
-        const element = dialog.current!
+        const element = dialog.current
+        if (!element) return
         element.showModal()
-        return () => element.close()
+        return () => { element.close(); }
     }, [])
 
     return <dialog ref={dialog} className="calendar-dialog" aria-labelledby="notice-read-title"

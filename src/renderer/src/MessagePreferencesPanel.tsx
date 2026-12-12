@@ -133,10 +133,10 @@ export function MessagePreferencesPanel({requiredProfile = false, onChange, onSa
         {loading && <p className="preference-feedback" role="status">正在读取消息偏好…</p>}
         {loadError && <div className="preference-load-error">
             <p className="account-error" role="alert">{loadError}</p>
-            <button type="button" className="secondary-button" onClick={() => setRetry(value => value + 1)}>重新读取
+            <button type="button" className="secondary-button" onClick={() => { setRetry(value => value + 1); }}>重新读取
             </button>
         </div>}
-        <form ref={form} onSubmit={save} noValidate aria-busy={loading || saving}>
+        <form ref={form} onSubmit={event => void save(event)} noValidate aria-busy={loading || saving}>
             <fieldset className="preference-fields preference-profile" aria-label="消息偏好"
                       disabled={!api || loading || saving || !saved}>
                 <div className="preference-grid">
@@ -146,7 +146,7 @@ export function MessagePreferencesPanel({requiredProfile = false, onChange, onSa
                         <select id={`preference-${field}`} value={draft[field]} required={requiredProfile}
                                 aria-invalid={fieldError?.field === field}
                                 aria-describedby={fieldError?.field === field ? `preference-${field}-error` : undefined}
-                                onChange={event => change(field, event.target.value as Draft[typeof field])}>
+                                onChange={event => { change(field, event.target.value as Draft[typeof field]); }}>
                             <option value="" aria-label="未选择"/>
                             {options.map(option => <option key={option.value}
                                                            value={option.value}>{option.label}</option>)}
@@ -159,7 +159,7 @@ export function MessagePreferencesPanel({requiredProfile = false, onChange, onSa
                         <select id="preference-grade" value={draft.grade ?? ''} required={requiredProfile}
                                 aria-invalid={fieldError?.field === 'grade'}
                                 aria-describedby={fieldError?.field === 'grade' ? 'preference-grade-error' : undefined}
-                                onChange={event => change('grade', event.target.value === '' ? null : Number(event.target.value))}>
+                                onChange={event => { change('grade', event.target.value === '' ? null : Number(event.target.value)); }}>
                             <option value="" aria-label="未选择"/>
                             {grades.map(year => <option key={year} value={year}>{year}级</option>)}
                         </select>
@@ -172,7 +172,7 @@ export function MessagePreferencesPanel({requiredProfile = false, onChange, onSa
                                maxLength={preferenceLimits.majorLength}
                                aria-invalid={fieldError?.field === 'major'}
                                aria-describedby={fieldError?.field === 'major' ? 'preference-major-error' : undefined}
-                               onChange={event => change('major', event.target.value)}/>
+                               onChange={event => { change('major', event.target.value); }}/>
                         {errorFor('major')}
                     </div>
                     <div className="preference-field">
@@ -181,7 +181,7 @@ export function MessagePreferencesPanel({requiredProfile = false, onChange, onSa
                         <select id="preference-campus" value={draft.campus} required={requiredProfile}
                                 aria-invalid={fieldError?.field === 'campus'}
                                 aria-describedby={fieldError?.field === 'campus' ? 'preference-campus-error' : undefined}
-                                onChange={event => change('campus', event.target.value as Draft['campus'])}>
+                                onChange={event => { change('campus', event.target.value as Draft['campus']); }}>
                             <option value="" aria-label="未选择"/>
                             {campusOptions.map(campus => <option key={campus} value={campus}>{campus}</option>)}
                         </select>

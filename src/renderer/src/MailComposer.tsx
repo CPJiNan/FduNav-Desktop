@@ -22,8 +22,9 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
     const sender = accounts.find(account => account.id === draft.accountId)
     useEffect(() => {
         mounted.current = true
-        const element = dialog.current!,
+        const element = dialog.current,
             trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        if (!element) return
         element.showModal();
         (initial.to ? bodyField.current : toField.current)?.focus()
         return () => {
@@ -50,14 +51,15 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
 
     async function persist() {
         const snapshot = current.current
-        if (discarded.current || !window.mail || savedVersion.current === snapshot.version || (!hasContent(snapshot.draft) && savedVersion.current < 0)) return
+        const mail = window.mail
+        if (discarded.current || !mail || savedVersion.current === snapshot.version || (!hasContent(snapshot.draft) && savedVersion.current < 0)) return
         let failure: Error | undefined
         queue.current = queue.current.catch(() => {
         }).then(async () => {
             if (discarded.current || savedVersion.current >= snapshot.version) return
             if (mounted.current) setStatus('正在保存草稿…')
             try {
-                const result = await window.mail!.saveDraft(snapshot.draft)
+                const result = await mail.saveDraft(snapshot.draft)
                 if (!result.ok) throw new Error(result.error)
                 savedVersion.current = snapshot.version;
                 onDraftChange()
@@ -80,7 +82,7 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
             void persist().catch(() => {
             })
         }, 1000)
-        return () => clearTimeout(timer)
+        return () => { clearTimeout(timer); }
     }, [version, closing, sending, unknown])
 
     async function close() {
@@ -148,12 +150,12 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
         try {
             const uploads = await Promise.all(files.map(file => new Promise<MailUpload>((resolve, reject) => {
                 const reader = new FileReader()
-                reader.onload = () => resolve({
-                    name: file.name.replace(/[\x00-\x1f\/\\]/g, '_').slice(0, 255),
+                reader.onload = () => { resolve({
+                    name: file.name.replace(/[^\x20-\uffff]|[\/\\]/g, '_').slice(0, 255),
                     type: file.type || 'application/octet-stream',
                     data: String(reader.result).split(',')[1] ?? ''
-                })
-                reader.onerror = () => reject(new Error('无法读取附件，请重新选择。'));
+                }); }
+                reader.onerror = () => { reject(new Error('无法读取附件，请重新选择。')); };
                 reader.readAsDataURL(file)
             })))
             if (mounted.current) change({attachments: [...current.current.draft.attachments, ...uploads]})
@@ -171,7 +173,7 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
         current.current.draft = result.data;
         setUnknown(true);
         setStatus('发送状态待确认')
-        requestId.current = result.data.sendRequestId!;
+        if (result.data.sendRequestId) requestId.current = result.data.sendRequestId
         onDraftChange();
         return true
     }
@@ -256,7 +258,7 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
             <fieldset disabled={unavailable} className="mail-compose-fields">
                 <div className="mail-compose-line"><label htmlFor="mail-from">发件人</label><select id="mail-from"
                                                                                                     value={draft.accountId}
-                                                                                                    onChange={event => change({accountId: event.target.value})}>
+                                                                                                    onChange={event => { change({accountId: event.target.value}); }}>
                     {!sender &&
                         <option value={draft.accountId}>原发件账号已移除，请重新选择</option>}{accounts.map(account =>
                     <option key={account.id}
@@ -267,39 +269,39 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
                                                                                                  value={draft.to}
                                                                                                  autoComplete="off"
                                                                                                  placeholder="邮箱地址"
-                                                                                                 onChange={event => change({to: event.target.value})}/>
+                                                                                                 onChange={event => { change({to: event.target.value}); }}/>
                     <button type="button" className="mail-text-button" aria-expanded={ccVisible}
-                            onClick={() => setCcVisible(!ccVisible)}>抄送 / 密送
+                            onClick={() => { setCcVisible(!ccVisible); }}>抄送 / 密送
                     </button>
                 </div>
                 {ccVisible && <>
                     <div className="mail-compose-line"><label htmlFor="mail-cc">抄送</label><input id="mail-cc"
                                                                                                    value={draft.cc}
                                                                                                    placeholder="可选"
-                                                                                                   onChange={event => change({cc: event.target.value})}/>
+                                                                                                   onChange={event => { change({cc: event.target.value}); }}/>
                     </div>
                     <div className="mail-compose-line"><label htmlFor="mail-bcc">密送</label><input id="mail-bcc"
                                                                                                     value={draft.bcc}
                                                                                                     placeholder="可选，其他收件人不可见"
-                                                                                                    onChange={event => change({bcc: event.target.value})}/>
+                                                                                                    onChange={event => { change({bcc: event.target.value}); }}/>
                     </div>
                 </>}
                 <div className="mail-compose-line"><label htmlFor="mail-subject">主题</label><input id="mail-subject"
                                                                                                     value={draft.subject}
                                                                                                     maxLength={998}
-                                                                                                    onChange={event => change({subject: event.target.value})}/>
+                                                                                                    onChange={event => { change({subject: event.target.value}); }}/>
                 </div>
                 <label className="sr-only" htmlFor="mail-compose-body">正文</label><textarea ref={bodyField}
                                                                                              id="mail-compose-body"
                                                                                              value={draft.body}
                                                                                              maxLength={1000000}
-                                                                                             onChange={event => change({body: event.target.value})}/>
+                                                                                             onChange={event => { change({body: event.target.value}); }}/>
                 {draft.attachments.length > 0 &&
                     <ul className="mail-compose-attachments">{draft.attachments.map((attachment, index) => <li
                         key={index}><Icon name="attachment"/><span>{attachment.name}</span>
                         <button type="button" className="icon-button" aria-label={'移除附件 ' + attachment.name}
                                 title="移除附件"
-                                onClick={() => change({attachments: draft.attachments.filter((_item, i) => i !== index)})}>
+                                onClick={() => { change({attachments: draft.attachments.filter((_item, i) => i !== index)}); }}>
                             <Icon name="close"/></button>
                     </li>)}</ul>}
             </fieldset>
@@ -318,7 +320,7 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
                 </div>
                 {unknown ? <div className="mail-compose-recovery">
                     <button type="button" className="mail-text-button" disabled={closing}
-                            onClick={() => setResolving(true)}>已确认未发送，继续编辑
+                            onClick={() => { setResolving(true); }}>已确认未发送，继续编辑
                     </button>
                     <button type="button" className="mail-text-button" onClick={() => {
                         onClose();
@@ -326,20 +328,20 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
                     }}>查看已发送
                     </button>
                 </div> : <button type="button" className="secondary-button" title="删除草稿" aria-label="删除草稿"
-                                 disabled={unavailable || adding} onClick={() => setDiscarding(true)}><Icon
+                                 disabled={unavailable || adding} onClick={() => { setDiscarding(true); }}><Icon
                     name="trash"/>删除</button>}</footer>
             {!sender?.smtp &&
                 <p className="mail-field-hint mail-compose-config-note">此账号未启用发信，请在设置中配置 SMTP。</p>}
         </form>
         {confirmEmpty && <ConfirmDialog title="未填写主题，仍要发送？"
                                         message={'将从 ' + sender?.address + ' 发送给 ' + draft.to + '。'}
-                                        confirmLabel="发送" onCancel={() => setConfirmEmpty(false)}
+                                        confirmLabel="发送" onCancel={() => { setConfirmEmpty(false); }}
                                         onConfirm={() => void send(true)}/>}
         {resolving && <ConfirmDialog title="确认这封邮件没有发出？"
                                      message="请先在邮箱中核对已发送邮件，必要时向收件人确认。恢复编辑后再次发送可能造成重复投递。"
-                                     confirmLabel="确认未发送，恢复编辑" onCancel={() => setResolving(false)}
+                                     confirmLabel="确认未发送，恢复编辑" onCancel={() => { setResolving(false); }}
                                      onConfirm={() => void release()}/>}
         {discarding && <ConfirmDialog title="删除这封草稿？" message="是否删除这封草稿？" confirmLabel="删除草稿" danger
-                                      onCancel={() => setDiscarding(false)} onConfirm={() => void discard()}/>}
+                                      onCancel={() => { setDiscarding(false); }} onConfirm={() => void discard()}/>}
     </dialog>
 }

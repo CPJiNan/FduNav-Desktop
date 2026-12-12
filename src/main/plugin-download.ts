@@ -62,7 +62,6 @@ function report(onProgress: PluginDownloadOptions['onProgress'], progress: Plugi
 async function downloadOnce(options: PluginDownloadOptions, attempt: number): Promise<DownloadedPluginArchive> {
     const idle = new AbortController()
     const signal = options.signal ? AbortSignal.any([options.signal, idle.signal]) : idle.signal
-    let idleTimedOut = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let response: Response | undefined
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
@@ -74,7 +73,6 @@ async function downloadOnce(options: PluginDownloadOptions, attempt: number): Pr
     const resetIdle = () => {
         if (timer) clearTimeout(timer)
         timer = setTimeout(() => {
-            idleTimedOut = true
             idle.abort(new DOMException('下载空闲超时。', 'TimeoutError'))
         }, pluginDownloadIdleTimeoutMs)
     }
@@ -118,7 +116,7 @@ async function downloadOnce(options: PluginDownloadOptions, attempt: number): Pr
 
         directory = await mkdtemp(join(tmpdir(), 'fdunav-plugin-'))
         const file = join(directory, 'plugin.zip')
-        const handle = await open(file, 'w')
+        const handle = await open(file, 'wx', 0o600)
         try {
             emit(true)
             reader = response.body.getReader()
@@ -141,7 +139,7 @@ async function downloadOnce(options: PluginDownloadOptions, attempt: number): Pr
     } catch (error) {
         if (directory) await rm(directory, {recursive: true, force: true}).catch(() => undefined)
         if (options.signal?.aborted) throw cancelError()
-        if (idleTimedOut) {
+        if (idle.signal.aborted) {
             throw new DownloadError(`下载超时：${pluginDownloadIdleTimeoutMs / 1000} 秒内没有收到数据。`, true)
         }
         throw error

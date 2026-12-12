@@ -85,7 +85,7 @@ export class MailDrafts {
         const raw = this.db.getMailSend(owner, id)
         if (!raw) return null
         try {
-            const receipt = JSON.parse(await this.secrets.decrypt(raw)) as MailSendReceipt
+            const receipt = JSON.parse(await this.secrets.decrypt(raw)) as MailSendReceipt | null
             this.accounts.owner(owner)
             if (!receipt || !/^[a-f0-9]{64}$/.test(receipt.fingerprint) || !['pending', 'sent', 'unknown', 'failed'].includes(receipt.state) ||
                 (receipt.result && (!['sent', 'unknown'].includes(receipt.result.status) || typeof receipt.result.message !== 'string' || receipt.result.message.length > 4096 || (receipt.result.messageId !== null && typeof receipt.result.messageId !== 'string'))) ||

@@ -13,8 +13,9 @@ export function MailAttachmentPreview({attachment, onClose}: {
     const isImage = /^image\/(?:png|jpeg|gif|webp)$/i.test(attachment.type),
         isPdf = attachment.type === 'application/pdf'
     useEffect(() => {
-        const element = dialog.current!,
+        const element = dialog.current,
             trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        if (!element) return
         element.showModal()
         return () => {
             element.close();
@@ -26,43 +27,44 @@ export function MailAttachmentPreview({attachment, onClose}: {
             setLoading(false);
             return
         }
-        let cancelled = false, task: { destroy: () => Promise<void> } | undefined
+        const controller = new AbortController()
+        let task: { destroy: () => Promise<void> } | undefined
         void (async () => {
             const pdfjs = await import('pdfjs-dist'), worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+            if (controller.signal.aborted) return
             pdfjs.GlobalWorkerOptions.workerSrc = worker.default
             const data = Uint8Array.from(atob(attachment.data), value => value.charCodeAt(0))
             const loadingTask = pdfjs.getDocument({data, useSystemFonts: true, useWorkerFetch: false, enableXfa: false})
             task = loadingTask;
             const document = await loadingTask.promise
-            if (cancelled) {
-                await loadingTask.destroy();
-                return
-            }
+            controller.signal.throwIfAborted()
             setPdf(document)
         })().catch(() => {
-            if (!cancelled) {
+            if (!controller.signal.aborted) {
                 setError('无法预览这个 PDF，请下载后查看。');
                 setLoading(false)
             }
         })
         return () => {
-            cancelled = true;
-            void task?.destroy()
+            controller.abort()
+            void task?.destroy().catch(() => undefined)
         }
     }, [attachment, isPdf])
     useEffect(() => {
         if (!container.current) return
-        const observer = new ResizeObserver(entries => setWidth(Math.max(200, entries[0].contentRect.width - 32)))
+        const observer = new ResizeObserver(entries => { setWidth(Math.max(200, entries[0].contentRect.width - 32)); })
         observer.observe(container.current);
-        return () => observer.disconnect()
+        return () => { observer.disconnect(); }
     }, [])
     useEffect(() => {
         if (!pdf || !canvas.current) return
-        let cancelled = false, render: RenderTask | undefined
+        const controller = new AbortController()
+        let render: RenderTask | undefined
         setLoading(true)
         void (async () => {
             const documentPage = await pdf.getPage(page)
-            if (cancelled || !canvas.current) return
+            controller.signal.throwIfAborted()
+            if (!canvas.current) return
             const base = documentPage.getViewport({scale: 1}), scale = Math.min(width / base.width, 2),
                 ratio = Math.min(devicePixelRatio, 2)
             const viewport = documentPage.getViewport({scale: scale * ratio}), element = canvas.current
@@ -72,15 +74,15 @@ export function MailAttachmentPreview({attachment, onClose}: {
             element.style.height = viewport.height / ratio + 'px'
             render = documentPage.render({canvas: element, viewport})
             await render.promise;
-            if (!cancelled) setLoading(false)
+            if (!controller.signal.aborted) setLoading(false)
         })().catch(reason => {
-            if (!cancelled && reason?.name !== 'RenderingCancelledException') {
+            if (!controller.signal.aborted && reason?.name !== 'RenderingCancelledException') {
                 setError('PDF 页面加载失败，请下载后查看。');
                 setLoading(false)
             }
         })
         return () => {
-            cancelled = true;
+            controller.abort()
             render?.cancel()
         }
     }, [pdf, page, width])
@@ -96,16 +98,16 @@ export function MailAttachmentPreview({attachment, onClose}: {
         <div ref={container} className="mail-attachment-content">{loading &&
             <p role="status">正在加载附件…</p>}{error && <p role="alert" className="account-error">{error}</p>}
             {isImage ? <img src={'data:' + attachment.type + ';base64,' + attachment.data} alt={attachment.name}
-                            onError={() => setError('无法预览这张图片，请下载后查看。')}/> : isPdf ?
+                            onError={() => { setError('无法预览这张图片，请下载后查看。'); }}/> : isPdf ?
                 <canvas ref={canvas} aria-label={'PDF 第 ' + page + ' 页'}/> :
                 <p>这种附件暂不支持预览，请下载后查看。</p>}</div>
         {pdf && <footer className="mail-attachment-pagination">
             <button type="button" className="secondary-button" disabled={page <= 1 || loading}
-                    onClick={() => setPage(value => value - 1)}>上一页
+                    onClick={() => { setPage(value => value - 1); }}>上一页
             </button>
             <span>{page} / {pdf.numPages}</span>
             <button type="button" className="secondary-button" disabled={page >= pdf.numPages || loading}
-                    onClick={() => setPage(value => value + 1)}>下一页
+                    onClick={() => { setPage(value => value + 1); }}>下一页
             </button>
         </footer>}
     </dialog>
