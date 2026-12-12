@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-10T00:00:00Z",
+  "updatedAt": "2026-12-12T00:00:00Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
@@ -31,6 +31,12 @@
       "name": "桌面日历",
       "description": "桌面半透明日历",
       "repo": "https://github.com/luminescence-dev/FduNav-Plugin-Calendar"
+    },
+    {
+      "id": "top.cpjinan.endfieldhud",
+      "name": "终末地 HUD",
+      "description": "终末地主题的 FduNav 桌面组件。",
+      "repo": "https://github.com/CPJiNan/FduNav-Plugin-EndfieldHUD"
     }
   ]
 }
