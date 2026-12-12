@@ -222,10 +222,9 @@ const pngEnd = Buffer.from('0000000049454e44ae426082', 'hex')
 function isAvif(bytes: Buffer): boolean {
     const ftypSize = bytes.readUInt32BE(0)
     if (ftypSize < 16 || ftypSize > bytes.length || ftypSize % 4 !== 0) return false
-    // The major brand and compatible brands flank the four-byte minor version.
     const avifBrand = (offset: number) => {
         const brand = bytes.readUInt32BE(offset)
-        return brand === 0x61766966 || brand === 0x61766973 // avif / avis
+        return brand === 0x61766966 || brand === 0x61766973
     }
     let branded = avifBrand(8)
     for (let i = 16; !branded && i < ftypSize; i += 4) branded = avifBrand(i)
@@ -245,7 +244,6 @@ function isAvif(bytes: Buffer): boolean {
     return metadata && media
 }
 
-// Only infer a raster MIME for mislabeled responses. Pixel decoding stays in the renderer.
 function forumImageType(bytes: Buffer): string | null {
     const size = bytes.length
     if (size < 24) return null
@@ -254,7 +252,7 @@ function forumImageType(bytes: Buffer): string | null {
         bytes.includes('IDAT', 33) &&
         bytes.subarray(-12).equals(pngEnd)) return 'image/png'
     if (bytes.readUInt16BE(0) === 0xffd8 && bytes[2] === 0xff && bytes.readUInt16BE(size - 2) === 0xffd9 &&
-        bytes.includes('\xff\xda', 3, 'latin1')) return 'image/jpeg' // Start of scan
+        bytes.includes('\xff\xda', 3, 'latin1')) return 'image/jpeg'
     if (['GIF87a', 'GIF89a'].includes(bytes.toString('latin1', 0, 6)) &&
         bytes.readUInt16LE(6) && bytes.readUInt16LE(8) && bytes.includes(0x2c, 13) &&
         bytes.readUInt16BE(size - 2) === 0x003b) return 'image/gif'
