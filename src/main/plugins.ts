@@ -334,10 +334,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         try {
             await store.reload()
             generation.dispose()
-            widgets.suspend()
-            void widgets.restore().catch(error => {
-                console.error('无法恢复桌面组件', error)
-            })
+            widgets.reloadPages()
             reconcilePluginTasks(new Map(snapshot().installed.map(item => [item.manifest.id, item.enabled])))
         } catch (error) {
             access.invalidate()
