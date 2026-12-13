@@ -253,8 +253,17 @@ export async function submitAssignment(input: AssignmentSubmission, accounts: Ac
         const signal = AbortSignal.any([abort, AbortSignal.timeout(180000)])
         const send = (target: string, body?: URLSearchParams | FormData) => {
             check()
-            return fetch(target, {method: body ? 'POST' : 'GET', headers: authenticated(accounts, target),
-                body, signal, redirect: 'manual'})
+            const source = new URL(target)
+            if (source.protocol !== 'https:' || source.origin !== ELEARNING || source.username || source.password) {
+                throw new SubmissionError('拒绝向非 eLearning 地址发送认证请求')
+            }
+            const endpoint = new URL(ELEARNING)
+            endpoint.pathname = source.pathname
+            endpoint.search = source.search
+            return fetch(endpoint, {
+                method: body ? 'POST' : 'GET', headers: authenticated(accounts, endpoint.href),
+                body, signal, redirect: 'manual'
+            })
         }
         const base = url + '/submissions'
         const params = new URLSearchParams({'submission[submission_type]': mode})
