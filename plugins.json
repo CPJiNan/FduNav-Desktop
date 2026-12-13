@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-13T00:00:00Z",
+  "updatedAt": "2026-12-13T08:18:13Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
@@ -37,6 +37,12 @@
       "name": "终末地 HUD",
       "description": "终末地主题的 FduNav 桌面组件。",
       "repo": "https://github.com/CPJiNan/FduNav-Plugin-EndfieldHUD"
+    },
+    {
+      "id": "local.fdunav.wallpaper",
+      "name": "映景壁纸",
+      "description": "用本地图片或静音循环视频装饰 FduNav，支持轮换、取景和透明度调节。启用并选择「使用整窗界面」后，点击侧边栏的壁纸图标。",
+      "repo": "https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper"
     }
   ]
 }
