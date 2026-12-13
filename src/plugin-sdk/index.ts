@@ -40,7 +40,7 @@ type EventCallback<T extends PluginEvent> = Extract<PluginArguments<T>[0], (...a
 
 export type {
     ExternalRequest, BrowserOptions, CaptureOptions, CaptureRule, CaptureMethod, CaptureResult, CapturedResponse,
-    IdentityProvider, PluginAccess
+    IdentityProvider, PluginAccess, AssignmentSubmission, SubmissionReceipt
 } from '../shared/plugin-access'
 
 export interface PluginClient extends PluginAccess {
@@ -200,6 +200,11 @@ export function connectPlugin(options: {
                         }
                     },
                     cancel: id => llmAction('cancel', id)
+                },
+                elearning: {
+                    pending: () => access('elearning.pending', null),
+                    isPending: (courseId, assignmentId) => access('elearning.isPending', {courseId, assignmentId}),
+                    submit: input => access('elearning.submit', input)
                 },
                 net: {
                     fetch: request => access('net.fetch', request),

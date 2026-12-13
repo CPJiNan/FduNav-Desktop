@@ -1,3 +1,5 @@
+import {checkPending, pendingAssignments, submitAssignment, submissionInput} from './plugin-submission'
+import {ELEARNING} from './elearning'
 import {randomUUID} from 'node:crypto'
 import {Readable} from 'node:stream'
 import type {BrowserWindow} from 'electron'
@@ -113,6 +115,45 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 const request = active.get(id + ':net:' + input)
                 if (request?.parent === parent) request.controller.abort()
                 return
+            }
+            if (action === 'elearning.submit' || action === 'elearning.pending' || action === 'elearning.isPending') {
+                requireAccess(manifest, 'fudan-uis')
+                requireAccess(manifest, 'elearning-submit')
+                checkedTarget(ELEARNING, hosts)
+                if (!account.username || account.status !== 'signed-in') throw new Error('请先登录')
+                if (action !== 'elearning.submit') {
+                    const key = id + ':elearning:read'
+                    reserve(key)
+                    try {
+                        const result = await accounts.withServiceSession(async read => {
+                            check()
+                            const guarded: typeof read = async (url, parse) => {
+                                check()
+                                return read(url, parse)
+                            }
+                            if (action === 'elearning.pending') return pendingAssignments(guarded)
+                            return checkPending(guarded, input)
+                        }, parent, false)
+                        check()
+                        return result
+                    } finally {
+                        active.delete(key)
+                    }
+                }
+                const submission = submissionInput(input)
+                const key = id + ':net:' + submission.requestId
+                reserve(key)
+                const cancel = () => {
+                    controller.abort()
+                }
+                parent.once('closed', cancel)
+                try {
+                    check()
+                    return await submitAssignment(submission, accounts, parent, id, check, controller.signal)
+                } finally {
+                    parent.removeListener('closed', cancel)
+                    active.delete(key)
+                }
             }
             if (action !== 'net.fetch') throw new Error('未知访问请求')
             const req = input as ExternalRequest
