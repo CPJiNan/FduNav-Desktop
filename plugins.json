@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-12T00:00:00Z",
+  "updatedAt": "2026-12-13T00:00:00Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
@@ -17,7 +17,7 @@
     {
       "id": "com.github.avenirlogos.treehole",
       "name": "树洞推荐",
-      "description": "树洞帖子、离线语义推荐、自定义专区与推荐仪表盘。",
+      "description": "根据标签偏好和阅读记录，在本机推荐树洞帖子。支持关键词搜索、标签翻页、自定义专区，以及默认、古籍、日报、终端四种阅读主题。",
       "repo": "https://github.com/Avenirlogos/FduNav-Plugin-Treehole"
     },
     {
