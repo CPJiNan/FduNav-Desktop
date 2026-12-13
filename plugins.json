@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-13T00:00:00Z",
+  "updatedAt": "2026-12-13T04:46:20Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
@@ -37,6 +37,12 @@
       "name": "终末地 HUD",
       "description": "终末地主题的 FduNav 桌面组件。",
       "repo": "https://github.com/CPJiNan/FduNav-Plugin-EndfieldHUD"
+    },
+    {
+      "id": "local.fdunav.codex",
+      "name": "Codex 连接",
+      "description": "用本机 Codex CLI 的 ChatGPT 登录为 FduNav 提供聊天、摘要和日报。需启动随包提供的本地连接程序，无需填写 API Key。",
+      "repo": "https://github.com/kgwdonkey/FduNav-Plugin-Codex"
     }
   ]
 }
