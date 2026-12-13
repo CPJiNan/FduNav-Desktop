@@ -1,32 +1,33 @@
 import {dialog, type BrowserWindow} from 'electron'
+import {pipeline} from 'node:stream/promises'
 import {openAsBlob} from 'node:fs'
 import {lstat} from 'node:fs/promises'
 import {basename, extname} from 'node:path'
 import type {AssignmentSubmission, PendingAssignment, SubmissionReceipt} from '../shared/plugin-access'
 import type {AccountService} from './accounts'
 import {ELEARNING, fetchAssignments, isUnfinishedAssignment, type ServiceRead} from './elearning'
-import {lookup} from 'node:dns/promises'
+import {storageAddress} from './elearning-storage'
 import {request} from 'node:https'
 import type {IncomingMessage} from 'node:http'
 import {isHostPermission} from './plugin-hosts'
-import {limitedBody, publicIPv4, withinDeadline} from './plugin-network'
+import {limitedBody} from './plugin-network'
 
 class SubmissionError extends Error {}
 
 type Fields = Record<string, unknown>
 const busy = new Set<BrowserWindow>()
 
-function fields(value: unknown): value is Fields {
+export function fields(value: unknown): value is Fields {
     return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function parse(text: string) {
+export function parseElearning(text: string) {
     const data: unknown = JSON.parse(text.replace(/^\s*while\(1\);\s*/, ''))
     if (!fields(data)) throw new SubmissionError('eLearning 响应无效')
     return data
 }
 
-function numericId(value: unknown) {
+export function numericId(value: unknown) {
     if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value)
     if (typeof value === 'string' && /^[1-9]\d{0,19}$/.test(value)) return value
     throw new SubmissionError('eLearning 编号无效')
@@ -63,7 +64,7 @@ export async function checkPending(read: ServiceRead, input: unknown) {
     const courseId = numericId(input.courseId)
     const assignmentId = numericId(input.assignmentId)
     const url = ELEARNING + '/api/v1/courses/' + courseId + '/assignments/' + assignmentId + '/submissions/self'
-    const submission = await read(url, parse)
+    const submission = await read(url, parseElearning)
     return numericId(submission.assignment_id) === assignmentId && isUnfinishedAssignment(submission)
 }
 
@@ -100,7 +101,7 @@ async function responseData(response: Response) {
         await response.body?.cancel()
         throw new SubmissionError(`eLearning 请求失败（HTTP ${response.status}），请在网页核对提交记录`)
     }
-    return parse((await limitedBody(chunks(response.body))).toString('utf8'))
+    return parseElearning((await limitedBody(chunks(response.body))).toString('utf8'))
 }
 
 function authenticated(accounts: AccountService, url: string) {
@@ -121,7 +122,7 @@ async function selectFile(parent: BrowserWindow, extensions: unknown) {
         throw new SubmissionError('文件扩展名不符合作业要求')
     }
     const blob = await openAsBlob(path, {type: 'application/octet-stream'})
-    if (!blob.size || blob.size > 50 * 1024 * 1024) throw new SubmissionError('附件不能为空或超过 50 MiB')
+    if (!blob.size) throw new SubmissionError('附件不能为空')
     return {name, blob}
 }
 
@@ -130,35 +131,32 @@ type Attachment = NonNullable<Awaited<ReturnType<typeof selectFile>>>
 function storageUrl(value: string, base = ELEARNING) {
     const url = new URL(value, base)
     if (url.protocol === 'http:' && url.hostname === new URL(ELEARNING).hostname && !url.port) url.protocol = 'https:'
-    if (url.username || url.password || url.port || !isHostPermission(url.origin)) {
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || !isHostPermission(url.origin)) {
         throw new SubmissionError('上传地址不安全，请在 eLearning 网页提交')
     }
     return url
 }
 
-async function uploadAddress(hostname: string, signal: AbortSignal) {
-    const resolve = (host: string) => withinDeadline(lookup(host, {family: 4, all: true}), signal)
-    const addresses = await resolve(hostname)
-    const direct = addresses.find(item => publicIPv4(item.address))
-    if (direct) return direct.address
-    const proxy = (item: {address: string}) => /^198\.(18|19)\./.test(item.address)
-    if (addresses.length && addresses.every(proxy)) {
-        const campus = await resolve(new URL(ELEARNING).hostname)
-        if (campus.length && campus.every(proxy)) return addresses[0].address
-    }
-    throw new SubmissionError(`附件存储域名 ${hostname} 未解析到可用地址，尚未上传文件`)
-}
-
 async function externalUpload(url: URL, form: FormData, signal: AbortSignal, check: () => void) {
-    const address = await uploadAddress(url.hostname, signal)
+    const address = await storageAddress(url.hostname, signal)
+    const metadata = new FormData()
+    let fileSize = 0
+    for (const [key, value] of form.entries()) {
+        if (typeof value === 'string') metadata.append(key, value)
+        else {
+            metadata.append(key, new Blob([], {type: value.type}), value.name)
+            fileSize += value.size
+        }
+    }
+    const probe = new Response(metadata)
     const encoded = new Response(form)
-    const bytes = Buffer.from(await encoded.arrayBuffer())
+    const length = (await probe.arrayBuffer()).byteLength + fileSize
     check()
     signal.throwIfAborted()
     const response = await new Promise<IncomingMessage>((resolve, reject) => {
         const req = request(url, {
             method: 'POST', agent: false, family: 4, signal, servername: url.hostname, rejectUnauthorized: true,
-            headers: {'content-type': encoded.headers.get('content-type') ?? '', 'content-length': bytes.length},
+            headers: {'content-type': encoded.headers.get('content-type') ?? '', 'content-length': length},
             lookup: (_host, _options, callback) => {
                 callback(null, address, 4)
             }
@@ -166,7 +164,11 @@ async function externalUpload(url: URL, form: FormData, signal: AbortSignal, che
         req.on('error', (error: NodeJS.ErrnoException) => {
             reject(new SubmissionError(`附件上传到 ${url.hostname} 失败（${error.code ?? '网络异常'}）`))
         })
-        req.end(bytes)
+        if (!encoded.body) {
+            req.destroy(new Error('无法读取附件'))
+            return
+        }
+        void pipeline(chunks(encoded.body), req, {signal}).catch(reject)
     })
     try {
         const status = response.statusCode ?? 502
@@ -245,12 +247,12 @@ export async function submitAssignment(input: AssignmentSubmission, accounts: Ac
     let stage = '读取作业'
     try {
         const url = ELEARNING + '/api/v1/courses/' + input.courseId + '/assignments/' + input.assignmentId
-        const assignment = await accounts.withServiceSession(read => read(url, parse), parent)
+        const assignment = await accounts.withServiceSession(read => read(url, parseElearning), parent)
         check()
         const approved = await approve(input, assignment, parent, plugin, check, abort, url)
         if (!approved) return null
         const {file, mode} = approved
-        const signal = AbortSignal.any([abort, AbortSignal.timeout(180000)])
+        const signal = AbortSignal.any([abort, AbortSignal.timeout(file ? 30 * 60_000 : 180000)])
         const send = (target: string, body?: URLSearchParams | FormData) => {
             check()
             const source = new URL(target)

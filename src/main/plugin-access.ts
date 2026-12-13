@@ -1,3 +1,4 @@
+import {assignmentFileRequest, accessAssignmentFiles} from './plugin-assignment-files'
 import {checkPending, pendingAssignments, submitAssignment, submissionInput} from './plugin-submission'
 import {ELEARNING} from './elearning'
 import {randomUUID} from 'node:crypto'
@@ -5,6 +6,7 @@ import {Readable} from 'node:stream'
 import type {BrowserWindow} from 'electron'
 import type {AccessPermission, BrowserOptions, CaptureOptions, ExternalRequest} from '../shared/plugin-access'
 import type {PluginManifest} from '../shared/plugins'
+import type {AppDatabase} from './database'
 import type {AccountService} from './accounts'
 import type {CampusAuthService} from './campus-auth'
 import {forumImageExtension, isForumRead, parseResponseBody} from './plugin-resources'
@@ -17,7 +19,8 @@ function requireAccess(manifest: PluginManifest, permission: AccessPermission) {
     if (!manifest.accessPermissions?.includes(permission)) throw new Error('插件缺少所需权限')
 }
 
-export function createPluginAccess(accounts: AccountService, forum: CampusAuthService, current: (id: string) => PluginManifest) {
+export function createPluginAccess(accounts: AccountService, forum: CampusAuthService,
+                                   db: AppDatabase, current: (id: string) => PluginManifest) {
     const active = new Map<string, { controller: AbortController; check: () => void; parent: BrowserWindow }>()
     const windows = new Map<string, Awaited<ReturnType<typeof openBrowser>>>()
     const invalidate = () => {
@@ -116,11 +119,37 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 if (request?.parent === parent) request.controller.abort()
                 return
             }
+            if (action === 'elearning.attachments' || action === 'elearning.readAttachment' ||
+                action === 'elearning.openAssignment') {
+                requireAccess(manifest, 'fudan-uis')
+                requireAccess(manifest, 'elearning-files')
+                checkedTarget(ELEARNING, hosts)
+                if (!account.username || account.status !== 'signed-in') throw new Error('请先登录')
+                const file = assignmentFileRequest(input)
+                const key = id + ':net:' + file.requestId
+                reserve(key)
+                const cancel = () => {
+                    controller.abort()
+                }
+                parent.once('closed', cancel)
+                try {
+                    check()
+                    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(90000)])
+                    const result = await accessAssignmentFiles(action, file, accounts, parent, signal, check)
+                    signal.throwIfAborted()
+                    check()
+                    return result
+                } finally {
+                    parent.removeListener('closed', cancel)
+                    active.delete(key)
+                }
+            }
             if (action === 'elearning.submit' || action === 'elearning.pending' || action === 'elearning.isPending') {
                 requireAccess(manifest, 'fudan-uis')
                 requireAccess(manifest, 'elearning-submit')
                 checkedTarget(ELEARNING, hosts)
                 if (!account.username || account.status !== 'signed-in') throw new Error('请先登录')
+                const username = account.username
                 if (action !== 'elearning.submit') {
                     const key = id + ':elearning:read'
                     reserve(key)
@@ -135,7 +164,11 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                             return checkPending(guarded, input)
                         }, parent, false)
                         check()
-                        return result
+                        if (typeof result === 'boolean') return result
+                        const existing = new Set(db.getTodos(username).flatMap(({elearning}) =>
+                            elearning ? [elearning.courseId + ':' + elearning.assignmentId] : []))
+                        return result.filter(({courseId, assignmentId}) =>
+                            existing.has(courseId + ':' + assignmentId) || !db.hasElearningImport(username, courseId, assignmentId))
                     } finally {
                         active.delete(key)
                     }

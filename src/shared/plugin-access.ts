@@ -1,6 +1,7 @@
 export type IdentityProvider = 'fudan-uis' | 'campus-forum'
-export type AccessPermission = 'net' | 'browser' | 'capture' | 'elearning-submit' | IdentityProvider
+export type AccessPermission = 'net' | 'browser' | 'capture' | 'elearning-submit' | 'elearning-files' | IdentityProvider
 export const accessLabels: Record<AccessPermission, string> = {
+    'elearning-files': '读取 eLearning 作业题目附件',
     'elearning-submit': '经本人确认提交 eLearning 作业',
     net: '访问外部接口', browser: '打开交互网页', capture: '读取获准的网页数据',
     'fudan-uis': '使用复旦统一身份', 'campus-forum': '使用校内社区身份'
@@ -74,8 +75,22 @@ export interface PendingAssignment {
     locked: boolean
 }
 
+export interface AssignmentFile {
+    id: string
+    name: string
+}
+
+export interface AssignmentFileRequest {
+    courseId: string
+    assignmentId: string
+    requestId: string
+}
+
 export interface PluginAccess {
     elearning: {
+        attachments(input: AssignmentFileRequest): Promise<AssignmentFile[]>
+        readAttachment(input: AssignmentFileRequest & {fileId: string}): Promise<{bytes: Uint8Array; type: string}>
+        openAssignment(input: AssignmentFileRequest): Promise<void>
         pending(): Promise<PendingAssignment[]>
         isPending(courseId: string, assignmentId: string): Promise<boolean>
         submit(input: AssignmentSubmission): Promise<SubmissionReceipt | null>

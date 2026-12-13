@@ -167,7 +167,8 @@ export function connectPlugin(options: {
             }
 
             const windowAction = <T, >(action: string, ...args: unknown[]) => connection.request('window', [action, ...args]) as Promise<T>
-            const access = <T, >(name: string, input: unknown) => connection.request('access', [name, input]) as Promise<T>
+            const access = <T, >(name: string, input: unknown) => connection.request('access', [name, input],
+                name === 'elearning.submit' ? 35 * 60_000 : undefined) as Promise<T>
             const taskAction = <T, >(action: string, input?: unknown) => connection.request('tasks', [action, input]) as Promise<T>
             const widgetAction = <T, >(action: string, input?: unknown) => connection.request('widgets', [action, input]) as Promise<T>
             const llmAction = <T, >(action: string, input?: unknown) => connection.request('llm', [action, input]) as Promise<T>
@@ -202,6 +203,9 @@ export function connectPlugin(options: {
                     cancel: id => llmAction('cancel', id)
                 },
                 elearning: {
+                    attachments: input => access('elearning.attachments', input),
+                    readAttachment: input => access('elearning.readAttachment', input),
+                    openAssignment: input => access('elearning.openAssignment', input),
                     pending: () => access('elearning.pending', null),
                     isPending: (courseId, assignmentId) => access('elearning.isPending', {courseId, assignmentId}),
                     submit: input => access('elearning.submit', input)
