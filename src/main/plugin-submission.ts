@@ -111,10 +111,7 @@ function authenticated(accounts: AccountService, url: string) {
     return {cookie, 'X-CSRF-Token': decodeURIComponent(token[1]), origin: ELEARNING, accept: 'application/json'}
 }
 
-async function selectFile(parent: BrowserWindow, extensions: unknown) {
-    const choice = await dialog.showOpenDialog(parent, {title: '选择 eLearning 作业附件', properties: ['openFile']})
-    if (choice.canceled) return null
-    const [path] = choice.filePaths
+async function readAttachment(path: string, extensions: unknown) {
     const name = basename(path)
     if (/[\p{Cc}\p{Cf}]/u.test(name) || !(await lstat(path)).isFile()) throw new SubmissionError('无效的作业附件')
     if (Array.isArray(extensions) && extensions.length && !extensions.some((item: unknown) =>
@@ -126,7 +123,22 @@ async function selectFile(parent: BrowserWindow, extensions: unknown) {
     return {name, blob}
 }
 
-type Attachment = NonNullable<Awaited<ReturnType<typeof selectFile>>>
+type Attachment = NonNullable<Awaited<ReturnType<typeof readAttachment>>>
+
+async function selectFiles(parent: BrowserWindow, title: string, extensions: unknown, check: () => void) {
+    const choice = await dialog.showOpenDialog(parent, {
+        title: '提交作业 · ' + title, buttonLabel: '上传并提交',
+        properties: ['openFile', 'multiSelections']
+    })
+    check()
+    if (choice.canceled || !choice.filePaths.length) return null
+    const files: Attachment[] = []
+    for (const path of new Set(choice.filePaths)) {
+        check()
+        files.push(await readAttachment(path, extensions))
+    }
+    return files
+}
 
 function storageUrl(value: string, base = ELEARNING) {
     const url = new URL(value, base)
@@ -218,30 +230,31 @@ function receipt(data: Fields, assignmentId: string): SubmissionReceipt {
     return {submittedAt: data.submitted_at, attempt: data.attempt}
 }
 
-async function approve(input: AssignmentSubmission, assignment: Fields, parent: BrowserWindow, plugin: string,
-                       check: () => void, abort: AbortSignal, url: string) {
+async function approve(input: AssignmentSubmission, assignment: Fields, parent: BrowserWindow,
+                       check: () => void, abort: AbortSignal) {
     const mode = input.type === 'file' ? 'online_upload' : 'online_text_entry'
     if (numericId(assignment.id) !== input.assignmentId || numericId(assignment.course_id) !== input.courseId ||
         typeof assignment.name !== 'string' || assignment.locked_for_user === true || assignment.published === false ||
         !Array.isArray(assignment.submission_types) || !assignment.submission_types.includes(mode)) {
         throw new SubmissionError('作业已锁定或不支持该提交方式')
     }
-    const file = input.type === 'file' ? await selectFile(parent, assignment.allowed_extensions) : null
-    check()
-    if (input.type === 'file' && !file) return null
-    const preview = file ? file.name + ' · ' + (file.blob.size / 1048576).toFixed(2) + ' MiB' : input.type === 'text' ? input.text : ''
+    if (input.type === 'file') {
+        const files = await selectFiles(parent, assignment.name, assignment.allowed_extensions, check)
+        check()
+        return files ? {files, mode} : null
+    }
     const choice = await dialog.showMessageBox(parent, {
         type: 'question', message: '确认提交「' + assignment.name + '」？',
-        detail: [preview, '提交可能占用一次机会，请核对内容。', plugin, url].join('\n\n'),
+        detail: [input.text, '提交可能占用一次机会，请核对内容。'].join('\n\n'),
         buttons: ['取消', '提交'], defaultId: 0, cancelId: 0, signal: abort
     })
     check()
     if (choice.response !== 1) return null
-    return {file, mode}
+    return {files: null, mode}
 }
 
 export async function submitAssignment(input: AssignmentSubmission, accounts: AccountService, parent: BrowserWindow,
-                                       plugin: string, check: () => void, abort: AbortSignal) {
+                                       check: () => void, abort: AbortSignal) {
     if (busy.has(parent)) throw new SubmissionError('已有作业正在提交')
     busy.add(parent)
     let stage = '读取作业'
@@ -249,10 +262,10 @@ export async function submitAssignment(input: AssignmentSubmission, accounts: Ac
         const url = ELEARNING + '/api/v1/courses/' + input.courseId + '/assignments/' + input.assignmentId
         const assignment = await accounts.withServiceSession(read => read(url, parseElearning), parent)
         check()
-        const approved = await approve(input, assignment, parent, plugin, check, abort, url)
+        const approved = await approve(input, assignment, parent, check, abort)
         if (!approved) return null
-        const {file, mode} = approved
-        const signal = AbortSignal.any([abort, AbortSignal.timeout(file ? 30 * 60_000 : 180000)])
+        const {files, mode} = approved
+        const signal = AbortSignal.any([abort, AbortSignal.timeout(files ? 30 * 60_000 : 180000)])
         const send = (target: string, body?: URLSearchParams | FormData) => {
             check()
             const source = new URL(target)
@@ -267,10 +280,22 @@ export async function submitAssignment(input: AssignmentSubmission, accounts: Ac
         }
         const base = url + '/submissions'
         const params = new URLSearchParams({'submission[submission_type]': mode})
-        if (file) {
+        const expected = new Set<string>()
+        if (files) {
             stage = '上传附件'
-            const uploaded = await upload(file, send, base, signal, check)
-            params.set('submission[file_ids][]', numericId(uploaded.id))
+            for (const [index, file] of files.entries()) {
+                try {
+                    const uploaded = await upload(file, send, base, signal, check)
+                    const id = numericId(uploaded.id)
+                    if (expected.has(id)) throw new SubmissionError('服务器返回了重复附件编号')
+                    expected.add(id)
+                    params.append('submission[file_ids][]', id)
+                } catch (error) {
+                    const reason = error instanceof SubmissionError ? '。' + error.message : ''
+                    throw new SubmissionError('第 ' + (index + 1) + '/' + files.length +
+                        ' 个附件上传失败（' + file.name + '），尚未提交作业' + reason)
+                }
+            }
         } else if (input.type === 'text') {
             params.set('submission[body]', textBody(input.text))
         }
@@ -281,15 +306,17 @@ export async function submitAssignment(input: AssignmentSubmission, accounts: Ac
         check()
         const saved = receipt(current, input.assignmentId)
         if (saved.attempt !== receipt(result, input.assignmentId).attempt) throw new SubmissionError('提交次数不一致，请在网页核对')
-        const expected = params.get('submission[file_ids][]')
-        if (expected && (!Array.isArray(current.attachments) || !current.attachments.some((item: unknown) =>
-            fields(item) && numericId(item.id) === expected))) {
-            throw new SubmissionError('附件记录不一致，请在网页核对')
+        if (expected.size) {
+            const actual = new Set(Array.isArray(current.attachments)
+                ? current.attachments.filter(fields).map(item => numericId(item.id))
+                : [])
+            if (actual.size !== expected.size || [...expected].some(id => !actual.has(id))) {
+                throw new SubmissionError('附件记录不一致，请在网页核对')
+            }
         }
         return saved
     } catch (error) {
         if (error instanceof SubmissionError) throw error
-        if (stage === '上传附件') throw new SubmissionError('附件上传中断，尚未提交作业，请检查网络和上传回执')
         throw new SubmissionError(stage + '中断，请在 eLearning 核对提交状态后再试')
     } finally {
         busy.delete(parent)

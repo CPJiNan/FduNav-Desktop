@@ -182,7 +182,7 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 parent.once('closed', cancel)
                 try {
                     check()
-                    return await submitAssignment(submission, accounts, parent, id, check, controller.signal)
+                    return await submitAssignment(submission, accounts, parent, check, controller.signal)
                 } finally {
                     parent.removeListener('closed', cancel)
                     active.delete(key)
