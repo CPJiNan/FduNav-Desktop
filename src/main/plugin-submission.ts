@@ -257,11 +257,9 @@ export async function submitAssignment(input: AssignmentSubmission, accounts: Ac
             if (source.protocol !== 'https:' || source.origin !== ELEARNING || source.username || source.password) {
                 throw new SubmissionError('拒绝向非 eLearning 地址发送认证请求')
             }
-            const endpoint = new URL(ELEARNING)
-            endpoint.pathname = source.pathname
-            endpoint.search = source.search
-            return fetch(endpoint, {
-                method: body ? 'POST' : 'GET', headers: authenticated(accounts, endpoint.href),
+            const resource = source.pathname + source.search
+            return fetch(`https://elearning.fudan.edu.cn${resource}`, {
+                method: body ? 'POST' : 'GET', headers: authenticated(accounts, source.href),
                 body, signal, redirect: 'manual'
             })
         }
