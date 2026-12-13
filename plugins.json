@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-13T08:55:41Z",
+  "updatedAt": "2026-12-13T08:59:24Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
@@ -43,6 +43,12 @@
       "name": "映景壁纸",
       "description": "将本地图片或静音循环视频铺满 FduNav 窗口，支持轮换、取景和透明度调节。启用并选择「使用整窗界面」后，点击侧边栏的壁纸图标。",
       "repo": "https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper"
+    },
+    {
+      "id": "local.fdunav.codex",
+      "name": "Codex 连接",
+      "description": "在「设置 → LLM」中选用 Codex、自己的 API Key 或关闭 LLM。使用 Codex 需运行随包助手并用 ChatGPT 登录。",
+      "repo": "https://github.com/kgwdonkey/FduNav-Plugin-Codex"
     }
   ]
 }
