@@ -72,7 +72,7 @@ export function CalendarYear({date, today, items, onMonth}: Omit<ViewProps, 'onD
 }
 
 export function CalendarMonth({date, today, items, onDate, onOpen}: ViewProps) {
-    const groups = groupByDate(items.filter(item => item.event))
+    const groups = groupByDate(items.filter(item => item.event || item.todo))
     return <div className="calendar-month">
         <div className="calendar-month-weekdays">{calendarWeekdays.map(day => <div className="calendar-weekday-cell"
                                                                                    key={day}>

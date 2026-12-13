@@ -15,6 +15,8 @@ import {
 } from '../../shared/calendar'
 import {CalendarAgenda, CalendarMonth, CalendarTimeline, CalendarYear} from './CalendarViews'
 import {CalendarEventDialog} from './CalendarEventDialog'
+import type {Todo, TodoInput} from '../../shared/todos'
+import {TodoDialog} from './TodoDialog'
 import {Icon} from './Icon'
 import './styles/calendar.css'
 
@@ -25,6 +27,10 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
     const [todayJump, setTodayJump] = useState(0)
     const [timetable, setTimetable] = useState<Timetable | null>(null)
     const [events, setEvents] = useState<CalendarEvent[]>([])
+    const [todos, setTodos] = useState<Todo[]>([])
+    const [draft, setDraft] = useState<TodoInput | null>(null)
+    const [todoBusy, setTodoBusy] = useState(false)
+    const [todoError, setTodoError] = useState('')
     const [busy, setBusy] = useState(false)
     const [eventsLoading, setEventsLoading] = useState(false)
     const [error, setError] = useState('')
@@ -79,12 +85,14 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
         setEventsLoading(true)
         setEventError('')
         try {
-            const result = await window.calendar.list()
+            const [result, tasks] = await Promise.all([window.calendar.list(), window.todos?.list()])
             if (id !== eventRequestId.current) return
             if (result.ok) setEvents(result.data)
             else setEventError(result.error)
+            if (tasks?.ok) setTodos(tasks.data)
+            else if (result.ok) setEventError(tasks?.error ?? '待办服务未加载。')
         } catch {
-            if (id === eventRequestId.current) setEventError('无法读取个人日程，请重试。')
+            if (id === eventRequestId.current) setEventError('无法读取日程或待办，请重试。')
         } finally {
             if (id === eventRequestId.current) setEventsLoading(false)
         }
@@ -175,7 +183,7 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
 
     const range = calendarRange(date, view)
     if (view === 'agenda') range[1] = dateAfter(date, agendaDays - 1)
-    const items = useMemo(() => calendarOccurrences(timetable, events, range[0], range[1]), [timetable, events, range[0], range[1]])
+    const items = useMemo(() => calendarOccurrences(timetable, events, range[0], range[1], todos), [timetable, events, todos, range[0], range[1]])
     const startDate = timetable?.startDate
     const week = startDate ? Math.floor(dayDifference(weekStartDate(date), startDate) / 7) + 1 : null
     const weekCount = timetable ? Math.max(18, ...timetable.courses.flatMap(course => course.weeks)) : 18
@@ -197,10 +205,36 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
 
     function openItem(item: CalendarOccurrence | null, initialDate = date, startMinute = 9 * 60) {
         previousFocus.current = document.activeElement as HTMLElement
+        if (item?.todo) {
+            setTodoError('')
+            setDraft(item.todo)
+            return
+        }
         setEditor({item, create: !item, date: initialDate, startMinute})
     }
 
+    async function updateTodo(remove: boolean) {
+        if (!draft?.id || !window.todos || todoBusy) return
+        setTodoBusy(true)
+        setTodoError('')
+        try {
+            const result = remove ? await window.todos.remove(draft.id) : await window.todos.save(draft)
+            if (!result.ok) {
+                setTodoError(result.error)
+                return
+            }
+            closeEditor()
+            if (!remove && draft.dueDate) setDate(draft.dueDate)
+            await loadEvents()
+        } catch {
+            setTodoError('待办操作失败，请重试。')
+        } finally {
+            setTodoBusy(false)
+        }
+    }
+
     function closeEditor() {
+        setDraft(null)
         setEditor(null)
         requestAnimationFrame(() => {
             if (previousFocus.current?.isConnected) previousFocus.current.focus()
@@ -313,6 +347,9 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
                                                       setAgendaDays(value => value + 30);
                                                   } : undefined}/>}
         </div>
+        {draft && <TodoDialog draft={draft} busy={todoBusy} error={todoError} onChange={setDraft}
+                              onClose={closeEditor} onSave={() => { void updateTodo(false) }}
+                              onRemove={() => { void updateTodo(true) }}/>}
         {editor && <CalendarEventDialog date={editor.date} startMinute={editor.startMinute}
                                         item={editor.item} create={editor.create} onClose={closeEditor}
                                         onSaved={event => {

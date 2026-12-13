@@ -1,3 +1,4 @@
+import type {Todo} from './todos'
 import type {Result} from './accounts'
 import {type CalendarReminderMinutes, isCalendarReminderMinutes} from './calendar-reminders'
 import {courseStartTimes, dateAfter, type Timetable, type TimetableCourse, validDate} from './timetable'
@@ -48,6 +49,7 @@ export interface CalendarOccurrence {
     endMinute: number
     allDay: boolean
     course?: TimetableCourse
+    todo?: Todo
     event?: CalendarEvent
 }
 
@@ -146,8 +148,17 @@ export function validateCalendarEvent(input: unknown): Result<CalendarEventInput
     }
 }
 
-export function calendarOccurrences(timetable: Timetable | null, events: CalendarEvent[], from: string, to: string): CalendarOccurrence[] {
+export function calendarOccurrences(timetable: Timetable | null, events: CalendarEvent[], from: string, to: string,
+                                    todos: Todo[] = []): CalendarOccurrence[] {
     const result: CalendarOccurrence[] = []
+    for (const todo of todos) {
+        const date = todo.dueDate
+        if (!date || date < from || date > to) continue
+        result.push({
+            key: `todo:${todo.id}`, date, title: `${todo.completed ? '已完成' : '待办'} · ${todo.dueTime} ${todo.title}`,
+            location: '', startMinute: 0, endMinute: 1440, allDay: true, todo
+        })
+    }
     if (timetable?.startDate) {
         for (const course of timetable.courses) for (const week of new Set(course.weeks)) {
             const date = dateAfter(timetable.startDate,
