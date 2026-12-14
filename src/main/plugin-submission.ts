@@ -39,8 +39,23 @@ function stringList(value: unknown): string[] {
     return Array.isArray(value) ? value.filter((item: unknown): item is string => typeof item === 'string') : []
 }
 
-export async function assignmentRows(read: ServiceRead) {
-    const items = []
+interface AssignmentRow {
+    courseId: string
+    assignmentId: string
+    course: string
+    title: string
+    description: string
+    dueAt: string | null
+    personalDue?: string | null
+    state: string
+    excused: boolean
+    types: string[]
+    extensions: string[]
+    locked: boolean
+}
+
+export async function assignmentRows(read: ServiceRead): Promise<AssignmentRow[]> {
+    const items: AssignmentRow[] = []
     for (const {course, assignment, submission} of await fetchAssignments(read)) {
         const assignmentId = numericId(assignment.id)
         if (numericId(submission.assignment_id) !== assignmentId) throw new SubmissionError('作业与提交记录不匹配')

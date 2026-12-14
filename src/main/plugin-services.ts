@@ -19,7 +19,7 @@ export interface ServiceContext {
 }
 
 type Handler = (context: ServiceContext, params: Record<string, string>) => Promise<unknown>
-type Operation = {
+export type Operation = {
     kind: keyof typeof policies
     timeoutMs?: number
     permissions?: PluginManifest['permissions']
@@ -29,7 +29,7 @@ type Operation = {
 export interface ServiceAdapter {
     origin: string
     identity: IdentityProvider
-    operations: Record<string, Operation>
+    operations: ReadonlyMap<string, Operation>
 }
 
 const services = new Map<string, ServiceAdapter>([['elearning', elearningService]])
@@ -72,8 +72,8 @@ export function resolveService(action: string, input: unknown, manifest: PluginM
     if (!Object.values(policies).some(policy => policy.action === action)) return
     const {service, operation, requestId, params} = parseRequest(input)
     const adapter = services.get(service)
-    if (!adapter || !Object.hasOwn(adapter.operations, operation)) throw new Error('服务或操作未注册')
-    const route = adapter.operations[operation]
+    const route = adapter?.operations.get(operation)
+    if (!adapter || !route) throw new Error('服务或操作未注册')
     const policy = policies[route.kind]
     if (policy.action !== action) throw new Error('操作与访问方式不匹配')
     checkedTarget(adapter.origin, manifest.hostPermissions ?? [])

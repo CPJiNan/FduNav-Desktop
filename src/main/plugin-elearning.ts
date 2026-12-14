@@ -1,16 +1,20 @@
 import {ELEARNING} from './elearning'
 import {assignmentFileRequest, accessAssignmentFiles} from './plugin-assignment-files'
 import {assignmentRows, getSubmissionState, submitAssignment, submissionInput} from './plugin-submission'
-import type {ServiceAdapter, ServiceContext} from './plugin-services'
+import type {Operation, ServiceAdapter, ServiceContext} from './plugin-services'
+
+function assignmentKey({courseId, assignmentId}: {courseId: string; assignmentId: string}) {
+    return [courseId, assignmentId].join(':')
+}
 
 async function assignments(context: ServiceContext) {
     const rows = await context.query(assignmentRows)
     context.check()
     const {db, username} = context
     const existing = new Set(db.getTodos(username).flatMap(({elearning}) =>
-        elearning ? [elearning.courseId + ':' + elearning.assignmentId] : []))
-    return rows.filter(({courseId, assignmentId}) =>
-        existing.has(courseId + ':' + assignmentId) || !db.hasElearningImport(username, courseId, assignmentId))
+        elearning ? [assignmentKey(elearning)] : []))
+    return rows.filter(row =>
+        existing.has(assignmentKey(row)) || !db.hasElearningImport(username, row.courseId, row.assignmentId))
 }
 
 function resource(kind: 'read' | 'download' | 'open') {
@@ -30,14 +34,14 @@ function submit(type: 'file' | 'text') {
 export const elearningService: ServiceAdapter = {
     origin: ELEARNING,
     identity: 'fudan-uis',
-    operations: {
-        assignments: {kind: 'read', permissions: ['todos'], run: assignments},
-        submission: {kind: 'read', run: (context, params) =>
-            context.query(read => getSubmissionState(read, params))},
-        submitText: {kind: 'write', run: submit('text')},
-        submitFiles: {kind: 'upload', run: submit('file')},
-        attachments: resource('read'),
-        attachment: resource('download'),
-        assignment: resource('open')
-    }
+    operations: new Map<string, Operation>([
+        ['assignments', {kind: 'read', permissions: ['todos'], run: assignments}],
+        ['submission', {kind: 'read', run: (context, params) =>
+            context.query(read => getSubmissionState(read, params))}],
+        ['submitText', {kind: 'write', run: submit('text')}],
+        ['submitFiles', {kind: 'upload', run: submit('file')}],
+        ['attachments', resource('read')],
+        ['attachment', resource('download')],
+        ['assignment', resource('open')]
+    ])
 }
