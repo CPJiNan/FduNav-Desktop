@@ -37,7 +37,6 @@ function Root({runtime, managerRequest, navigateRequest, navigate, startupError}
             const focused = document.activeElement
             previousFocus.current = focused instanceof HTMLElement && container.contains(focused) ? focused : null
         }
-        // Remove the theme's drag regions and focus targets without disconnecting its iframe.
         container.inert = covered
         container.hidden = covered
         if (!covered) {
@@ -89,11 +88,13 @@ async function start() {
         managerRequest = {...options, seq: ++sequence}
         render?.()
     })
+
     function navigate(route?: PluginRoute, pluginId = '') {
         managerRequest = null
         navigateRequest = route ? {route, pluginId, seq: ++sequence} : null
         render?.()
     }
+
     api?.onNavigateMain(event => {
         navigate(event.route, event.pluginId)
     })

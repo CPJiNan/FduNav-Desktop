@@ -132,7 +132,6 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     const accessRevoked = (revision: number) => safeMode || revision !== safeModeRevision
     let helpersBlocked = false
     const clearHelpers = async () => {
-        // A damaged or read-only catalog must not prevent the recovery UI from opening.
         const revision = safeModeRevision
         helpersBlocked = true
         try {
@@ -298,7 +297,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     }, 'renderer')
     handle('widget-context', (_input, event) => widgets.context(event.sender), 'renderer')
     handle('native-helper', (input, event) => {
-        const request = input as {pluginId?: unknown; action?: unknown} | null
+        const request = input as { pluginId?: unknown; action?: unknown } | null
         if (event.source !== 'renderer' || !event.window || !isPluginId(request?.pluginId) ||
             (request.action !== 'wake' && request.action !== 'status') || Object.keys(request).length !== 2) {
             throw new Error('助手请求无效。')

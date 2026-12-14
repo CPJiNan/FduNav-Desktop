@@ -1,7 +1,12 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
 import {
-    type BuiltinSetting, isPluginSettingRoute, type PluginDragRegion, type PluginManagerTab, type PluginRoute,
-    type PluginSettingRoute, type PluginViewState
+    type BuiltinSetting,
+    isPluginSettingRoute,
+    type PluginDragRegion,
+    type PluginManagerTab,
+    type PluginRoute,
+    type PluginSettingRoute,
+    type PluginViewState
 } from '../../../shared/plugins'
 import type {WidgetNavigateEvent} from '../../../shared/plugin-widgets'
 import type {AppSetup} from '../useAppSetup'
@@ -41,7 +46,14 @@ function settingsRegion(region: PluginDragRegion) {
 }
 
 export function ApplicationFrame({
-                                     runtime, spec, session, state, managerRequest, navigateRequest, onOpenSettings, onError
+                                     runtime,
+                                     spec,
+                                     session,
+                                     state,
+                                     managerRequest,
+                                     navigateRequest,
+                                     onOpenSettings,
+                                     onError
                                  }: Props) {
     const [page, setPage] = useState<{ route: string; region: PluginDragRegion } | null>(null)
     const listeners = useRef(new Set<(route: PluginRoute) => void>())
@@ -114,12 +126,12 @@ export function ApplicationFrame({
         <PluginFrame runtime={runtime} spec={spec} state={state} pageActions={actions} pageNavigation={navigation}
                      settingsActions={settingsActions} onOpenSettings={onOpenSettings} onError={onError}/>
         {page && available && <div key={page.route}
-                                  className={setting ? 'plugin-page-layer plugin-settings-layer' : 'plugin-page-layer'}
-                                  style={{
-                                      left: page.region.x, top: page.region.y, width: page.region.width,
-                                      height: page.region.height, maxWidth: `calc(100vw - ${page.region.x}px)`,
-                                      maxHeight: `calc(100vh - ${page.region.y}px)`
-                                  }}>
+                                   className={setting ? 'plugin-page-layer plugin-settings-layer' : 'plugin-page-layer'}
+                                   style={{
+                                       left: page.region.x, top: page.region.y, width: page.region.width,
+                                       height: page.region.height, maxWidth: `calc(100vw - ${page.region.x}px)`,
+                                       maxHeight: `calc(100vh - ${page.region.y}px)`
+                                   }}>
             {setting ? <SettingsView runtime={runtime} id={setting} session={session}
                                      onOpenSettings={onOpenSettings} onNavigate={navigate}/>
                 : pageSpec && <PluginFrame runtime={runtime} spec={pageSpec} onNavigate={navigate}

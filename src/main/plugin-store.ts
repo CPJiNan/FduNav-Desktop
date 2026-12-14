@@ -15,8 +15,7 @@ type InstallReadme = Pick<PluginReadme, 'markdown' | 'repo'> & { market?: Market
 interface Package extends Omit<InstalledPlugin, 'hasReadme' | 'readmeMarket'> {
     readme?: { repo?: string; market?: MarketEntry }
     directory: string
-    // Private to this installation (directory UUID). Never returned by snapshot().
-    nativeHelper?: {path: string; sha256: string}
+    nativeHelper?: { path: string; sha256: string }
 }
 
 interface Catalog {
@@ -111,7 +110,10 @@ export class PluginStore {
     clearNativeHelpers() {
         return this.change(async () => {
             if (!this.catalog.installed.some(item => item.nativeHelper)) return
-            const installed = this.catalog.installed.map(item => item.nativeHelper ? {...item, nativeHelper: undefined} : item)
+            const installed = this.catalog.installed.map(item => item.nativeHelper ? {
+                ...item,
+                nativeHelper: undefined
+            } : item)
             await this.save({...this.catalog, installed})
         })
     }
@@ -168,8 +170,6 @@ export class PluginStore {
             if (stored.application && !application && !this.issues.has(stored.application)) {
                 this.issues.set(stored.application, '原整窗插件不可用，已恢复默认界面。')
             }
-            // Persist only the revocations. Keep the last consented manifests in
-            // the catalog until the user has reviewed the changed declarations.
             if (revoked) await this.writeCatalog(stored).catch(() => {
                 this.issues.set('native-helper:save', '无法保存本机助手授权变更，请检查插件目录的写入权限。')
             })

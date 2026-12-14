@@ -34,7 +34,8 @@ function BuiltinSettings({runtime, id, session}: Pick<Props, 'runtime' | 'id' | 
         case 'account':
             return <AccountPanel account={account} onChange={setAccount}/>
         case 'messages':
-            return <MessagePreferencesPanel requiredProfile={account?.status === 'signed-in'} onChange={setPreferences}/>
+            return <MessagePreferencesPanel requiredProfile={account?.status === 'signed-in'}
+                                            onChange={setPreferences}/>
         case 'sources':
             return <SourcesPanel active/>
         case 'llm':
@@ -56,17 +57,17 @@ export function SettingsView({runtime, id, session, onNavigate, onOpenSettings}:
     const builtin = <BuiltinSettings key={session.account?.username} runtime={runtime} id={id} session={session}/>
     if (!spec) return builtin
 
-    // Keep the port alive for showOriginal. Reopen the replacement with fresh settings on return.
     return <>
-        {view !== 'failed' && <div className="plugin-settings-content" hidden={view === 'original'} inert={view === 'original'}>
-            <PluginFrame key={revision} runtime={runtime} spec={spec} state={{setup: session.setup}}
-                         onNavigate={onNavigate} onOpenSettings={onOpenSettings}
-                         onShowOriginal={() => {
-                             setView('original')
-                         }} onError={() => {
-                             setView('failed')
-                         }}/>
-        </div>}
+        {view !== 'failed' &&
+            <div className="plugin-settings-content" hidden={view === 'original'} inert={view === 'original'}>
+                <PluginFrame key={revision} runtime={runtime} spec={spec} state={{setup: session.setup}}
+                             onNavigate={onNavigate} onOpenSettings={onOpenSettings}
+                             onShowOriginal={() => {
+                                 setView('original')
+                             }} onError={() => {
+                    setView('failed')
+                }}/>
+            </div>}
         {view !== 'plugin' && <>
             <button className="secondary-button plugin-return-settings" type="button" onClick={() => {
                 setRevision(current => current + 1)

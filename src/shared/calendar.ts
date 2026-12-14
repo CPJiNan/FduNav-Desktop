@@ -155,8 +155,14 @@ export function calendarOccurrences(timetable: Timetable | null, events: Calenda
         const date = todo.dueDate
         if (!date || date < from || date > to) continue
         result.push({
-            key: `todo:${todo.id}`, date, title: `${todo.completed ? '已完成' : '待办'} · ${todo.dueTime} ${todo.title}`,
-            location: '', startMinute: 0, endMinute: 1440, allDay: true, todo
+            key: `todo:${todo.id}`,
+            date,
+            title: `${todo.completed ? '已完成' : '待办'} · ${todo.dueTime} ${todo.title}`,
+            location: '',
+            startMinute: 0,
+            endMinute: 1440,
+            allDay: true,
+            todo
         })
     }
     if (timetable?.startDate) {

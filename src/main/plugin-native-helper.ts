@@ -5,9 +5,7 @@ import {pluginOrigin} from '../shared/plugins.ts'
 import {readNativeHelper, startNativeHelper} from './native-helper-process.ts'
 import type {PluginStore} from './plugin-store'
 
-// Record the actual focused subframe on mouse release, after the press moved
-// focus. A DOM click or a message sent from another frame cannot mint a token.
-const gestures = new WeakMap<WebContents, {frame: WebFrameMain; time: number}>()
+const gestures = new WeakMap<WebContents, { frame: WebFrameMain; time: number }>()
 
 export function observeNativeHelperInput(contents: WebContents) {
     const clear = () => gestures.delete(contents)
@@ -35,7 +33,6 @@ interface Options {
     dialog: Pick<typeof dialog, 'showOpenDialog' | 'showMessageBox'>
     profile: string
     packaged: boolean
-    // null for the main window, the declared entry for a widget, false to deny.
     surface: (window: BrowserWindow, id: string) => string | null | false
 }
 
@@ -44,8 +41,8 @@ const failed: NativeHelperResult = {ok: false, code: 'failed', error: '本机助
 
 export class PluginNativeHelpers {
     private readonly options: Options
-    private pending?: {id: string; window: BrowserWindow}
-    private readonly children = new Map<string, {directory: string; sha256: string; child: ChildProcess}>()
+    private pending?: { id: string; window: BrowserWindow }
+    private readonly children = new Map<string, { directory: string; sha256: string; child: ChildProcess }>()
 
     constructor(options: Options) {
         this.options = options
@@ -110,10 +107,18 @@ export class PluginNativeHelpers {
                     filters: [{name: '单文件 Node.js 助手', extensions: ['cjs']}]
                 })
                 if (!current()) return denied
-                if (choice.canceled || choice.filePaths.length !== 1) return {ok: false, code: 'cancelled', error: '已取消选择助手。'}
+                if (choice.canceled || choice.filePaths.length !== 1) return {
+                    ok: false,
+                    code: 'cancelled',
+                    error: '已取消选择助手。'
+                }
                 const file = await readNativeHelper(choice.filePaths[0], profile).catch(() => null)
                 if (!current()) return denied
-                if (!file) return {ok: false, code: 'unsupported', error: '请选择插件目录外的独立 .cjs 文件，不能使用链接，文件上限为 16 MiB。'}
+                if (!file) return {
+                    ok: false,
+                    code: 'unsupported',
+                    error: '请选择插件目录外的独立 .cjs 文件，不能使用链接，文件上限为 16 MiB。'
+                }
                 const response = await dialog.showMessageBox(window, {
                     type: 'warning', title: '授权本机助手', buttons: ['拒绝', '授权并启动'], defaultId: 0, cancelId: 0,
                     message: `允许插件 ${id} 唤醒此助手吗？`,

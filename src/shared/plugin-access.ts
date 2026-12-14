@@ -1,5 +1,14 @@
 export type IdentityProvider = 'fudan-uis' | 'campus-forum'
-export type AccessPermission = 'net' | 'browser' | 'capture' | 'service-read' | 'service-write' | 'file-upload' | 'file-download' | 'resource-open' | IdentityProvider
+export type AccessPermission =
+    'net'
+    | 'browser'
+    | 'capture'
+    | 'service-read'
+    | 'service-write'
+    | 'file-upload'
+    | 'file-download'
+    | 'resource-open'
+    | IdentityProvider
 export const accessLabels: Record<AccessPermission, string> = {
     'service-read': '读取已授权服务的数据', 'service-write': '经确认向已授权服务提交数据',
     'file-upload': '选择并上传本地文件', 'file-download': '读取已授权服务的文件',

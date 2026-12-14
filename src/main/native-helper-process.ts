@@ -46,8 +46,6 @@ export async function readNativeHelper(path: string, profile: string) {
     }
 }
 
-// Prevent unintended imports of unpinned siblings. This is not a sandbox: a trusted
-// native helper can still use the filesystem, network and child processes.
 const builtinOnly = `
     import {isBuiltin, registerHooks} from 'node:module'
     registerHooks({
@@ -77,7 +75,6 @@ export function startNativeHelper(bytes: Buffer, profile: string, packaged: bool
         '--input-type=commonjs', '--no-global-search-paths', `--import=data:text/javascript,${encodeURIComponent(builtinOnly)}`, '-'
     ], {cwd, env, shell: false, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore']})
 
-    // Only report that the process survived startup. The plugin checks readiness.
     const started = new Promise<boolean>(resolve => {
         const timeout = setTimeout(() => {
             child.kill()
@@ -95,7 +92,6 @@ export function startNativeHelper(bytes: Buffer, profile: string, packaged: bool
             fail()
             child.kill()
         })
-        // Do not let the runtime reopen an approved path after hashing it.
         child.stdin.end(bytes, () => {
             clearTimeout(timeout)
             grace = setTimeout(() => {

@@ -9,8 +9,8 @@ import {
     type PluginOverride,
     type PluginReturn,
     type PluginRoute,
-    type PluginSettingRoute,
     pluginScheme,
+    type PluginSettingRoute,
     type PluginSurface,
     type PluginViewState
 } from '../shared/plugins'
@@ -22,7 +22,9 @@ import type {NativeHelperResult} from '../shared/plugin-native-helper'
 
 export type {TaskSnapshot as PluginTaskSnapshot} from '../shared/plugin-tasks'
 
-export type {PluginManifest, PluginViewState, PluginSettingRoute, PluginSettingLink, PluginDragRegion} from '../shared/plugins'
+export type {
+    PluginManifest, PluginViewState, PluginSettingRoute, PluginSettingLink, PluginDragRegion
+} from '../shared/plugins'
 export type {NativeHelperResult} from '../shared/plugin-native-helper'
 export type {PluginWidget, WidgetBounds, WidgetState, PluginWidgetsAPI} from '../shared/plugin-widgets'
 export type {PluginLlmMessage, PluginLlmRequest, PluginLlmAPI} from '../shared/plugin-llm'
@@ -259,7 +261,10 @@ export function connectPlugin(options: {
                 settings: {
                     open: route => connection.request('settings', ['open', route]) as Promise<void>,
                     showOriginal: () => connection.request('settings', ['showOriginal']) as Promise<void>,
-                    mount: (route, region) => connection.request('settings', ['mount', {route, region}]) as Promise<void>,
+                    mount: (route, region) => connection.request('settings', ['mount', {
+                        route,
+                        region
+                    }]) as Promise<void>,
                     setRegion: region => connection.request('settings', ['region', region]) as Promise<void>,
                     close: () => connection.request('settings', ['close']) as Promise<void>
                 },

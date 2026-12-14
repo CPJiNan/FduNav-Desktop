@@ -1,9 +1,9 @@
 import {ELEARNING} from './elearning'
-import {assignmentFileRequest, accessAssignmentFiles} from './plugin-assignment-files'
-import {assignmentRows, getSubmissionState, submitAssignment, submissionInput} from './plugin-submission'
+import {accessAssignmentFiles, assignmentFileRequest} from './plugin-assignment-files'
+import {assignmentRows, getSubmissionState, submissionInput, submitAssignment} from './plugin-submission'
 import type {Operation, ServiceAdapter, ServiceContext} from './plugin-services'
 
-function assignmentKey({courseId, assignmentId}: {courseId: string; assignmentId: string}) {
+function assignmentKey({courseId, assignmentId}: { courseId: string; assignmentId: string }) {
     return [courseId, assignmentId].join(':')
 }
 
@@ -36,8 +36,10 @@ export const elearningService: ServiceAdapter = {
     identity: 'fudan-uis',
     operations: new Map<string, Operation>([
         ['assignments', {kind: 'read', permissions: ['todos'], run: assignments}],
-        ['submission', {kind: 'read', run: (context, params) =>
-            context.query(read => getSubmissionState(read, params))}],
+        ['submission', {
+            kind: 'read', run: (context, params) =>
+                context.query(read => getSubmissionState(read, params))
+        }],
         ['submitText', {kind: 'write', run: submit('text')}],
         ['submitFiles', {kind: 'upload', run: submit('file')}],
         ['attachments', resource('read')],

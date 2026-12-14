@@ -6,8 +6,6 @@ import type {PluginRuntime} from './plugins/runtime'
 
 export type AppSetup = ReturnType<typeof useAppSetup>
 
-// Both the built-in shell and a theme's settings slot enforce the same prerequisites.
-// Undefined means the lookup is pending. A failed lookup must not unlock other tabs.
 export function useAppSetup(runtime: PluginRuntime) {
     const [account, updateAccount] = useState<AccountState | null | undefined>(window.accounts ? undefined : null)
     const [preferences, setPreferences] = useState<MessagePreferences | null>()

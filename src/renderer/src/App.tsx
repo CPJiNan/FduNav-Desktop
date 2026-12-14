@@ -271,7 +271,8 @@ export function AppWithSetup({
         <button type="button" className="secondary-button plugin-return-app"
                 onClick={() => {
                     onReturnToApplication()
-                }}>返回整窗界面</button>
+                }}>返回整窗界面
+        </button>
     </> : view('titlebar', <WindowTitlebar/>)}
         <div className="app-shell">
             {!onReturnToApplication && <nav className="app-rail" aria-label="应用导航">
@@ -333,7 +334,8 @@ export function AppWithSetup({
                                                               }}
                                                               className={`settings-tab ${tab === item.id ? 'is-active' : ''}`}>
                                         <Icon name={item.icon}/>
-                                        <span>{item.id === 'plugins' ? '插件' : builtinSettingLabels[item.id]}</span></button>)}
+                                        <span>{item.id === 'plugins' ? '插件' : builtinSettingLabels[item.id]}</span>
+                                    </button>)}
                                 </div>
                                 <section className="settings-panel" role="tabpanel" id={`settings-panel-${tab}`}
                                          aria-labelledby={`settings-tab-${tab}`} tabIndex={0}>
@@ -344,7 +346,8 @@ export function AppWithSetup({
                                         : loading && !tabAllowed(tab)
                                             ? <p role="status">正在读取设置…</p>
                                             : <SettingsView key={tab} id={tab} runtime={runtime} session={session}
-                                                            onNavigate={navigatePlugin} onOpenSettings={openSettings}/>)}
+                                                            onNavigate={navigatePlugin}
+                                                            onOpenSettings={openSettings}/>)}
                                 </section>
                             </div>
                         </div>
@@ -398,7 +401,8 @@ export function AppWithSetup({
                                              setSettings(true)
                                          }}/>, {mail: mailToOpen})}
                         {!showSettings && pluginPage && <PluginFrame key={page} runtime={runtime} spec={pluginPage}
-                                                                     onNavigate={navigatePlugin} onOpenSettings={openSettings}
+                                                                     onNavigate={navigatePlugin}
+                                                                     onOpenSettings={openSettings}
                                                                      state={{setup}}/>}
                     </main>
                 </div>

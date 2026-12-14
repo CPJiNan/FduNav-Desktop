@@ -492,17 +492,18 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                     </p>
                                 </div>
                                 <div className="plugin-card-actions">
-                                    {helperIds.includes(manifest.id) && <button type="button" className="secondary-button"
-                                        title="撤销唤醒授权并停止宿主启动的助手" disabled={blocked}
-                                        onClick={() => {
-                                            void run(() => {
-                                                const bridge = window.pluginNativeHelper
-                                                if (!bridge?.revoke) throw new Error('无法解除本机助手绑定。')
-                                                return bridge.revoke(manifest.id)
-                                            }, () => {
-                                                setHelperIds(ids => ids.filter(id => id !== manifest.id))
-                                            })
-                                        }}>解除助手绑定</button>}
+                                    {helperIds.includes(manifest.id) &&
+                                        <button type="button" className="secondary-button"
+                                                title="撤销唤醒授权并停止宿主启动的助手" disabled={blocked}
+                                                onClick={() => {
+                                                    void run(() => {
+                                                        const bridge = window.pluginNativeHelper
+                                                        if (!bridge?.revoke) throw new Error('无法解除本机助手绑定。')
+                                                        return bridge.revoke(manifest.id)
+                                                    }, () => {
+                                                        setHelperIds(ids => ids.filter(id => id !== manifest.id))
+                                                    })
+                                                }}>解除助手绑定</button>}
                                     {enabled && manifest.widgets?.map(widget => <button key={widget.id} type="button"
                                                                                         className="secondary-button"
                                                                                         disabled={blocked}

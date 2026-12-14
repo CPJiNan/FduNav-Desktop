@@ -92,9 +92,13 @@ async function download(start: URL, accounts: AccountService, signal: AbortSigna
             const req = request({
                 protocol: 'https:', hostname: url.hostname, servername: url.hostname, agent: false,
                 path: url.pathname + url.search, signal, headers, family: 4, rejectUnauthorized: true,
-                lookup: (_host, _options, callback) => { callback(null, address, 4) }
+                lookup: (_host, _options, callback) => {
+                    callback(null, address, 4)
+                }
             }, resolve)
-            req.on('error', () => { reject(new Error('附件连接失败，请重试或打开作业原页')) })
+            req.on('error', () => {
+                reject(new Error('附件连接失败，请重试或打开作业原页'))
+            })
             req.end()
         })
         try {

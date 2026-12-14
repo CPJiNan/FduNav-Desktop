@@ -348,8 +348,12 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
                                                   } : undefined}/>}
         </div>
         {draft && <TodoDialog draft={draft} busy={todoBusy} error={todoError} onChange={setDraft}
-                              onClose={closeEditor} onSave={() => { void updateTodo(false) }}
-                              onRemove={() => { void updateTodo(true) }}/>}
+                              onClose={closeEditor} onSave={() => {
+            void updateTodo(false)
+        }}
+                              onRemove={() => {
+                                  void updateTodo(true)
+                              }}/>}
         {editor && <CalendarEventDialog date={editor.date} startMinute={editor.startMinute}
                                         item={editor.item} create={editor.create} onClose={closeEditor}
                                         onSaved={event => {

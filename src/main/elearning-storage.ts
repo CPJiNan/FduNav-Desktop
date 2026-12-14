@@ -7,7 +7,7 @@ export async function storageAddress(hostname: string, signal: AbortSignal) {
     const addresses = await resolve(hostname)
     const direct = addresses.find(item => publicIPv4(item.address))
     if (direct) return direct.address
-    const proxy = (item: {address: string}) => /^198\.(18|19)\./.test(item.address)
+    const proxy = (item: { address: string }) => /^198\.(18|19)\./.test(item.address)
     if (addresses.length && addresses.every(proxy)) {
         const campus = await resolve(new URL(ELEARNING).hostname)
         if (campus.length && campus.every(proxy)) return addresses[0].address

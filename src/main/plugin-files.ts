@@ -1,9 +1,10 @@
-import {dialog, type BrowserWindow} from 'electron'
+import {type BrowserWindow, dialog} from 'electron'
 import {openAsBlob} from 'node:fs'
 import {withRegularFile} from './plugin-data-file'
 import {basename, extname, isAbsolute} from 'node:path'
 
-export class FileSelectionError extends Error {}
+export class FileSelectionError extends Error {
+}
 
 async function readAttachment(path: string, extensions: unknown) {
     if (!isAbsolute(path) || path.includes('\0')) throw new FileSelectionError('附件路径无效')

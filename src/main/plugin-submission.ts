@@ -1,6 +1,6 @@
-import {dialog, type BrowserWindow} from 'electron'
+import {type BrowserWindow, dialog} from 'electron'
 import {pipeline} from 'node:stream/promises'
-import {FileSelectionError, selectFiles, type Attachment} from './plugin-files'
+import {type Attachment, FileSelectionError, selectFiles} from './plugin-files'
 import type {AccountService} from './accounts'
 import {ELEARNING, fetchAssignments, type ServiceRead} from './elearning'
 import {storageAddress} from './elearning-storage'
@@ -9,12 +9,13 @@ import type {IncomingMessage} from 'node:http'
 import {isHostPermission} from './plugin-hosts'
 import {limitedBody} from './plugin-network'
 
-class SubmissionError extends Error {}
+class SubmissionError extends Error {
+}
 
 type AssignmentSubmission = {
     courseId: string
     assignmentId: string
-} & ({type: 'file'} | {type: 'text'; text: string})
+} & ({ type: 'file' } | { type: 'text'; text: string })
 
 type Fields = Record<string, unknown>
 const busy = new Set<BrowserWindow>()

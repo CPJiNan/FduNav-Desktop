@@ -9,13 +9,14 @@ import {elearningService} from './plugin-elearning'
 type SessionRead = <T>(url: string, parse: (text: string, link?: string) => T) => Promise<T>
 
 export interface ServiceContext {
-    query<T>(work: (read: SessionRead) => Promise<T>): Promise<T>
     accounts: AccountService
     db: AppDatabase
     username: string
     parent: BrowserWindow
     signal: AbortSignal
     check: () => void
+
+    query<T>(work: (read: SessionRead) => Promise<T>): Promise<T>
 }
 
 type Handler = (context: ServiceContext, params: Record<string, string>) => Promise<unknown>
@@ -43,10 +44,12 @@ const policies = {
 
 function sessionContext(base: Omit<ServiceContext, 'query'>, timeoutMs?: number): ServiceContext {
     const signal = timeoutMs ? AbortSignal.any([base.signal, AbortSignal.timeout(timeoutMs)]) : base.signal
+
     function check() {
         signal.throwIfAborted()
         base.check()
     }
+
     return {
         ...base, check, signal,
         query: work => base.accounts.withServiceSession(read => work(async (url, parse) => {
@@ -59,13 +62,18 @@ function sessionContext(base: Omit<ServiceContext, 'query'>, timeoutMs?: number)
 }
 
 function parseRequest(input: unknown): ServiceRequest {
-    const request = input as Partial<Omit<ServiceRequest, 'params'>> & {params?: unknown} | null
+    const request = input as Partial<Omit<ServiceRequest, 'params'>> & { params?: unknown } | null
     if (typeof request?.requestId !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(request.requestId) ||
         typeof request.service !== 'string' || typeof request.operation !== 'string') throw new Error('服务请求无效')
     const params = request.params === undefined ? {} : request.params
     if (!params || typeof params !== 'object' || Array.isArray(params) ||
         Object.values(params).some(value => typeof value !== 'string')) throw new Error('服务参数无效')
-    return {requestId: request.requestId, service: request.service, operation: request.operation, params: params as Record<string, string>}
+    return {
+        requestId: request.requestId,
+        service: request.service,
+        operation: request.operation,
+        params: params as Record<string, string>
+    }
 }
 
 export function resolveService(action: string, input: unknown, manifest: PluginManifest) {

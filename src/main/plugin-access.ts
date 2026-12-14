@@ -122,7 +122,9 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 if (!account.username || account.status !== 'signed-in') throw new Error('请先登录')
                 const key = id + ':net:' + service.requestId
                 reserve(key)
-                const cancel = () => { controller.abort() }
+                const cancel = () => {
+                    controller.abort()
+                }
                 parent.once('closed', cancel)
                 try {
                     return await service.run({
