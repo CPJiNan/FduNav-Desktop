@@ -31,6 +31,7 @@ import {registerGeneralSettingsHandlers} from './general-settings'
 import {registerAppInfoHandlers} from './app-info'
 import {registerResearchHandlers} from './research'
 import {registerPluginHandlers, registerPluginScheme} from './plugins'
+import {builtinSettingLabels, pluginBuiltinSettings} from '../shared/plugins'
 import {createBusinessHandlers} from './business-handlers'
 import {answerCli, cliEndpoint} from './cli-bridge'
 
@@ -72,6 +73,13 @@ function updateTrayMenu(target = tray) {
     if (!target || target.isDestroyed()) return
     target.setContextMenu(Menu.buildFromTemplate([
         {label: '打开 FduNav', click: showMainWindow},
+        {
+            label: '原生设置',
+            submenu: pluginBuiltinSettings.map(id => ({
+                label: builtinSettingLabels[id],
+                click: () => plugins?.navigateMain(`settings.${id}`, '')
+            }))
+        },
         {
             label: '管理插件', click: () => {
                 showMainWindow()
@@ -195,6 +203,13 @@ function createWindow(): void {
 
     window.setMenu(null)
     plugins?.attach(window)
+    window.webContents.on('before-input-event', (event, input) => {
+        const shortcut = process.platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta
+        if (input.type !== 'keyDown' || input.isAutoRepeat || input.isComposing || !shortcut ||
+            input.alt || input.shift || input.code !== 'Comma') return
+        event.preventDefault()
+        plugins?.navigateMain('settings.general', '')
+    })
     window.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
     window.webContents.on('will-navigate', (event, url) => {
         if (!isAppUrl(url)) event.preventDefault()

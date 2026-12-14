@@ -1,16 +1,23 @@
-import {type ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react'
-import type {PluginDragRegion, PluginManagerTab, PluginRoute, PluginViewState} from '../../../shared/plugins'
+import {useEffect, useMemo, useRef, useState} from 'react'
+import {
+    type BuiltinSetting, isPluginSettingRoute, type PluginDragRegion, type PluginManagerTab, type PluginRoute,
+    type PluginSettingRoute, type PluginViewState
+} from '../../../shared/plugins'
 import type {WidgetNavigateEvent} from '../../../shared/plugin-widgets'
+import type {AppSetup} from '../useAppSetup'
 import {PluginFrame, type PluginPageActions, type PluginPageNavigation} from './PluginFrame'
+import {SettingsView} from './SettingsView'
 import type {PluginFrameSpec, PluginRuntime} from './runtime'
 
 interface Props {
     runtime: PluginRuntime
     spec: PluginFrameSpec
+    session: AppSetup
     state?: PluginViewState
     managerRequest?: { tab: PluginManagerTab; seq: number } | null
     navigateRequest?: (WidgetNavigateEvent & { seq: number }) | null
-    fallback: (error: string) => ReactNode
+    onOpenSettings: (route: PluginSettingRoute, pluginId: string) => void
+    onError: (error: string) => void
 }
 
 const clamp = (value: number, max: number) => Math.min(Math.max(0, value), Math.max(0, max))
@@ -26,7 +33,16 @@ function viewportRegion(region: PluginDragRegion): PluginDragRegion {
     }
 }
 
-export function ApplicationFrame({runtime, spec, state, managerRequest, navigateRequest, fallback}: Props) {
+function settingsRegion(region: PluginDragRegion) {
+    if (!region.width || !region.height || region.x >= window.innerWidth || region.y >= window.innerHeight) {
+        throw new Error('设置区域必须位于当前窗口内。')
+    }
+    return viewportRegion(region)
+}
+
+export function ApplicationFrame({
+                                     runtime, spec, session, state, managerRequest, navigateRequest, onOpenSettings, onError
+                                 }: Props) {
     const [page, setPage] = useState<{ route: string; region: PluginDragRegion } | null>(null)
     const listeners = useRef(new Set<(route: PluginRoute) => void>())
     const navigation = useMemo<PluginPageNavigation>(() => ({
@@ -40,28 +56,38 @@ export function ApplicationFrame({runtime, spec, state, managerRequest, navigate
             for (const callback of [...listeners.current]) callback(route)
         }
     }), [])
-    const actions = useMemo<PluginPageActions>(() => ({
-        open: (route, region) => {
-            setPage({route, region: viewportRegion(region)});
+    const actions: PluginPageActions = {
+        open(route, region) {
+            setPage({route, region: viewportRegion(region)})
         },
-        setRegion: region => {
-            setPage(current => current ? {
-                route: current.route,
-                region: viewportRegion(region)
-            } : current);
+        setRegion(region) {
+            setPage(current => current && !isPluginSettingRoute(current.route)
+                ? {...current, region: viewportRegion(region)} : current)
         },
-        close: () => {
-            setPage(null);
+        close() {
+            setPage(current => current && !isPluginSettingRoute(current.route) ? null : current)
         }
-    }), [])
-    const closePage = useCallback(() => {
-        setPage(null);
-    }, [])
+    }
+    const settingsActions: PluginPageActions<PluginSettingRoute> = {
+        open(route, region) {
+            if (!session.tabAllowed(route.slice(9) as BuiltinSetting)) throw new Error('请先完成账号与消息偏好设置。')
+            setPage({route, region: settingsRegion(region)})
+        },
+        setRegion(input) {
+            const region = settingsRegion(input)
+            setPage(current => current && isPluginSettingRoute(current.route) ? {...current, region} : current)
+        },
+        close() {
+            setPage(current => current && isPluginSettingRoute(current.route) ? null : current)
+        }
+    }
+    const setting = isPluginSettingRoute(page?.route) ? page.route.slice(9) as BuiltinSetting : undefined
     const pageSpec = page ? runtime.pages.get(page.route) : undefined
+    const available = setting ? session.tabAllowed(setting) && runtime.views.has(`settings.${setting}`) : !!pageSpec
 
     useEffect(() => {
-        if (page && !pageSpec) setPage(null)
-    }, [page, pageSpec])
+        if (page && !available) setPage(null)
+    }, [page, available])
 
     useEffect(() => {
         if (!managerRequest || managerRequest.seq === 0) return
@@ -75,18 +101,26 @@ export function ApplicationFrame({runtime, spec, state, managerRequest, navigate
         navigation.publish(navigateRequest.route)
     }, [navigateRequest, navigation])
 
+    function navigate(route: PluginRoute, pluginId: string) {
+        if (isPluginSettingRoute(route)) return onOpenSettings(route, pluginId)
+        setPage(null)
+        navigation.publish(route)
+    }
+
     return <>
         <PluginFrame runtime={runtime} spec={spec} state={state} pageActions={actions} pageNavigation={navigation}
-                     onError={closePage} fallback={fallback}/>
-        {page && pageSpec && <div className="plugin-page-layer"
+                     settingsActions={settingsActions} onOpenSettings={onOpenSettings} onError={onError}/>
+        {page && available && <div key={page.route}
+                                  className={setting ? 'plugin-page-layer plugin-settings-layer' : 'plugin-page-layer'}
                                   style={{
                                       left: page.region.x, top: page.region.y, width: page.region.width,
-                                      height: page.region.height
+                                      height: page.region.height, maxWidth: `calc(100vw - ${page.region.x}px)`,
+                                      maxHeight: `calc(100vh - ${page.region.y}px)`
                                   }}>
-            <PluginFrame key={page.route} runtime={runtime} spec={pageSpec} state={{}} onNavigate={route => {
-                setPage(null)
-                navigation.publish(route)
-            }}/>
+            {setting ? <SettingsView runtime={runtime} id={setting} session={session}
+                                     onOpenSettings={onOpenSettings} onNavigate={navigate}/>
+                : pageSpec && <PluginFrame runtime={runtime} spec={pageSpec} onNavigate={navigate}
+                                           onOpenSettings={onOpenSettings}/>}
         </div>}
     </>
 }

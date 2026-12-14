@@ -46,6 +46,8 @@ npm run build:win
 
 ## 3. 发布插件
 
+整窗主题、设置扩展和本机连接程序可参考[设置视图与本机助手](./plugin-settings.md)。文档包含 API 1 的能力探测、授权流程和可运行示例。
+
 1. 在 GitHub 仓库根目录放置 `plugin.json`，其中 `id` 与插件信息一致。
 2. 将 `plugin.json`、入口 HTML 和静态资源打包为 `package.zip`。
 3. 创建 GitHub Release，上传资产 `package.zip` 并发布为最新正式版。

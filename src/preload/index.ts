@@ -7,6 +7,7 @@ import type {LlmAPI} from '../shared/llm'
 import type {TimetableAPI} from '../shared/timetable'
 import type {CalendarAPI} from '../shared/calendar'
 import type {PluginWidgetBridge, WidgetNavigateEvent, WidgetState} from '../shared/plugin-widgets'
+import type {PluginNativeHelperBridge} from '../shared/plugin-native-helper'
 import type {PluginLlmBridge, PluginLlmDelta} from '../shared/plugin-llm'
 import type {PluginTasksAPI} from '../shared/plugin-tasks'
 import type {TodosAPI} from '../shared/todos'
@@ -344,6 +345,18 @@ const pluginWidgets: PluginWidgetBridge = {
     }
 }
 contextBridge.exposeInMainWorld('pluginWidgets', pluginWidgets)
+
+const pluginNativeHelper: PluginNativeHelperBridge = {
+    async invoke(pluginId, action) {
+        const result = await ipcRenderer.invoke('plugins:native-helper', {pluginId, action})
+        return result.ok ? result.data : {ok: false, code: 'denied', error: result.error}
+    }
+}
+if (!widgetRenderer) {
+    pluginNativeHelper.list = () => ipcRenderer.invoke('plugins:native-helper-list')
+    pluginNativeHelper.revoke = pluginId => ipcRenderer.invoke('plugins:native-helper-revoke', pluginId)
+}
+contextBridge.exposeInMainWorld('pluginNativeHelper', pluginNativeHelper)
 
 const pluginLlm: PluginLlmBridge = {
     invoke: (pluginId, action, input) => ipcRenderer.invoke('plugins:llm-generate', {pluginId, action, input}),

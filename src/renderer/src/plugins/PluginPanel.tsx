@@ -141,6 +141,28 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     const [marketError, setMarketError] = useState('')
     const [marketLoading, setMarketLoading] = useState(!!api)
     const [download, setDownload] = useState<PluginDownloadProgress | null>(null)
+    const [helperIds, setHelperIds] = useState<string[]>([])
+
+    useEffect(() => {
+        const list = window.pluginNativeHelper?.list
+        if (!list || tab !== 'local') return
+        let active = true
+        const refresh = () => {
+            void list().then(result => {
+                if (!active) return
+                if (result.ok) setHelperIds(result.data)
+                else setError(result.error)
+            }).catch(() => {
+                if (active) setError('无法读取本机助手绑定。')
+            })
+        }
+        refresh()
+        window.addEventListener('focus', refresh)
+        return () => {
+            active = false
+            window.removeEventListener('focus', refresh)
+        }
+    }, [tab, state.installed, managerSequence])
 
     function openWidget(pluginId: string, widgetId: string) {
         const bridge = window.pluginWidgets
@@ -470,6 +492,14 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                     </p>
                                 </div>
                                 <div className="plugin-card-actions">
+                                    {helperIds.includes(manifest.id) && <button type="button" className="secondary-button"
+                                        title="撤销唤醒授权并停止宿主启动的助手" disabled={blocked}
+                                        onClick={() => {
+                                            const revoke = window.pluginNativeHelper?.revoke
+                                            if (revoke) void run(() => revoke(manifest.id), () => {
+                                                setHelperIds(ids => ids.filter(id => id !== manifest.id))
+                                            })
+                                        }}>解除助手绑定</button>}
                                     {enabled && manifest.widgets?.map(widget => <button key={widget.id} type="button"
                                                                                         className="secondary-button"
                                                                                         disabled={blocked}

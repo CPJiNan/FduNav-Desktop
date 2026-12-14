@@ -1,5 +1,6 @@
 import {useEffect, useMemo, useState} from 'react'
 import type {WidgetHostContext} from '../../../shared/plugin-widgets'
+import type {PluginRoute} from '../../../shared/plugins'
 import {PluginFrame} from './PluginFrame'
 import {emptyPluginState, type PluginFrameSpec, PluginRuntime} from './runtime'
 import '../styles/plugins.css'
@@ -34,8 +35,12 @@ export function WidgetFrame({context}: { context: WidgetHostContext }) {
         }
     }, [context])
 
-    return <PluginFrame runtime={runtime} spec={spec} state={{widget: state}} onNavigate={route => {
-        void window.pluginWidgets?.invoke(context.manifest.id, 'navigate', {route})
-    }} fallback={error =>
-        <div className="plugin-widget-error" role="alert">{error}</div>}/>
+    async function navigate(route: PluginRoute) {
+        const result = await window.pluginWidgets?.invoke(context.manifest.id, 'navigate', {route})
+        if (!result?.ok) throw new Error(result ? result.error : '主窗口导航不可用。')
+    }
+
+    return <PluginFrame runtime={runtime} spec={spec} state={{widget: state}}
+                        onNavigate={navigate} onOpenSettings={navigate}
+                        fallback={error => <div className="plugin-widget-error" role="alert">{error}</div>}/>
 }

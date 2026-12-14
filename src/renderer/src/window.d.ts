@@ -7,6 +7,7 @@ import type {
 } from '../../shared/plugins'
 import type {PluginWidgetBridge} from '../../shared/plugin-widgets'
 import type {PluginLlmBridge} from '../../shared/plugin-llm'
+import type {PluginNativeHelperBridge} from '../../shared/plugin-native-helper'
 
 declare global {
     interface Window extends Partial<PluginServices> {
@@ -17,5 +18,6 @@ declare global {
         windowControls?: WindowControlsAPI
         pluginWidgets?: PluginWidgetBridge
         pluginLlm?: PluginLlmBridge
+        pluginNativeHelper?: PluginNativeHelperBridge
     }
 }

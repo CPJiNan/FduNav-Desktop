@@ -31,6 +31,7 @@ import {
 import type {AppDatabase} from './database'
 import {asRecord, authorizeWidgetChannel} from './plugin-widget-authorization'
 import {restrictPluginNavigation} from './plugin-navigation'
+import {observeNativeHelperInput} from './plugin-native-helper'
 
 interface Entry {
     pluginId: string
@@ -430,6 +431,7 @@ export class PluginWidgetManager {
             event.preventDefault()
         })
         restrictPluginNavigation(window.webContents, entry.pluginId)
+        observeNativeHelperInput(window.webContents)
         window.on('close', event => {
             if (this.disposed) return
             event.preventDefault()

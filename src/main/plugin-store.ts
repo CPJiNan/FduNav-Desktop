@@ -15,6 +15,8 @@ type InstallReadme = Pick<PluginReadme, 'markdown' | 'repo'> & { market?: Market
 interface Package extends Omit<InstalledPlugin, 'hasReadme' | 'readmeMarket'> {
     readme?: { repo?: string; market?: MarketEntry }
     directory: string
+    // Private to this installation (directory UUID). Never returned by snapshot().
+    nativeHelper?: {path: string; sha256: string}
 }
 
 interface Catalog {
@@ -92,6 +94,28 @@ export class PluginStore {
         this.packagesPath = join(root, 'packages')
     }
 
+    nativeHelperOwner(id: string) {
+        return this.catalog.installed.find(item => item.manifest.id === id && item.enabled)
+    }
+
+    setNativeHelper(owner: Package, nativeHelper?: Package['nativeHelper']) {
+        return this.change(async () => {
+            if (!owner.enabled || !this.catalog.installed.includes(owner)) throw new Error('插件已停用或更换。')
+            const updated = {...owner, nativeHelper}
+            const installed = this.catalog.installed.map(item => item === owner ? updated : item)
+            await this.save({...this.catalog, installed})
+            return updated
+        })
+    }
+
+    clearNativeHelpers() {
+        return this.change(async () => {
+            if (!this.catalog.installed.some(item => item.nativeHelper)) return
+            const installed = this.catalog.installed.map(item => item.nativeHelper ? {...item, nativeHelper: undefined} : item)
+            await this.save({...this.catalog, installed})
+        })
+    }
+
     withSecrets<T>(id: string, action: (vault: PluginSecrets) => Promise<T>) {
         const expected = this.catalog.installed.find(plugin => plugin.manifest.id === id && plugin.enabled)
         return this.change(() => {
@@ -106,6 +130,7 @@ export class PluginStore {
         try {
             const stored: Catalog = JSON.parse(text(await readFile(this.catalogPath, 'utf8')))
             const installed: Catalog['installed'] = []
+            let revoked = false
             for (const item of stored.installed) {
                 if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(item.directory) || typeof item.enabled !== 'boolean') {
                     throw new Error('插件目录无效。')
@@ -121,10 +146,20 @@ export class PluginStore {
                     if (manifest.id !== saved.id) throw new Error('插件 ID 不一致。')
                 } catch {
                     this.issues.set(saved.id, `「${saved.name}」的清单或入口不可用，已禁用；请重新安装或卸载。`)
+                    if (item.nativeHelper) {
+                        delete item.nativeHelper
+                        revoked = true
+                    }
                     installed.push({...item, manifest: saved, enabled: false})
                     continue
                 }
                 const changed = consentSignature(manifest) !== consentSignature(saved)
+                if (item.nativeHelper && (!item.enabled || changed || manifest.version !== saved.version ||
+                    typeof item.nativeHelper.path !== 'string' || typeof item.nativeHelper.sha256 !== 'string' ||
+                    !/^[a-f0-9]{64}$/.test(item.nativeHelper.sha256))) {
+                    delete item.nativeHelper
+                    revoked = true
+                }
                 if (changed && item.enabled) this.issues.set(saved.id, `「${manifest.name}」的声明已变化，请重新确认启用。`)
                 installed.push({...item, manifest, enabled: item.enabled && !changed})
             }
@@ -133,6 +168,11 @@ export class PluginStore {
             if (stored.application && !application && !this.issues.has(stored.application)) {
                 this.issues.set(stored.application, '原整窗插件不可用，已恢复默认界面。')
             }
+            // Persist only the revocations. Keep the last consented manifests in
+            // the catalog until the user has reviewed the changed declarations.
+            if (revoked) await this.writeCatalog(stored).catch(() => {
+                this.issues.set('native-helper:save', '无法保存本机助手授权变更，请检查插件目录的写入权限。')
+            })
             this.catalog = {installed, application}
         } catch (error) {
             this.catalog = {installed: [], application: null}
@@ -241,7 +281,8 @@ export class PluginStore {
                 if (conflict) throw new Error(`界面或操作已由 ${conflict.manifest.name} 替换，请先禁用该插件。`)
             }
             await this.save({
-                installed: this.catalog.installed.map(item => item === plugin ? {...item, enabled} : item),
+                installed: this.catalog.installed.map(item => item === plugin
+                    ? {...item, enabled, nativeHelper: enabled ? item.nativeHelper : undefined} : item),
                 application: !enabled && this.catalog.application === id ? null : this.catalog.application
             })
             if (enabled) this.issues.delete(id)
@@ -310,13 +351,17 @@ export class PluginStore {
     }
 
     private async save(catalog: Catalog, signal?: AbortSignal) {
+        await this.writeCatalog(catalog, signal)
+        this.catalog = catalog
+    }
+
+    private async writeCatalog(catalog: Catalog, signal?: AbortSignal) {
         const temporary = `${this.catalogPath}.${randomUUID()}.tmp`
         try {
             await mkdir(this.packagesPath, {recursive: true})
             await writeFile(temporary, JSON.stringify(catalog), {flag: 'wx'})
             signal?.throwIfAborted()
             await rename(temporary, this.catalogPath)
-            this.catalog = catalog
         } finally {
             await rm(temporary, {force: true}).catch(() => undefined)
         }

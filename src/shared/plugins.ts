@@ -100,7 +100,17 @@ export const pluginBuiltinSettings = [
 ] as const
 export type BuiltinPage = typeof pluginBuiltinPages[number]
 export type BuiltinSetting = typeof pluginBuiltinSettings[number]
-export type PluginView = 'app' | 'titlebar' | `page.${BuiltinPage}` | `settings.${BuiltinSetting}`
+export const builtinSettingLabels: Record<BuiltinSetting, string> = {
+    general: '通用', daily: '日报', notifications: '通知', account: '账号', messages: '消息偏好',
+    sources: '消息来源', llm: 'LLM', research: '旦挞', mail: '邮箱', about: '关于'
+}
+export type PluginSettingRoute = `settings.${BuiltinSetting}`
+
+export function isPluginSettingRoute(value: unknown): value is PluginSettingRoute {
+    return typeof value === 'string' && pluginBuiltinSettings.some(id => value === `settings.${id}`)
+}
+
+export type PluginView = 'app' | 'titlebar' | `page.${BuiltinPage}` | PluginSettingRoute
 export const pluginViews: readonly PluginView[] = [
     'app', 'titlebar', ...pluginBuiltinPages.map(id => `page.${id}` as const),
     ...pluginBuiltinSettings.map(id => `settings.${id}` as const)
@@ -135,6 +145,12 @@ export interface PluginPageLink {
     pluginName: string
     title: string
     icon: IconName
+}
+
+export interface PluginSettingLink {
+    route: PluginSettingRoute
+    pluginId: string
+    pluginName: string
 }
 
 export interface PluginManifest {
@@ -302,6 +318,7 @@ export interface PluginViewState {
     notice?: Notice | null
     mail?: MailItem | null
     pages?: PluginPageLink[]
+    settings?: PluginSettingLink[]
     openPlugins?: boolean
     managerSequence?: number
     pluginTab?: PluginManagerTab
