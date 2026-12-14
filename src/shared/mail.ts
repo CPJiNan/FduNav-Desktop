@@ -64,11 +64,13 @@ export function validateMailInput(input: unknown): Result<MailInput> & { field?:
     if (v.security !== 'tls' && v.security !== 'starttls') return invalid('security', '请选择 TLS 或 STARTTLS 加密连接。')
     if (typeof v.password !== 'string' || v.password.length > 4096 || headerBreak.test(v.password)) return invalid('password', '密码或授权码格式无效。')
     if (typeof v.enabled !== 'boolean') return invalid('enabled', '邮箱读取开关无效。')
+    const address = v.address.trim(), host = v.host.trim().toLowerCase(), username = v.username.trim()
+    const shortLogin = isFudanCloudMail({address, host}) && username === address.split('@')[0]
     return {
         ok: true, data: {
-            address: v.address.trim(),
-            username: v.username.trim() || v.address.trim(),
-            host: v.host.trim().toLowerCase(),
+            address,
+            username: !username || shortLogin ? address : username,
+            host,
             port: v.port,
             security: v.security,
             password: v.password,
@@ -175,6 +177,11 @@ export const smtpPresets = {
     gmail: {host: 'smtp.gmail.com', port: 465, security: 'tls'},
     '163': {host: 'smtp.163.com', port: 465, security: 'tls'},
 } as const
+
+export function isFudanCloudMail({address, host}: Pick<MailConnection, 'address' | 'host'>) {
+    return address.toLowerCase().endsWith('@' + fudanStudentMail.domain) &&
+        (host === fudanStudentMail.host || host === smtpPresets['fudan-cloud'].host)
+}
 
 export function smtpPreset(id: string) {
     if (Object.hasOwn(smtpPresets, id)) return smtpPresets[id as keyof typeof smtpPresets]
@@ -365,7 +372,8 @@ export function validateMailAccount(input: unknown): Result<MailAccountInput> & 
         if (!valid.ok) return {
             ok: false,
             error: '发信设置：' + valid.error,
-            field: valid.field === 'host' ? 'smtpHost' : valid.field === 'password' ? 'smtpPassword' : 'smtpPort'
+            field: valid.field === 'host' ? 'smtpHost' : valid.field === 'username' ? 'smtpUsername' :
+                valid.field === 'password' ? 'smtpPassword' : 'smtpPort'
         }
         if (typeof raw.useImapCredentials !== 'boolean') return {ok: false, error: '发信账号设置无效。'}
         const {enabled: _enabled, ...connection} = valid.data

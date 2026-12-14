@@ -8,6 +8,7 @@ import {
     type SidebarItemKey
 } from '../../shared/general-settings'
 import type {Result} from '../../shared/accounts'
+import type {AppUpdate} from '../../shared/app-info'
 import {Icon} from './Icon'
 import type {PluginRuntime} from './plugins/runtime'
 import {readTheme, saveTheme, type Theme} from './theme'
@@ -37,6 +38,72 @@ function sidebarMeta(id: SidebarItemKey, runtime: PluginRuntime) {
     if (isSidebarItemId(id)) return sidebarLabels[id]
     const page = runtime.pages.get(id)
     return page ? {label: page.title, icon: page.icon ?? 'puzzle', plugin: page.manifest.name} : undefined
+}
+
+function updateMessage(update: AppUpdate) {
+    const target = update.source === 'build' ? '最新官方构建' : '官方主线'
+    const revision = update.latest.slice(0, 7)
+    switch (update.status) {
+        case 'current': return `与${target}一致（${revision}）。`
+        case 'custom': return `本地构建已包含${target}（${revision}）。`
+        case 'available': return `官方已成功构建新版本（${revision}）。`
+        case 'commits': return `官方主线有新提交（${revision}）。`
+        case 'different': return `当前提交与${target}（${revision}）不同，无法确定先后。`
+        case 'unknown': return `缺少本地提交信息，无法判断是否最新。${target}为 ${revision}。`
+    }
+}
+
+function UpdateRow() {
+    const [version, setVersion] = useState('')
+    const [checking, setChecking] = useState(false)
+    const [result, setResult] = useState<Result<AppUpdate>>()
+    const api = window.appUpdates
+
+    useEffect(() => {
+        void window.appInfo?.get().then(info => {
+            if (info.ok) setVersion(info.data.version)
+        }).catch(() => undefined)
+    }, [])
+
+    async function check() {
+        if (!api || checking) return
+        setChecking(true)
+        setResult(undefined)
+        try {
+            setResult(await api.check())
+        } catch {
+            setResult({ok: false, error: '检查更新失败，请重试。'})
+        } finally {
+            setChecking(false)
+        }
+    }
+
+    async function openBuilds() {
+        try {
+            const opened = await api?.openBuilds()
+            if (opened && !opened.ok) setResult(opened)
+        } catch {
+            setResult({ok: false, error: '无法打开官方构建页。'})
+        }
+    }
+
+    if (!api) return null
+    const current = result?.ok && result.data.current
+    return <>
+        <div className="general-setting-row">
+            <span>应用版本 {version}{current && ` · ${current.slice(0, 7)}`}</span>
+            <button id="check-update" type="button" className="secondary-button" disabled={checking}
+                    onClick={() => void check()}>{checking ? '检查中…' : '检查更新'}</button>
+        </div>
+        {result && <div id="app-update-status" className="save-status" role="status">
+            {result.ok ? updateMessage(result.data) : result.error}
+            {result.ok && result.data.localChanges && (result.data.status === 'available' || result.data.status === 'commits') &&
+                '官方版本可能不含本地修改。'}
+            {result.ok && result.data.source === 'main' &&
+                (result.data.limited ? 'GitHub 请求已达上限，暂无法确认构建状态。' : '暂无法确认构建状态。')}
+            <button id="open-builds" type="button" className="text-button" onClick={() => void openBuilds()}>查看官方构建</button>
+        </div>}
+    </>
 }
 
 export function GeneralPanel({runtime}: { runtime: PluginRuntime }) {
@@ -157,6 +224,7 @@ export function GeneralPanel({runtime}: { runtime: PluginRuntime }) {
                     <option value="quit">退出 FduNav</option>
                 </select>
             </div>
+            <UpdateRow/>
             {!api && <p className="account-notice">请在桌面应用中设置。</p>}
             {busy && <p className="save-status" role="status">{settings ? '正在保存…' : '正在读取设置…'}</p>}
             {error && <p className="account-error" role="alert">{error}{!settings &&

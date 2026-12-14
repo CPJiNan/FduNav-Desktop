@@ -275,6 +275,10 @@ html:has(.mail-connection-dialog[open]) {
     margin-top: var(--space-5);
 }
 
+.mail-settings-empty + .mail-settings-add {
+    text-align: center;
+}
+
 .mail-account-capability {
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);

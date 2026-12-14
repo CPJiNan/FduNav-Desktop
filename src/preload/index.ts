@@ -13,7 +13,7 @@ import type {PluginTasksAPI} from '../shared/plugin-tasks'
 import type {TodosAPI} from '../shared/todos'
 import type {GeneralSettingsAPI, SidebarItem} from '../shared/general-settings'
 import type {NotificationSettingsAPI} from '../shared/notification-settings'
-import type {AppInfoAPI} from '../shared/app-info'
+import type {AppInfoAPI, AppUpdatesAPI} from '../shared/app-info'
 import type {MemoryAPI} from '../shared/memory'
 import type {ChatAPI, ChatPushState} from '../shared/chat'
 import type {CampusCardAPI} from '../shared/campus-card'
@@ -345,6 +345,13 @@ const pluginWidgets: PluginWidgetBridge = {
     }
 }
 contextBridge.exposeInMainWorld('pluginWidgets', pluginWidgets)
+
+if (!widgetRenderer && process.isMainFrame) {
+    contextBridge.exposeInMainWorld('appUpdates', {
+        check: () => ipcRenderer.invoke('app:check-update'),
+        openBuilds: () => ipcRenderer.invoke('app:open-builds')
+    } satisfies AppUpdatesAPI)
+}
 
 const pluginNativeHelper: PluginNativeHelperBridge = {
     async invoke(pluginId, action) {

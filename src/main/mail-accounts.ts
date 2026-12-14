@@ -1,18 +1,40 @@
 import {randomBytes} from 'node:crypto'
 import type {AppDatabase} from './database'
 import type {SecretStorage} from './llm-settings'
-import {type MailAccount, type MailAccountInput, type MailInput, validateMailAccount} from '../shared/mail'
+import type {MailTransport} from './mail-imap'
+import {type SmtpFactory, verifyMailSmtp} from './mail-smtp'
+import {type MailAccount, type MailAccountInput, type MailConnection, validateMailAccount} from '../shared/mail'
 import {MailError, safeMailError} from './mail-errors'
 
 export type StoredMailAccount = MailAccountInput & { id: string; lastVerifiedAt: string }
 type AccountDocument = { version: 2; accounts: StoredMailAccount[] }
 type Repository = Pick<AppDatabase, 'getMailConfiguration' | 'saveMailConfiguration' | 'clearMailConfiguration'>
 export type MailAccountVerifier = (account: StoredMailAccount, signal: AbortSignal) => Promise<void>
+
+export function createMailVerifier(transport: MailTransport, smtpFactory?: SmtpFactory): MailAccountVerifier {
+    return async (account, signal) => {
+        try {
+            const session = await transport(account, signal)
+            session.close()
+        } catch (error) {
+            throw safeMailError(error, '验证收信服务器（IMAP）', account)
+        }
+        if (!account.smtp) return
+        try {
+            await verifyMailSmtp(account, signal, smtpFactory)
+        } catch (error) {
+            const failure = safeMailError(error, '验证发信服务器（SMTP）', account.smtp)
+            throw new MailError(failure.code, '收信（IMAP）已通过。' + failure.message + '如只需收信，可取消“启用发信”后再试。')
+        }
+    }
+}
+
 const clear = (account: MailAccountInput) => {
     account.password = '';
     if (account.smtp) account.smtp.password = ''
 }
-const sameEndpoint = (a: MailInput, b: MailInput) => a.address === b.address && a.username === b.username && a.host === b.host && a.port === b.port && a.security === b.security
+const sameServer = (a: MailConnection, b: MailConnection) => a.host === b.host && a.port === b.port && a.security === b.security
+const sameEndpoint = (a: MailConnection, b: MailConnection) => a.address === b.address && a.username === b.username && sameServer(a, b)
 
 export class MailAccounts {
     private revisions = new Map<string, number>()
@@ -185,6 +207,9 @@ export class MailAccounts {
         if (!saved && existing.length >= 20) throw new MailError('invalid_args', '最多可同时连接 20 个邮箱。')
         if (!input.password) {
             if (!saved || !sameEndpoint(input, saved)) throw new MailError('invalid_args', '添加邮箱或更换收信服务器时，请输入密码或授权码。')
+            if (input.smtp?.useImapCredentials && (!saved.smtp?.useImapCredentials || !sameServer(input.smtp, saved.smtp))) {
+                throw new MailError('invalid_args', '新增或更换共用收信密码的发信服务器时，请重新输入密码或授权码。')
+            }
             input.password = saved.password
         }
         if (input.smtp) {
@@ -192,13 +217,9 @@ export class MailAccounts {
                 input.smtp.username = input.username;
                 input.smtp.password = input.password
             } else if (!input.smtp.password) {
-                if (!saved?.smtp || saved.smtp.useImapCredentials || !sameEndpoint({
-                    ...input.smtp,
-                    enabled: true
-                }, {
-                    ...saved.smtp,
-                    enabled: true
-                })) throw new MailError('invalid_args', '更换发信账号或服务器时，请输入发信密码。')
+                if (!saved?.smtp || saved.smtp.useImapCredentials || !sameEndpoint(input.smtp, saved.smtp)) {
+                    throw new MailError('invalid_args', '更换发信账号或服务器时，请输入发信密码。')
+                }
                 input.smtp.password = saved.smtp.password
             }
         }

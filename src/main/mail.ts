@@ -9,11 +9,10 @@ import type {MailDraft, MailOverview, MailQuery} from '../shared/mail'
 import {secureStorage} from './secure-storage'
 import {createMailTransport} from './mail-imap'
 import {MailService} from './mail-service'
-import {MailAccounts} from './mail-accounts'
+import {createMailVerifier, MailAccounts} from './mail-accounts'
 import {MailClient} from './mail-client'
 import {MailDrafts} from './mail-drafts'
-import {verifyMailSmtp} from './mail-smtp'
-import {MailError, safeMailError} from './mail-errors'
+import {MailError} from './mail-errors'
 
 export function registerMailHandlers(db: AppDatabase, campus: AccountService, register: RegisterBusinessHandler) {
     const owner = () => {
@@ -21,15 +20,7 @@ export function registerMailHandlers(db: AppDatabase, campus: AccountService, re
         return account.status === 'signed-in' ? account.username : null
     }
     const transport = createMailTransport()
-    const accounts = new MailAccounts(db, secureStorage, async (account, signal) => {
-        try {
-            const session = await transport(account, signal)
-            session.close()
-        } catch (error) {
-            throw safeMailError(error, '验证收信服务器（IMAP）')
-        }
-        if (account.smtp) await verifyMailSmtp(account, signal)
-    }, owner)
+    const accounts = new MailAccounts(db, secureStorage, createMailVerifier(transport), owner)
     const drafts = new MailDrafts(db, secureStorage, accounts), client = new MailClient(accounts, drafts)
     const agent = new MailService(accounts, client, transport)
     const object = (input: unknown): Record<string, unknown> => {

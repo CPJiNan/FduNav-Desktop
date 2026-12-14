@@ -17,6 +17,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
 }) {
     const initialPreset = mailPresets.find(preset => preset.host === account?.host)?.id ?? (account ? 'custom' : 'fudan-cloud')
     const [preset, setPreset] = useState<string>(initialPreset)
+    const studentMail = preset === 'fudan-cloud'
     const [initial] = useState<MailAccountInput>(() => ({
         id: account?.id,
         label: account?.label ?? '',
@@ -39,6 +40,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
     const dialog = useRef<HTMLDialogElement>(null), form = useRef<HTMLFormElement>(null),
         stopButton = useRef<HTMLButtonElement>(null)
     const mounted = useRef(true), closeButton = useRef<HTMLButtonElement>(null)
+    const lastControl = useRef<HTMLElement | null>(null)
     const dirty = JSON.stringify(draft) !== JSON.stringify(initial)
     useEffect(() => {
         mounted.current = true
@@ -60,7 +62,12 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
         if (fieldError) form.current?.querySelector<HTMLElement>('[name="' + fieldError + '"]')?.focus()
     }, [fieldError, advanced])
     useEffect(() => {
-        if (!discarding && dialog.current?.matches(':modal') && !dialog.current.contains(document.activeElement)) closeButton.current?.focus()
+        if (!fieldError && (busy || notice || error) && dialog.current) dialog.current.scrollTop = dialog.current.scrollHeight
+    }, [busy, notice, error, fieldError])
+    useEffect(() => {
+        if (discarding || !dialog.current?.matches(':modal')) return
+        lastControl.current?.focus({preventScroll: true})
+        if (!dialog.current.contains(document.activeElement)) closeButton.current?.focus()
     }, [discarding])
 
     function update(value: Partial<MailAccountInput>) {
@@ -72,6 +79,14 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
 
     function updateSmtp(value: Partial<MailSmtpInput>) {
         if (draft.smtp) update({smtp: {...draft.smtp, ...value}})
+    }
+
+    function changeAddress(address: string) {
+        const previous = draft.address.trim().toLowerCase()
+        const username = draft.username.trim().toLowerCase()
+        const followsAddress = studentMail && username &&
+            (username === previous || `${username}@${fudanStudentMail.domain}` === previous)
+        update(followsAddress ? {address, username: address} : {address})
     }
 
     function requestClose() {
@@ -148,23 +163,30 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
     }
 
     const passwordLabel = preset === 'gmail' ? '应用专用密码' : '密码或授权码'
+    const studentHint = draft.password.trim() !== draft.password || /\p{Cf}/u.test(draft.password)
+        ? '密码首尾有空格或含不可见字符，请核对。'
+        : draft.address.includes('@') && !draft.address.trim().toLowerCase().endsWith('@' + fudanStudentMail.domain)
+            ? `复旦学生邮箱地址以 @${fudanStudentMail.domain} 结尾，请核对邮箱服务。`
+            : '请填写完整邮箱地址和云邮箱密码。开启安全登录后，请使用客户端专用密码。'
     const described = (field: string) => [
+        studentMail && (field === 'address' || field === 'password') ? 'mail-student-help' : '',
         field === 'password' && preset === 'gmail' ? 'mail-gmail-help' : '',
         fieldError === field ? 'mail-account-error' : '',
     ].filter(Boolean).join(' ') || undefined
-    return <dialog ref={dialog} className="calendar-dialog mail-connection-dialog" aria-labelledby="mail-account-title"
-                   onCancel={event => {
-                       event.preventDefault();
-                       requestClose()
-                   }} onClick={event => {
-        if (event.target === dialog.current) requestClose()
-    }}>
+    return <><dialog ref={dialog} className="calendar-dialog mail-connection-dialog" aria-labelledby="mail-account-title"
+                     closedby={busy ? 'none' : 'any'} onCancel={event => {
+                         event.preventDefault()
+                         requestClose()
+                     }}>
         <header className="calendar-dialog-header mail-dialog-heading">
             <div><h3 id="mail-account-title">{account ? '编辑邮箱账号' : '添加邮箱'}</h3></div>
             <button ref={closeButton} type="button" className="icon-button" disabled={!!busy} title="关闭"
                     aria-label="关闭邮箱设置" onClick={requestClose}><Icon name="close"/></button>
         </header>
         <form ref={form} className="mail-connection-form" noValidate aria-busy={!!busy}
+              onFocus={event => {
+                  if (event.target instanceof HTMLElement) lastControl.current = event.target
+              }}
               onSubmit={(event: FormEvent) => {
                   event.preventDefault();
                   void perform('save')
@@ -175,16 +197,18 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                     const value = mailPresets.find(item => item.id === event.target.value)
                     if (!value) return
                     const smtp = smtpPreset(value.id)
+                    const restore = value.id === initialPreset && draft.address === initial.address
                     setPreset(value.id);
                     setAdvanced(value.id === 'custom');
                     setRevealed(false);
                     setSmtpRevealed(false)
                     update({
-                        host: value.host,
-                        port: 993,
-                        security: 'tls',
+                        host: restore ? initial.host : value.host,
+                        port: restore ? initial.port : 993,
+                        security: restore ? initial.security : 'tls',
+                        username: restore ? initial.username : '',
                         password: '',
-                        smtp: smtp ? {
+                        smtp: restore ? initial.smtp : smtp ? {
                             ...smtp,
                             address: draft.address,
                             username: '',
@@ -199,7 +223,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                        placeholder="邮箱地址" value={draft.address}
                        aria-invalid={fieldError === 'address' || undefined} aria-describedby={described('address')}
                        onChange={event => {
-                           update({address: event.target.value});
+                           changeAddress(event.target.value)
                        }}/>
                 <label htmlFor="mail-label">邮箱名称</label>
                 <input id="mail-label" name="label" aria-invalid={fieldError === 'label' || undefined}
@@ -224,6 +248,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                     }}><Icon
                         name={revealed ? 'eye-off' : 'eye'}/></button>
                 </div>
+                {studentMail && <p id="mail-student-help" className="mail-field-hint">{studentHint}</p>}
                 {preset === 'gmail' && <div className="mail-provider-help">
                     <p id="mail-gmail-help" className="mail-field-hint">先开启 Google 两步验证，再生成应用专用密码。</p>
                     <button type="button" className="mail-text-button"
@@ -379,9 +404,10 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                         disabled={!!busy}>{busy === 'save' ? '正在保存…' : account ? '保存更改' : '添加邮箱'}</button>
             </div>
         </form>
+    </dialog>
         {discarding && <ConfirmDialog title="放弃修改？" message="是否放弃修改？" confirmLabel="放弃修改"
                                       onCancel={() => {
-                                          setDiscarding(false);
+                                          setDiscarding(false)
                                       }} onConfirm={onClose}/>}
-    </dialog>
+    </>
 }
