@@ -58,6 +58,10 @@ export function authorizeWidgetChannel(manifest: PluginManifest, locked: boolean
     const value = asRecord(input)
     const owned = value?.pluginId === manifest.id
     const action = value?.action
+    if (channel === 'plugins:native-helper') {
+        return !locked && owned && manifest.permissions.includes('widgets') &&
+            (action === 'status' || action === 'wake') && Object.keys(value).length === 2
+    }
     if (channel === 'plugins:widgets') {
         return owned && manifest.permissions.includes('widgets') && typeof action === 'string' &&
             (widgetReads.has(action) || !locked && widgetWrites.has(action))

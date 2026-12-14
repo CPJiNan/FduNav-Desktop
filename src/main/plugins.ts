@@ -40,6 +40,7 @@ import {createPluginAccess} from './plugin-access'
 import {PluginWidgetManager} from './plugin-widgets'
 import {restrictPluginNavigation} from './plugin-navigation'
 import {PluginLlmManager} from './plugin-llm'
+import {observeNativeHelperInput, PluginNativeHelpers} from './plugin-native-helper'
 import type {AppDatabase} from './database'
 import type {LlmSettingsService} from './llm-settings'
 
@@ -129,6 +130,19 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     let safeMode = app.commandLine.hasSwitch('safe-mode')
     let safeModeRevision = 0
     const accessRevoked = (revision: number) => safeMode || revision !== safeModeRevision
+    let helpersBlocked = false
+    const clearHelpers = async () => {
+        // A damaged or read-only catalog must not prevent the recovery UI from opening.
+        const revision = safeModeRevision
+        helpersBlocked = true
+        try {
+            await store.clearNativeHelpers()
+            if (revision === safeModeRevision) helpersBlocked = false
+        } catch {
+            console.error('无法清除本机助手授权，本次运行已禁用助手唤醒。')
+        }
+    }
+    if (safeMode) await clearHelpers()
     const generation = new PluginLlmManager(options.llm, id => {
         if (safeMode) throw new Error('安全模式已启用。')
         return requirePlugin(store, id).manifest
@@ -193,7 +207,17 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         options.prepareTray, options.changed, (sender, window) => {
             generation.cancelSender(sender)
             access.cancelWindow(window)
+            helpers.cancelWindow(window)
         }, navigateMain)
+    const helpers = new PluginNativeHelpers({
+        store, dialog, profile: app.getPath('userData'), packaged: app.isPackaged,
+        surface: (window, id) => {
+            if (safeMode || helpersBlocked || window.isDestroyed()) return false
+            if (window === options.mainWindow()) return null
+            const owner = widgets.owner(window.webContents)
+            return owner?.pluginId === id && owner.preferences.visible && !owner.preferences.locked && owner.widget.entry
+        }
+    })
     const snapshot = () => {
         access.invalidate()
         return store.snapshot(safeMode)
@@ -201,6 +225,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     const enterSafeMode = (window: BrowserWindow | null) => {
         safeMode = true
         safeModeRevision++
+        helpers.stop()
         closeAllTasks('已进入插件安全模式。')
         generation.dispose()
         widgets.reconcile()
@@ -209,6 +234,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             rendererState.delete(window.webContents)
             window.webContents.reload()
         }
+        return clearHelpers()
     }
     const openManager = (window: BrowserWindow | null, input?: unknown, activate = false) => {
         let tab: PluginManagerTab = 'local'
@@ -271,6 +297,22 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         return access.invoke(pluginId, action, payload, event.window)
     }, 'renderer')
     handle('widget-context', (_input, event) => widgets.context(event.sender), 'renderer')
+    handle('native-helper', (input, event) => {
+        const request = input as {pluginId?: unknown; action?: unknown} | null
+        if (event.source !== 'renderer' || !event.window || !isPluginId(request?.pluginId) ||
+            (request.action !== 'wake' && request.action !== 'status') || Object.keys(request).length !== 2) {
+            throw new Error('助手请求无效。')
+        }
+        return helpers.invoke(event.window, request.pluginId, request.action)
+    }, 'renderer')
+    handle('native-helper-list', (_, event) => {
+        if (!event.window || event.window !== options.mainWindow()) throw new Error('仅主窗口可管理本机助手。')
+        return store.snapshot(safeMode).installed.map(item => item.manifest.id).filter(id => store.nativeHelperOwner(id)?.nativeHelper)
+    }, 'renderer')
+    handle('native-helper-revoke', (id, event) => {
+        if (!event.window || event.window !== options.mainWindow() || !isPluginId(id)) throw new Error('助手解绑请求无效。')
+        return helpers.revoke(id)
+    }, 'renderer')
     handle('widgets', (input, event) => {
         const value = input as { pluginId?: unknown; action?: unknown; input?: unknown } | null
         if (!value || typeof value.action !== 'string') throw new Error('桌面组件参数无效。')
@@ -291,6 +333,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     }
 
     const installed = (id: string, event: BusinessContext) => {
+        helpers.stop(id)
         generation.cancelPlugin(id)
         widgets.closePlugin(id)
         closePluginTasks(id, '插件已重新安装。', true)
@@ -358,11 +401,13 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('reload', async (_input, event) => {
         try {
             await store.reload()
+            helpers.reconcile()
             generation.dispose()
             widgets.reloadPages()
             reconcilePluginTasks(new Map(snapshot().installed.map(item => [item.manifest.id, item.enabled])))
         } catch (error) {
             access.invalidate()
+            helpers.stop()
             generation.dispose()
             widgets.suspend()
             closeAllTasks('无法重新加载插件。')
@@ -485,6 +530,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         if (!isPluginId(value?.id) || typeof value.enabled !== 'boolean') throw new Error('插件状态无效。')
         await store.setEnabled(value.id, value.enabled)
         if (!value.enabled) {
+            helpers.stop(value.id)
             closePluginTasks(value.id, '插件已禁用。')
             generation.cancelPlugin(value.id)
             widgets.closePlugin(value.id)
@@ -498,7 +544,11 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     })
     handle('remove', async (id, event) => {
         if (!isPluginId(id)) throw new Error('插件 ID 无效。')
-        await store.remove(id)
+        try {
+            await store.remove(id)
+        } finally {
+            helpers.reconcile()
+        }
         generation.cancelPlugin(id)
         widgets.closePlugin(id, true)
         closePluginTasks(id, '插件已卸载。', true)
@@ -507,9 +557,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('open-manager', (input, event) => {
         openManager(event.window, input, event.source === 'cli')
     })
-    handle('enter-safe-mode', (_input, event) => {
-        enterSafeMode(event.window);
-    })
+    handle('enter-safe-mode', (_input, event) => enterSafeMode(event.window))
     handle('exit-safe-mode', (_input, event) => {
         safeMode = false
         void widgets.restore().catch(error => {
@@ -565,12 +613,15 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
 
     return {
         widgets,
+        navigateMain,
         pageIds(): string[] {
             return store.snapshot(safeMode).installed
                 .filter(item => item.enabled)
                 .flatMap(item => (item.manifest.pages ?? []).map(page => `plugin.${item.manifest.id}/${page.id}`))
         },
         dispose() {
+            helpersBlocked = true
+            helpers.stop()
             generation.dispose()
             widgets.dispose()
         },
@@ -578,7 +629,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         openManager,
         attach(window: BrowserWindow) {
             const contents = window.webContents
+            observeNativeHelperInput(contents)
             const workerLost = () => {
+                helpers.cancelWindow(window)
                 generation.cancelSender(contents)
                 closeAllTasks('插件工作页已关闭。', true)
             }
@@ -598,7 +651,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
                 if (input.type === 'keyDown' && !input.isAutoRepeat && (input.control || input.meta) && input.shift &&
                     !input.alt && input.key.toLowerCase() === 'p') {
                     event.preventDefault()
-                    enterSafeMode(window)
+                    void enterSafeMode(window)
                 }
             })
         }

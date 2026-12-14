@@ -9,6 +9,7 @@ import {
     type PluginOverride,
     type PluginReturn,
     type PluginRoute,
+    type PluginSettingRoute,
     pluginScheme,
     type PluginSurface,
     type PluginViewState
@@ -17,12 +18,19 @@ import {PluginConnection} from './connection'
 import type {PluginAccess} from '../shared/plugin-access'
 import type {PluginWidgetsAPI} from '../shared/plugin-widgets'
 import type {PluginLlmAPI, PluginLlmRequest} from '../shared/plugin-llm'
+import type {NativeHelperResult} from '../shared/plugin-native-helper'
 
 export type {TaskSnapshot as PluginTaskSnapshot} from '../shared/plugin-tasks'
 
-export type {PluginManifest, PluginViewState} from '../shared/plugins'
+export type {PluginManifest, PluginViewState, PluginSettingRoute, PluginSettingLink, PluginDragRegion} from '../shared/plugins'
+export type {NativeHelperResult} from '../shared/plugin-native-helper'
 export type {PluginWidget, WidgetBounds, WidgetState, PluginWidgetsAPI} from '../shared/plugin-widgets'
 export type {PluginLlmMessage, PluginLlmRequest, PluginLlmAPI} from '../shared/plugin-llm'
+
+export interface PluginCapabilities {
+    settings?: true
+    nativeHelper?: true
+}
 
 export interface PluginHandshake {
     type: 'fdunav:connect'
@@ -30,6 +38,7 @@ export interface PluginHandshake {
     pluginId: PluginManifest['id']
     surface: PluginSurface
     state: PluginViewState
+    capabilities?: PluginCapabilities
 }
 
 export type PluginOverrides = {
@@ -49,6 +58,18 @@ export interface PluginClient extends PluginAccess {
     readonly pluginId: string
     readonly surface: PluginSurface
     readonly state: PluginViewState
+    readonly capabilities: Readonly<PluginCapabilities>
+    settings: {
+        open(route: PluginSettingRoute): Promise<void>
+        showOriginal(): Promise<void>
+        mount(route: PluginSettingRoute, region: PluginDragRegion): Promise<void>
+        setRegion(region: PluginDragRegion): Promise<void>
+        close(): Promise<void>
+    }
+    nativeHelper: {
+        status(): Promise<NativeHelperResult>
+        wake(): Promise<NativeHelperResult>
+    }
     window: {
         minimize(): Promise<void>
         toggleMaximize(): Promise<void>
@@ -213,6 +234,7 @@ export function connectPlugin(options: {
                 auth: {getStatus: provider => access('auth.status', provider)},
                 pluginId: handshake.pluginId,
                 surface: handshake.surface,
+                capabilities: Object.freeze(handshake.capabilities ?? {}),
                 get state() {
                     return state
                 },
@@ -227,6 +249,17 @@ export function connectPlugin(options: {
                     return () => stateListeners.delete(callback)
                 },
                 navigate: route => connection.request('navigate', [route]) as Promise<void>,
+                settings: {
+                    open: route => connection.request('settings', ['open', route]) as Promise<void>,
+                    showOriginal: () => connection.request('settings', ['showOriginal']) as Promise<void>,
+                    mount: (route, region) => connection.request('settings', ['mount', {route, region}]) as Promise<void>,
+                    setRegion: region => connection.request('settings', ['region', region]) as Promise<void>,
+                    close: () => connection.request('settings', ['close']) as Promise<void>
+                },
+                nativeHelper: {
+                    status: () => connection.request('nativeHelper', ['status']) as Promise<NativeHelperResult>,
+                    wake: () => connection.request('nativeHelper', ['wake']) as Promise<NativeHelperResult>
+                },
                 runCommand: <T, >(name: string, ...args: unknown[]) => connection.request('command', [name, args]) as Promise<T>,
                 window: {
                     minimize: () => windowAction('minimize'),

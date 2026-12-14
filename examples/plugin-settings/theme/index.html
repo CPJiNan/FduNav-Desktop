@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>设置插槽示例</title>
+<style>
+  :root { color-scheme: light dark; font: 15px system-ui }
+  body { margin: 0; height: 100vh; display: grid; grid-template-rows: auto auto auto 1fr }
+  header, nav { display: flex; gap: 8px; padding: 8px; flex-wrap: wrap }
+  strong { flex: 1; white-space: nowrap }
+  output { padding: 4px 8px }
+  main { margin: 8px; outline: 1px dashed GrayText }
+</style>
+<header>
+  <strong>设置插槽示例</strong>
+  <button id="manager">管理插件</button>
+  <button id="minimize">最小化</button>
+  <button id="quit">关闭窗口</button>
+</header>
+<nav>
+  <button id="mount" disabled>嵌入 LLM</button>
+  <button id="close" disabled>关闭插槽</button>
+  <button id="open" disabled>在宿主设置中打开</button>
+</nav>
+<output></output>
+<main></main>
+<script type="module" src="./index.js"></script>
+</html>

@@ -1,14 +1,17 @@
-import {type ReactNode, useEffect, useRef, useState} from 'react'
+import {type ReactNode, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {PluginConnection} from '../../../plugin-sdk/connection'
 import type {PluginHandshake} from '../../../plugin-sdk'
 import {PluginLlmConnection} from './llm-connection'
+import type {NativeHelperResult} from '../../../shared/plugin-native-helper'
 import {validDragRegion} from '../../../shared/plugin-widgets'
 import {
+    isPluginSettingRoute,
     pluginApiVersion,
     type PluginDragRegion,
     pluginOrigin,
     type PluginPageLink,
     type PluginRoute,
+    type PluginSettingRoute,
     type PluginViewState
 } from '../../../shared/plugins'
 import type {PluginFrameSpec, PluginRuntime} from './runtime'
@@ -18,16 +21,18 @@ interface Props {
     runtime: PluginRuntime
     spec: PluginFrameSpec
     state?: PluginViewState
-    onNavigate?: (route: PluginRoute, pluginId: string) => void
+    onNavigate?: (route: PluginRoute, pluginId: string) => void | Promise<void>
+    onOpenSettings?: (route: PluginSettingRoute, pluginId: string) => void | Promise<void>
+    onShowOriginal?: () => void
     onError?: (message: string) => void
     fallback?: ReactNode | ((error: string) => ReactNode)
-    keepFallback?: boolean
     pageActions?: PluginPageActions
+    settingsActions?: PluginPageActions<PluginSettingRoute>
     pageNavigation?: PluginPageNavigation
 }
 
-export interface PluginPageActions {
-    open(route: string, region: PluginDragRegion): void
+export interface PluginPageActions<Route extends string = string> {
+    open(route: Route, region: PluginDragRegion): void
 
     setRegion(region: PluginDragRegion): void
 
@@ -58,6 +63,8 @@ const frameState = (state: PluginViewState | undefined, spec: PluginFrameSpec, r
     notice: spec.manifest.permissions.includes('notices') ? state?.notice : undefined,
     mail: spec.manifest.permissions.includes('mail') ? state?.mail : undefined,
     pages: spec.surface === 'app' ? pluginPageLinks(runtime, spec.manifest.id) : undefined,
+    settings: spec.surface === 'app' ? [...runtime.views].flatMap(([route, {manifest}]) =>
+        isPluginSettingRoute(route) ? [{route, pluginId: manifest.id, pluginName: manifest.name}] : []) : undefined,
     managerSequence: spec.surface === 'app' ? state?.managerSequence : undefined,
     openPlugins: spec.surface === 'app' ? state?.openPlugins : undefined,
     pluginTab: spec.surface === 'app' ? state?.pluginTab : undefined
@@ -73,21 +80,20 @@ function dragRegions(input: unknown): PluginDragRegion[] {
     return Array.from(input, dragRegion)
 }
 
-export function PluginFrame({
-                                runtime,
-                                spec,
-                                state,
-                                onNavigate,
-                                onError,
-                                fallback,
-                                keepFallback,
-                                pageActions,
-                                pageNavigation
-                            }: Props) {
+function visibleFrame(frame: HTMLIFrameElement | null) {
+    if (!frame || document.visibilityState !== 'visible' || frame.closest('[hidden], [inert]') ||
+        !frame.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return false
+    const rect = frame.getBoundingClientRect()
+    return rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0 &&
+        rect.left < window.innerWidth && rect.top < window.innerHeight
+}
+
+export function PluginFrame(props: Props) {
+    const {runtime, spec, state, fallback} = props
     const frame = useRef<HTMLIFrameElement>(null)
     const peer = useRef<PluginConnection | null>(null)
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-    const latest = useRef({state, onNavigate, onError, pageActions, pageNavigation})
+    const latest = useRef(props)
     const [ready, setReady] = useState(false)
     const [error, setError] = useState('')
     const [regions, setRegions] = useState<PluginDragRegion[]>([])
@@ -96,10 +102,12 @@ export function PluginFrame({
     const background = surface === 'operations'
     const widgetSurface = surface.startsWith('widget.')
 
+    useLayoutEffect(() => {
+        latest.current = props
+    })
     useEffect(() => {
-        latest.current = {state, onNavigate, onError, pageActions, pageNavigation}
         peer.current?.signal('state', frameState(state, spec, runtime))
-    }, [onError, onNavigate, pageActions, pageNavigation, runtime, spec, state])
+    }, [runtime, spec, state])
 
     function disconnect() {
         const connection = peer.current
@@ -145,8 +153,56 @@ export function PluginFrame({
         const release = (taskId: string) => {
             void runtime.tasks(manifest, 'finish', {taskId, error: '插件工作页已关闭。'}).catch(() => undefined)
         }
-        const connection = new PluginConnection(port1, async (request, [name, input]) => {
+        const connection = new PluginConnection(port1, async (request, args) => {
+            const [name, input] = args
             switch (request) {
+                case 'nativeHelper': {
+                    const bridge = window.pluginNativeHelper
+                    const widget = latest.current.state?.widget
+                    const denied = (error: string): NativeHelperResult => ({ok: false, code: 'denied', error})
+                    if (args.length !== 1 || (name !== 'status' && name !== 'wake')) return denied('助手请求无效。')
+                    if (!bridge || background || runtime.state.safeMode || !started || closed ||
+                        (widgetSurface && (!widget?.open || !widget.visible || widget.locked)) || !visibleFrame(frame.current)) {
+                        return denied('当前插件界面无法使用本机助手。')
+                    }
+                    if (name === 'wake' && (!document.hasFocus() || document.activeElement !== frame.current ||
+                        !navigator.userActivation.isActive)) return denied('请在当前插件界面点击唤醒助手。')
+                    return bridge.invoke(manifest.id, name)
+                }
+                case 'settings': {
+                    const {onOpenSettings, onShowOriginal, settingsActions, state} = latest.current
+                    if (background || !onOpenSettings || !frame.current || frame.current.closest('[hidden]') ||
+                        (widgetSurface && (!state?.widget?.visible || state.widget.locked))) {
+                        throw new Error('当前插件界面无法使用设置。')
+                    }
+                    if (name === 'open' && args.length === 2 && isPluginSettingRoute(input)) {
+                        return onOpenSettings(input, manifest.id)
+                    }
+                    if (name === 'showOriginal' && args.length === 1 && isPluginSettingRoute(surface) && onShowOriginal) {
+                        onShowOriginal()
+                        return
+                    }
+                    if (surface === 'app' && settingsActions) {
+                        if (name === 'mount' && args.length === 2) {
+                            const value = input as { route?: unknown; region?: unknown } | null
+                            if (!isPluginSettingRoute(value?.route) || !runtime.views.has(value.route) ||
+                                Object.keys(value).length !== 2) {
+                                throw new Error('该设置没有可用的插件视图。')
+                            }
+                            settingsActions.open(value.route, dragRegion(value.region))
+                            return
+                        }
+                        if (name === 'region' && args.length === 2) {
+                            settingsActions.setRegion(dragRegion(input))
+                            return
+                        }
+                        if (name === 'close' && args.length === 1) {
+                            settingsActions.close()
+                            return
+                        }
+                    }
+                    throw new Error('设置请求无效或当前界面不支持此操作。')
+                }
                 case 'call':
                     return runtime.call(manifest, name, input)
                 case 'widgets': {
@@ -186,8 +242,7 @@ export function PluginFrame({
                     return runtime.runCommand(manifest, name, input)
                 case 'navigate': {
                     if (typeof name !== 'string' || !latest.current.onNavigate) throw new Error('当前插件界面无法使用应用导航。')
-                    latest.current.onNavigate(name as PluginRoute, manifest.id)
-                    return
+                    return latest.current.onNavigate(name as PluginRoute, manifest.id)
                 }
                 case 'subscribe': {
                     if (typeof input !== 'number' || !Number.isSafeInteger(input) || input <= 0 ||
@@ -358,12 +413,15 @@ export function PluginFrame({
             type: 'fdunav:connect', apiVersion: pluginApiVersion, pluginId: manifest.id, surface,
             state: frameState(latest.current.state, spec, runtime)
         }
+        if (!background) {
+            handshake.capabilities = {}
+            if (latest.current.onOpenSettings) handshake.capabilities.settings = true
+            if (window.pluginNativeHelper && !runtime.state.safeMode) handshake.capabilities.nativeHelper = true
+        }
         child.postMessage(handshake, pluginOrigin(manifest.id), [port2])
     }
 
-    const preserved = keepFallback && typeof fallback !== 'function' ? <div hidden={!error}>{fallback}</div> : null
     if (error) {
-        if (preserved) return <>{preserved}</>
         if (typeof fallback === 'function') return <>{fallback(error)}</>
         if (fallback) return <>{fallback}</>
         if (background) return null
@@ -371,7 +429,7 @@ export function PluginFrame({
     }
 
     const source = `${pluginOrigin(manifest.id)}/${spec.entry.split('/').map(encodeURIComponent).join('/')}`
-    return <>{preserved}
+    return <>
         <div
             className={`plugin-host plugin-host-${widgetSurface ? 'widget' : surface === 'app' || surface === 'titlebar' || background ? surface : 'view'}`}>
             {!ready && !background && <p className="plugin-loading" role="status">正在加载 {spec.title}…</p>}

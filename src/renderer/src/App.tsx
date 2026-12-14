@@ -1,37 +1,32 @@
 import {type ComponentProps, type KeyboardEvent, type ReactNode, useEffect, useRef, useState} from 'react'
 import {Icon} from './Icon'
 import {WindowTitlebar} from './WindowTitlebar'
-import {AccountPanel} from './AccountPanel'
 import {NoticesPage} from './NoticesPage'
 import {CalendarPage} from './CalendarPage'
 import {TodosPage} from './TodosPage'
-import {MessagePreferencesPanel} from './MessagePreferencesPanel'
-import {SourcesPanel} from './SourcesPanel'
-import {LlmPanel} from './LlmPanel'
-import {ResearchPanel} from './ResearchPanel'
-import {GeneralPanel} from './GeneralPanel'
-import {MailPanel} from './MailPanel'
 import {MailboxPage} from './MailboxPage'
-import {NotificationSettingsPanel} from './NotificationSettingsPanel'
 import {SummaryQueuePanel} from './SummaryQueuePanel'
-import {AboutPanel} from './AboutPanel'
-import {DailyReportPage, DailySettingsPanel} from './DailyReportPage'
+import {DailyReportPage} from './DailyReportPage'
 import {DashboardPage} from './DashboardPage'
 import {ChatPage} from './ChatPage'
 import {PluginFrame} from './plugins/PluginFrame'
 import {PluginPanel} from './plugins/PluginPanel'
+import {SettingsView} from './plugins/SettingsView'
+import {type AppSetup, useAppSetup} from './useAppSetup'
 import type {PluginRuntime} from './plugins/runtime'
 import type {Notice} from '../../shared/notices'
 import type {CalendarView} from '../../shared/calendar'
-import type {AccountState} from '../../shared/accounts'
 import type {MailItem} from '../../shared/mail'
-import {type MessagePreferences, validateRequiredMessagePreferences} from '../../shared/message-preferences'
 import type {WidgetNavigateEvent} from '../../shared/plugin-widgets'
 import {
     type BuiltinPage,
+    type BuiltinSetting,
+    builtinSettingLabels,
+    isPluginSettingRoute,
     pluginBuiltinPages,
     pluginBuiltinSettings,
     type PluginRoute,
+    type PluginSettingRoute,
     type PluginView,
     type PluginViewState
 } from '../../shared/plugins'
@@ -40,17 +35,17 @@ import {applySidebarItems, loadSidebarItems, onSidebarItemsChange, readSidebarIt
 import './styles/app.css'
 
 const tabs = [
-    {id: 'general', label: '通用', icon: 'settings'},
-    {id: 'daily', label: '日报', icon: 'news'},
-    {id: 'notifications', label: '通知', icon: 'notices'},
-    {id: 'account', label: '账号', icon: 'user'},
-    {id: 'messages', label: '消息偏好', icon: 'tag'},
-    {id: 'sources', label: '消息来源', icon: 'folder'},
-    {id: 'llm', label: 'LLM', icon: 'processor'},
-    {id: 'research', label: '旦挞', icon: 'cup'},
-    {id: 'mail', label: '邮箱', icon: 'mail'},
-    {id: 'plugins', label: '插件', icon: 'puzzle'},
-    {id: 'about', label: '关于', icon: 'info'},
+    {id: 'general', icon: 'settings'},
+    {id: 'daily', icon: 'news'},
+    {id: 'notifications', icon: 'notices'},
+    {id: 'account', icon: 'user'},
+    {id: 'messages', icon: 'tag'},
+    {id: 'sources', icon: 'folder'},
+    {id: 'llm', icon: 'processor'},
+    {id: 'research', icon: 'cup'},
+    {id: 'mail', icon: 'mail'},
+    {id: 'plugins', icon: 'puzzle'},
+    {id: 'about', icon: 'info'},
 ] as const
 type Tab = typeof tabs[number]['id']
 
@@ -66,45 +61,45 @@ const railItems: Record<SidebarItemId, RailItem> = {
     todos: {label: '待办', icon: 'todo'},
 }
 
-export default function App({
-                                runtime,
-                                openPlugins = false,
-                                pluginTab = 'local',
-                                managerRequest,
-                                navigateRequest,
-                                pluginStartupError,
-                                onReturnToApplication
-                            }: {
+interface AppProps {
     runtime: PluginRuntime
     openPlugins?: boolean
     pluginTab?: 'local' | 'market'
     managerRequest?: { tab: 'local' | 'market'; seq: number } | null
     navigateRequest?: (WidgetNavigateEvent & { seq: number }) | null
     pluginStartupError?: string
-    onReturnToApplication?: () => void
-}) {
-    const [settings, setSettings] = useState(openPlugins)
+    onReturnToApplication?: (route?: PluginRoute, pluginId?: string) => void
+}
+
+export default function App(props: AppProps) {
+    const session = useAppSetup(props.runtime)
+    return <AppWithSetup {...props} session={session}/>
+}
+
+export function AppWithSetup({
+                                 runtime, session, openPlugins = false, pluginTab = 'local', managerRequest,
+                                 navigateRequest, pluginStartupError, onReturnToApplication
+                             }: AppProps & { session: AppSetup }) {
+    const [settings, setSettings] = useState(openPlugins || isPluginSettingRoute(navigateRequest?.route))
     const [page, setPage] = useState<BuiltinPage | `plugin.${string}`>('dashboard')
     const [sidebarItems, setSidebarItems] = useState(readSidebarItems)
     const [noticeToOpen, setNoticeToOpen] = useState<Notice | null>(null)
     const [mailToOpen, setMailToOpen] = useState<MailItem | null>(null)
     const [calendarInitialView, setCalendarInitialView] = useState<CalendarView>('week')
-    const [tab, setTab] = useState<Tab>(openPlugins ? 'plugins' : 'general')
-    const [account, setAccount] = useState<AccountState | null>(null)
+    const [tab, setTab] = useState<Tab>(() => isPluginSettingRoute(navigateRequest?.route)
+        ? navigateRequest.route.slice(9) as BuiltinSetting : openPlugins ? 'plugins' : 'general')
+    const {account, preferences, loading, setup, tabAllowed} = session
     const [unreadState, setUnreadState] = useState<{ username: string | null; unread: boolean }>({
         username: null,
         unread: false
     })
     const hasUnread = account?.status === 'signed-in' && unreadState.username === account.username && unreadState.unread
-    const [accountLoaded, setAccountLoaded] = useState(!window.accounts)
-    const [preferences, setPreferences] = useState<MessagePreferences | null>(null)
-    const needsLogin = !!window.accounts && accountLoaded && account?.status !== 'signed-in'
-    const needsPreferences = account?.status === 'signed-in' && !validateRequiredMessagePreferences(preferences).ok
-    const needsSetup = needsLogin || needsPreferences
+    const needsLogin = setup === 'login'
+    const needsPreferences = setup === 'preferences'
+    const needsSetup = !!setup
     const pluginPage = runtime.pages.get(page)
-    const showSettings = settings || (needsSetup && !pluginPage)
-    const canShowPage = accountLoaded && (!window.accounts || account?.status === 'signed-in')
-    const setup: PluginViewState['setup'] = needsLogin ? 'login' : needsPreferences ? 'preferences' : undefined
+    const showSettings = !!onReturnToApplication || settings || (needsSetup && !pluginPage)
+    const canShowPage = !loading && !needsSetup
     const showNoticesPage = !showSettings && page === 'notices'
     const showCalendarPage = !showSettings && page === 'calendar'
     const showTodosPage = !showSettings && page === 'todos'
@@ -115,23 +110,6 @@ export default function App({
     const settingsWasOpen = useRef(false)
 
     useEffect(() => {
-        let active = true
-        void window.accounts?.getState().then(result => {
-            if (active && result.ok) setAccount(result.data)
-        }).catch(() => {
-            if (active) {
-                setSettings(true);
-                setTab(current => current === 'plugins' ? current : 'account')
-            }
-        }).finally(() => {
-            if (active) setAccountLoaded(true)
-        })
-        return () => {
-            active = false
-        }
-    }, [])
-
-    useEffect(() => {
         if (!managerRequest || managerRequest.seq === 0) return
         setTab('plugins')
         setSettings(true)
@@ -139,6 +117,10 @@ export default function App({
 
     useEffect(() => {
         if (!navigateRequest || navigateRequest.seq === 0) return
+        if (isPluginSettingRoute(navigateRequest.route)) {
+            openSettings(navigateRequest.route)
+            return
+        }
         try {
             navigatePlugin(navigateRequest.route, navigateRequest.pluginId)
         } catch {
@@ -150,15 +132,11 @@ export default function App({
         else if (needsPreferences) setTab(current => current === 'plugins' ? current : 'messages')
     }, [needsLogin, needsPreferences, account?.username])
 
-    useEffect(() => runtime.onServiceChange(change => {
-        if (change.type === 'account') {
-            if (account?.username !== change.value.username || account.status !== change.value.status) setPreferences(null)
-            setAccount(change.value)
-        } else {
-            setPreferences(change.value)
-            if (needsPreferences && validateRequiredMessagePreferences(change.value).ok) setSettings(false)
-        }
-    }), [runtime, account?.username, account?.status, needsPreferences])
+    const wasSettingPreferences = useRef(false)
+    useEffect(() => {
+        if (wasSettingPreferences.current && !loading && !setup && tab === 'messages') setSettings(false)
+        wasSettingPreferences.current = needsPreferences
+    }, [loading, setup, needsPreferences, tab])
 
     useEffect(() => {
         const api = window.notices
@@ -183,7 +161,7 @@ export default function App({
         if (showSettings) document.getElementById(`settings-tab-${tab}`)?.focus()
         else if (settingsWasOpen.current) settingsButton.current?.focus()
         settingsWasOpen.current = showSettings
-    }, [showSettings, tab])
+    }, [showSettings, tab, loading])
 
     useEffect(() => {
         const unsubscribe = onSidebarItemsChange(setSidebarItems)
@@ -205,7 +183,7 @@ export default function App({
     useEffect(() => {
         function onKey(event: globalThis.KeyboardEvent) {
             if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog:modal')) return
-            if (settings && tab === 'plugins' && onReturnToApplication) onReturnToApplication()
+            if (onReturnToApplication) onReturnToApplication()
             else if (!needsSetup || pluginPage) setSettings(false)
         }
 
@@ -213,7 +191,7 @@ export default function App({
         return () => {
             window.removeEventListener('keydown', onKey);
         }
-    }, [needsSetup, pluginPage, settings, tab, onReturnToApplication])
+    }, [needsSetup, pluginPage, onReturnToApplication])
 
     function openPage(next: BuiltinPage | `plugin.${string}`, calendarView: CalendarView = 'week') {
         if (next === 'calendar') setCalendarInitialView(calendarView)
@@ -232,17 +210,20 @@ export default function App({
         return page ? {label: page.title, icon: page.icon ?? 'puzzle'} : undefined
     }
 
-    function tabAllowed(id: Tab) {
-        if (id === 'plugins' || id === 'about' || id === 'account') return true
-        return !needsLogin && (!needsPreferences || id === 'messages')
+    function openSettings(route: PluginSettingRoute) {
+        const id = route.slice(9) as BuiltinSetting
+        if (loading || tabAllowed(id)) setTab(id)
+        else setTab(needsLogin ? 'account' : 'messages')
+        setSettings(true)
     }
 
     function navigatePlugin(route: PluginRoute, pluginId: string) {
         if (route.startsWith('page.')) {
             const id = route.slice(5) as BuiltinPage
             if (pluginBuiltinPages.includes(id)) {
-                openPage(id);
-                return;
+                if (onReturnToApplication) onReturnToApplication(route, pluginId)
+                else openPage(id)
+                return
             }
         } else if (route.startsWith('settings.')) {
             const id = route.slice(9) as Tab
@@ -254,19 +235,19 @@ export default function App({
         } else if (route.startsWith('plugin.')) {
             const next = `plugin.${pluginId}/${route.slice(7)}` as const
             if (runtime.pages.has(next)) {
-                openPage(next);
-                return;
+                if (onReturnToApplication) onReturnToApplication(next, pluginId)
+                else openPage(next)
+                return
             }
         }
         throw new Error('当前无法打开该页面。')
     }
 
-    function view(id: PluginView, content: ReactNode, state: PluginViewState = {}, active = true) {
-        if (!active) return null
+    function view(id: PluginView, content: ReactNode, state: PluginViewState = {}) {
         const spec = runtime.views.get(id)
         if (!spec) return content
         return <PluginFrame key={id} runtime={runtime} spec={spec} state={{setup, ...state}}
-                            onNavigate={navigatePlugin} fallback={content} keepFallback={id === 'settings.messages'}/>
+                            onNavigate={navigatePlugin} onOpenSettings={openSettings} fallback={content}/>
     }
 
     function tabKey(event: KeyboardEvent<HTMLButtonElement>, id: Tab) {
@@ -285,9 +266,15 @@ export default function App({
         document.getElementById(`settings-tab-${next}`)?.focus()
     }
 
-    return <>{view('titlebar', <WindowTitlebar/>)}
+    return <>{onReturnToApplication ? <>
+        <WindowTitlebar/>
+        <button type="button" className="secondary-button plugin-return-app"
+                onClick={() => {
+                    onReturnToApplication()
+                }}>返回整窗界面</button>
+    </> : view('titlebar', <WindowTitlebar/>)}
         <div className="app-shell">
-            <nav className="app-rail" aria-label="应用导航">
+            {!onReturnToApplication && <nav className="app-rail" aria-label="应用导航">
                 {sidebarItems.filter(item => item.enabled).map(item => {
                     const config = railMeta(item.id)
                     if (!config) return null
@@ -323,7 +310,7 @@ export default function App({
                                 setSettings(true);
                             }}><Icon name="settings"/></button>
                 </div>
-            </nav>
+            </nav>}
 
             <div className="workspace-shell">
                 <div className="main-shell">
@@ -346,46 +333,18 @@ export default function App({
                                                               }}
                                                               className={`settings-tab ${tab === item.id ? 'is-active' : ''}`}>
                                         <Icon name={item.icon}/>
-                                        <span>{item.label}</span></button>)}
+                                        <span>{item.id === 'plugins' ? '插件' : builtinSettingLabels[item.id]}</span></button>)}
                                 </div>
                                 <section className="settings-panel" role="tabpanel" id={`settings-panel-${tab}`}
                                          aria-labelledby={`settings-tab-${tab}`} tabIndex={0}>
-                                    <div className="plugin-settings-content"
-                                         hidden={tab !== 'daily'}>{tab === 'daily' && showSettings &&
-                                        view('settings.daily', <DailySettingsPanel key={account?.username}/>)}</div>
-                                    {tab === 'general' && showSettings && view('settings.general', <GeneralPanel
-                                        runtime={runtime}/>)}
-                                    {tab === 'notifications' && showSettings && view('settings.notifications',
-                                        <NotificationSettingsPanel/>)}
-                                    {tab === 'account' && view('settings.account', <AccountPanel account={account}
-                                                                                                 onChange={setAccount}/>, {}, showSettings)}
-                                    {tab === 'about' && view('settings.about', <AboutPanel/>, {}, showSettings)}
-                                    {tab === 'plugins' && showSettings &&
-                                        <PluginPanel startupError={pluginStartupError} initialTab={pluginTab}
-                                                     managerSequence={managerRequest?.seq}
-                                                     hostManager={!!onReturnToApplication || !!pluginStartupError}/>}
-                                    <div className="plugin-settings-content"
-                                         hidden={tab !== 'mail'}>{tab === 'mail' && showSettings &&
-                                        view('settings.mail', <MailPanel key={account?.username}
-                                                                         active
-                                                                         campusUsername={account?.username ?? undefined}/>, {}, true)}</div>
-                                    <div className="plugin-settings-content"
-                                         hidden={tab !== 'messages'}>{view('settings.messages', <MessagePreferencesPanel
-                                        key={account?.status === 'signed-in' ? account.username : 'signed-out'}
-                                        requiredProfile={account?.status === 'signed-in'}
-                                        onChange={setPreferences} onSaved={value => {
-                                        if (needsPreferences && validateRequiredMessagePreferences(value).ok) setSettings(false)
-                                    }}/>, {}, showSettings && tab === 'messages')}</div>
-                                    <div className="plugin-settings-content"
-                                         hidden={tab !== 'sources'}>{view('settings.sources', <SourcesPanel
-                                        active={showSettings && tab === 'sources'}/>, {}, showSettings && tab === 'sources')}</div>
-                                    <div className="plugin-settings-content"
-                                         hidden={tab !== 'llm'}>{view('settings.llm', <LlmPanel key={account?.username}
-                                                                                                active={settings && tab === 'llm'}/>, {}, showSettings && tab === 'llm')}</div>
-                                    <div className="plugin-settings-content"
-                                         hidden={tab !== 'research'}>{view('settings.research', <ResearchPanel
-                                        key={account?.username ?? 'signed-out'}
-                                        active={showSettings && tab === 'research'}/>, {}, showSettings && tab === 'research')}</div>
+                                    {showSettings && (tab === 'plugins'
+                                        ? <PluginPanel startupError={pluginStartupError} initialTab={pluginTab}
+                                                       managerSequence={managerRequest?.seq}
+                                                       hostManager={!!onReturnToApplication || !!pluginStartupError}/>
+                                        : loading && !tabAllowed(tab)
+                                            ? <p role="status">正在读取设置…</p>
+                                            : <SettingsView key={tab} id={tab} runtime={runtime} session={session}
+                                                            onNavigate={navigatePlugin} onOpenSettings={openSettings}/>)}
                                 </section>
                             </div>
                         </div>
@@ -439,7 +398,8 @@ export default function App({
                                              setSettings(true)
                                          }}/>, {mail: mailToOpen})}
                         {!showSettings && pluginPage && <PluginFrame key={page} runtime={runtime} spec={pluginPage}
-                                                                     onNavigate={navigatePlugin} state={{setup}}/>}
+                                                                     onNavigate={navigatePlugin} onOpenSettings={openSettings}
+                                                                     state={{setup}}/>}
                     </main>
                 </div>
             </div>
