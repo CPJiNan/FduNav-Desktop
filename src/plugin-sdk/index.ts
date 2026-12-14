@@ -15,7 +15,7 @@ import {
     type PluginViewState
 } from '../shared/plugins'
 import {PluginConnection} from './connection'
-import type {PluginAccess} from '../shared/plugin-access'
+import type {PluginAccess, ServiceRequest} from '../shared/plugin-access'
 import type {PluginWidgetsAPI} from '../shared/plugin-widgets'
 import type {PluginLlmAPI, PluginLlmRequest} from '../shared/plugin-llm'
 import type {NativeHelperResult} from '../shared/plugin-native-helper'
@@ -49,7 +49,7 @@ type EventCallback<T extends PluginEvent> = Extract<PluginArguments<T>[0], (...a
 
 export type {
     ExternalRequest, BrowserOptions, CaptureOptions, CaptureRule, CaptureMethod, CaptureResult, CapturedResponse,
-    IdentityProvider, PluginAccess
+    IdentityProvider, PluginAccess, ServiceRequest, RemoteFile, FileContent
 } from '../shared/plugin-access'
 
 export interface PluginClient extends PluginAccess {
@@ -188,7 +188,8 @@ export function connectPlugin(options: {
             }
 
             const windowAction = <T, >(action: string, ...args: unknown[]) => connection.request('window', [action, ...args]) as Promise<T>
-            const access = <T, >(name: string, input: unknown) => connection.request('access', [name, input]) as Promise<T>
+            const access = <T, >(name: string, input: unknown) => connection.request('access', [name, input],
+                name === 'transfer.upload' ? 35 * 60_000 : undefined) as Promise<T>
             const taskAction = <T, >(action: string, input?: unknown) => connection.request('tasks', [action, input]) as Promise<T>
             const widgetAction = <T, >(action: string, input?: unknown) => connection.request('widgets', [action, input]) as Promise<T>
             const llmAction = <T, >(action: string, input?: unknown) => connection.request('llm', [action, input]) as Promise<T>
@@ -222,11 +223,17 @@ export function connectPlugin(options: {
                     },
                     cancel: id => llmAction('cancel', id)
                 },
+                transfer: {
+                    upload: <T, >(input: ServiceRequest) => access<T | null>('transfer.upload', input),
+                    download: input => access('transfer.download', input)
+                },
                 net: {
+                    request: <T, >(input: ServiceRequest) => access<T>('net.request', input),
                     fetch: request => access('net.fetch', request),
                     abort: requestId => access('net.abort', requestId)
                 },
                 browser: {
+                    openResource: input => access('browser.openResource', input),
                     open: options => access('browser.open', options),
                     captureResponses: (sessionId, options) => access('browser.capture', {sessionId, options}),
                     close: sessionId => access('browser.close', sessionId)

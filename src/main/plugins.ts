@@ -188,7 +188,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         reply({cancel: isPluginUrl(details.initiatorOrigin) || isPluginUrl(details.frame?.url)})
     })
 
-    const access = createPluginAccess(accounts, forum, id => {
+    const access = createPluginAccess(accounts, forum, options.db, id => {
         if (safeMode) throw new Error('安全模式已启用')
         return requirePlugin(store, id).manifest
     })

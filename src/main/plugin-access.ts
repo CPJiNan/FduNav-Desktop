@@ -1,8 +1,10 @@
+import {resolveService} from './plugin-services'
 import {randomUUID} from 'node:crypto'
 import {Readable} from 'node:stream'
 import type {BrowserWindow} from 'electron'
 import type {AccessPermission, BrowserOptions, CaptureOptions, ExternalRequest} from '../shared/plugin-access'
 import type {PluginManifest} from '../shared/plugins'
+import type {AppDatabase} from './database'
 import type {AccountService} from './accounts'
 import type {CampusAuthService} from './campus-auth'
 import {forumImageExtension, isForumRead, parseResponseBody} from './plugin-resources'
@@ -15,7 +17,8 @@ function requireAccess(manifest: PluginManifest, permission: AccessPermission) {
     if (!manifest.accessPermissions?.includes(permission)) throw new Error('插件缺少所需权限')
 }
 
-export function createPluginAccess(accounts: AccountService, forum: CampusAuthService, current: (id: string) => PluginManifest) {
+export function createPluginAccess(accounts: AccountService, forum: CampusAuthService,
+                                   db: AppDatabase, current: (id: string) => PluginManifest) {
     const active = new Map<string, { controller: AbortController; check: () => void; parent: BrowserWindow }>()
     const windows = new Map<string, Awaited<ReturnType<typeof openBrowser>>>()
     const invalidate = () => {
@@ -113,6 +116,22 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 const request = active.get(id + ':net:' + input)
                 if (request?.parent === parent) request.controller.abort()
                 return
+            }
+            const service = resolveService(action, input, manifest)
+            if (service) {
+                if (!account.username || account.status !== 'signed-in') throw new Error('请先登录')
+                const key = id + ':net:' + service.requestId
+                reserve(key)
+                const cancel = () => { controller.abort() }
+                parent.once('closed', cancel)
+                try {
+                    return await service.run({
+                        accounts, db, parent, username: account.username, check, signal: controller.signal
+                    })
+                } finally {
+                    parent.removeListener('closed', cancel)
+                    active.delete(key)
+                }
             }
             if (action !== 'net.fetch') throw new Error('未知访问请求')
             const req = input as ExternalRequest

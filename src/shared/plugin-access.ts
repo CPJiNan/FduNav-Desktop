@@ -1,6 +1,9 @@
 export type IdentityProvider = 'fudan-uis' | 'campus-forum'
-export type AccessPermission = 'net' | 'browser' | 'capture' | IdentityProvider
+export type AccessPermission = 'net' | 'browser' | 'capture' | 'service-read' | 'service-write' | 'file-upload' | 'file-download' | 'resource-open' | IdentityProvider
 export const accessLabels: Record<AccessPermission, string> = {
+    'service-read': '读取已授权服务的数据', 'service-write': '经确认向已授权服务提交数据',
+    'file-upload': '选择并上传本地文件', 'file-download': '读取已授权服务的文件',
+    'resource-open': '打开已授权服务的资源原页',
     net: '访问外部接口', browser: '打开交互网页', capture: '读取获准的网页数据',
     'fudan-uis': '使用复旦统一身份', 'campus-forum': '使用校内社区身份'
 }
@@ -49,8 +52,30 @@ export interface BrowserOptions {
     capture?: CaptureOptions
 }
 
+export interface ServiceRequest {
+    service: string
+    operation: string
+    requestId: string
+    params?: Record<string, string>
+}
+
+export interface RemoteFile {
+    id: string
+    name: string
+}
+
+export interface FileContent {
+    bytes: Uint8Array
+    type: string
+}
+
 export interface PluginAccess {
+    transfer: {
+        upload<T = unknown>(request: ServiceRequest): Promise<T | null>
+        download(request: ServiceRequest): Promise<FileContent>
+    }
     net: {
+        request<T = unknown>(request: ServiceRequest): Promise<T>
         fetch(request: ExternalRequest): Promise<{
             status: number;
             ok: boolean;
@@ -60,6 +85,7 @@ export interface PluginAccess {
         abort(requestId: string): Promise<void>
     }
     browser: {
+        openResource(request: ServiceRequest): Promise<void>
         open(options: BrowserOptions): Promise<{ sessionId: string }>
         captureResponses(sessionId: string, options: CaptureOptions): Promise<CaptureResult>
         close(sessionId: string): Promise<void>

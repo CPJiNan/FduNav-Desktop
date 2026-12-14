@@ -55,6 +55,12 @@
       "name": "蔚蓝校园 UI",
       "description": "蔚蓝档案风格的 FduNav 整窗主题，提供底部导航、浅蓝设置面板和点击光效。",
       "repo": "https://github.com/JackeryTU/FduNav-Plugin-BlueArchive"
+    },
+    {
+      "id": "com.github.narcissus.elearning",
+      "name": "作业助手",
+      "description": "查看 eLearning 待交作业，确认后提交文本或附件。",
+      "repo": "https://github.com/luminescence-dev/FduNav-Plugin-Elearning"
     }
   ]
 }
