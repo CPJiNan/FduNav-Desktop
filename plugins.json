@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-13T09:56:30Z",
+  "updatedAt": "2026-12-14T08:17:03Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
@@ -47,7 +47,7 @@
     {
       "id": "local.fdunav.codex",
       "name": "Codex 连接",
-      "description": "在「设置 → LLM」中选用 Codex、自己的 API Key 或关闭 LLM。使用 Codex 需运行随包助手并用 ChatGPT 登录。",
+      "description": "从「设置 → LLM」或托盘「桌面组件」打开。可用自己的 API Key、用 ChatGPT 登录的 Codex，或关闭 LLM。使用 Codex 需本机助手。",
       "repo": "https://github.com/kgwdonkey/FduNav-Plugin-Codex"
     },
     {
