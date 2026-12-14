@@ -21,7 +21,10 @@ try {
     const profile = join(root, 'profile')
     mkdirSync(profile)
     const env = {...process.env, FDUNAV_USER_DATA_DIR: profile}
-    for (const name of ['FDUNAV_CLI_PORT', 'FDUNAV_CLI_TOKEN', 'ELECTRON_RENDERER_URL', 'ELECTRON_RUN_AS_NODE']) delete env[name]
+    delete env.FDUNAV_CLI_PORT
+    delete env.FDUNAV_CLI_TOKEN
+    delete env.ELECTRON_RENDERER_URL
+    delete env.ELECTRON_RUN_AS_NODE
     const result = spawnSync(electron, [join(import.meta.dirname, 'fixtures/host.cjs'), `--user-data-dir=${profile}`],
         {env, stdio: 'inherit', timeout: 120_000})
     if (result.error) throw result.error

@@ -221,9 +221,9 @@ export function AppWithSetup({
         if (route.startsWith('page.')) {
             const id = route.slice(5) as BuiltinPage
             if (pluginBuiltinPages.includes(id)) {
-                if (onReturnToApplication) return onReturnToApplication(route, pluginId)
-                openPage(id);
-                return;
+                if (onReturnToApplication) onReturnToApplication(route, pluginId)
+                else openPage(id)
+                return
             }
         } else if (route.startsWith('settings.')) {
             const id = route.slice(9) as Tab
@@ -235,9 +235,9 @@ export function AppWithSetup({
         } else if (route.startsWith('plugin.')) {
             const next = `plugin.${pluginId}/${route.slice(7)}` as const
             if (runtime.pages.has(next)) {
-                if (onReturnToApplication) return onReturnToApplication(next, pluginId)
-                openPage(next);
-                return;
+                if (onReturnToApplication) onReturnToApplication(next, pluginId)
+                else openPage(next)
+                return
             }
         }
         throw new Error('当前无法打开该页面。')
@@ -269,7 +269,9 @@ export function AppWithSetup({
     return <>{onReturnToApplication ? <>
         <WindowTitlebar/>
         <button type="button" className="secondary-button plugin-return-app"
-                onClick={() => onReturnToApplication()}>返回整窗界面</button>
+                onClick={() => {
+                    onReturnToApplication()
+                }}>返回整窗界面</button>
     </> : view('titlebar', <WindowTitlebar/>)}
         <div className="app-shell">
             {!onReturnToApplication && <nav className="app-rail" aria-label="应用导航">

@@ -61,7 +61,11 @@ export function SettingsView({runtime, id, session, onNavigate, onOpenSettings}:
         {view !== 'failed' && <div className="plugin-settings-content" hidden={view === 'original'} inert={view === 'original'}>
             <PluginFrame key={revision} runtime={runtime} spec={spec} state={{setup: session.setup}}
                          onNavigate={onNavigate} onOpenSettings={onOpenSettings}
-                         onShowOriginal={() => setView('original')} onError={() => setView('failed')}/>
+                         onShowOriginal={() => {
+                             setView('original')
+                         }} onError={() => {
+                             setView('failed')
+                         }}/>
         </div>}
         {view !== 'plugin' && <>
             <button className="secondary-button plugin-return-settings" type="button" onClick={() => {

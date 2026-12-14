@@ -102,7 +102,10 @@ export function ApplicationFrame({
     }, [navigateRequest, navigation])
 
     function navigate(route: PluginRoute, pluginId: string) {
-        if (isPluginSettingRoute(route)) return onOpenSettings(route, pluginId)
+        if (isPluginSettingRoute(route)) {
+            onOpenSettings(route, pluginId)
+            return
+        }
         setPage(null)
         navigation.publish(route)
     }

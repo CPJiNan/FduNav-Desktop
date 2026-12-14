@@ -3,6 +3,7 @@ const {once} = require('node:events')
 const {appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync} = require('node:fs')
 const {join, resolve} = require('node:path')
 const {setTimeout: delay} = require('node:timers/promises')
+const {pathToFileURL} = require('node:url')
 const {app, BrowserWindow, dialog, ipcMain, session} = require('electron')
 
 const profile = process.env.FDUNAV_USER_DATA_DIR
@@ -58,6 +59,9 @@ async function install(name, manifest) {
 }
 
 async function guest(id, window = main, entry = 'view.html') {
+    const host = pathToFileURL(resolve(__dirname, '../../out/renderer/index.html'))
+    if (window !== main) host.hash = 'plugin-widget'
+    assert.equal(window.webContents.getURL(), host.href)
     const src = `fdunav-plugin://${id}/${entry}`
     return until(async () => {
         if (id !== 'test.worker' && !await window.webContents.executeJavaScript(
@@ -106,6 +110,21 @@ async function original(provider) {
     return guest('test.provider')
 }
 
+// Send malformed handshakes from the real parent before the host's normal iframe load handler.
+async function challengeHandshake() {
+    await js(`document.addEventListener('load', function challenge({target}) {
+        const origin = 'fdunav-plugin://test.provider'
+        if (target.src !== origin + '/view.html') return
+        document.removeEventListener('load', challenge, true)
+        const message = {type:'fdunav:connect', apiVersion:1, pluginId:'test.provider', surface:'settings.llm', state:{}}
+        for (const change of [{apiVersion:2}, {pluginId:'test.skin'}, {surface:'app'}]) {
+            target.contentWindow.postMessage({...message, ...change}, origin, [new MessageChannel().port2])
+        }
+        target.contentWindow.postMessage(message, origin, [new MessageChannel().port2, new MessageChannel().port2])
+        window.challenged = true
+    }, true)`)
+}
+
 async function settings() {
     const skin = await guest('test.skin')
     assert.ok(await skin('client.capabilities.settings'))
@@ -119,8 +138,11 @@ async function settings() {
     // An old theme can ask for the manager without understanding the new slot.
     await skin('client.window.openPluginManager()')
     await until(() => visible('#settings-panel-plugins'), 'host manager')
+    await challengeHandshake()
     await click('#settings-tab-llm')
     const provider = await guest('test.provider')
+    assert.equal(await js('window.challenged'), true)
+    assert.equal(await provider('client.surface'), 'settings.llm')
     assert.equal(await provider("client.storage.get('owner')"), null)
     assert.equal(await provider("client.call('llm.get').then(r => r.data.model)"), 'test')
     await assert.rejects(provider("client.call('accounts.getState')"))

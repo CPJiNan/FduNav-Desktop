@@ -75,8 +75,11 @@ test('widget access is owner-only with no management, arguments or locked access
 })
 
 test('only an active declared frame can consume a single gesture', async t => {
-    const {status, wake, click, dialog, webContents, frame, window, options} = await fixture(t)
+    const {helpers, status, wake, click, dialog, webContents, frame, window, options} = await fixture(t)
     assert.deepEqual(await status(), {ok: true, status: 'unbound'})
+    assert.equal((await wake()).code, 'denied')
+    webContents.emit('before-input-event', null, {type: 'keyDown', key: 'Enter'})
+    assert.equal((await helpers.invoke(window, id, 'unknown')).code, 'denied')
     assert.equal((await wake()).code, 'denied')
     for (const url of ['fdunav-plugin://other/config.html', `fdunav-plugin://${id}/worker.html`, 'https://example.org/']) {
         frame.url = url

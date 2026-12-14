@@ -179,7 +179,8 @@ export function PluginFrame(props: Props) {
                         return onOpenSettings(input, manifest.id)
                     }
                     if (name === 'showOriginal' && args.length === 1 && isPluginSettingRoute(surface) && onShowOriginal) {
-                        return onShowOriginal()
+                        onShowOriginal()
+                        return
                     }
                     if (surface === 'app' && settingsActions) {
                         if (name === 'mount' && args.length === 2) {
@@ -188,10 +189,17 @@ export function PluginFrame(props: Props) {
                                 Object.keys(value).length !== 2) {
                                 throw new Error('该设置没有可用的插件视图。')
                             }
-                            return settingsActions.open(value.route, dragRegion(value.region))
+                            settingsActions.open(value.route, dragRegion(value.region))
+                            return
                         }
-                        if (name === 'region' && args.length === 2) return settingsActions.setRegion(dragRegion(input))
-                        if (name === 'close' && args.length === 1) return settingsActions.close()
+                        if (name === 'region' && args.length === 2) {
+                            settingsActions.setRegion(dragRegion(input))
+                            return
+                        }
+                        if (name === 'close' && args.length === 1) {
+                            settingsActions.close()
+                            return
+                        }
                     }
                     throw new Error('设置请求无效或当前界面不支持此操作。')
                 }

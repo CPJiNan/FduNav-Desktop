@@ -144,11 +144,11 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     const [helperIds, setHelperIds] = useState<string[]>([])
 
     useEffect(() => {
-        const list = window.pluginNativeHelper?.list
-        if (!list || tab !== 'local') return
+        const bridge = window.pluginNativeHelper
+        if (!bridge || tab !== 'local') return
         let active = true
         const refresh = () => {
-            void list().then(result => {
+            void bridge.list?.().then(result => {
                 if (!active) return
                 if (result.ok) setHelperIds(result.data)
                 else setError(result.error)
@@ -495,8 +495,11 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                     {helperIds.includes(manifest.id) && <button type="button" className="secondary-button"
                                         title="撤销唤醒授权并停止宿主启动的助手" disabled={blocked}
                                         onClick={() => {
-                                            const revoke = window.pluginNativeHelper?.revoke
-                                            if (revoke) void run(() => revoke(manifest.id), () => {
+                                            void run(() => {
+                                                const bridge = window.pluginNativeHelper
+                                                if (!bridge?.revoke) throw new Error('无法解除本机助手绑定。')
+                                                return bridge.revoke(manifest.id)
+                                            }, () => {
                                                 setHelperIds(ids => ids.filter(id => id !== manifest.id))
                                             })
                                         }}>解除助手绑定</button>}

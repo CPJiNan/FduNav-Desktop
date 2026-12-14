@@ -76,7 +76,7 @@ export class PluginNativeHelpers {
         if (owner?.nativeHelper) await this.options.store.setNativeHelper(owner)
     }
 
-    async invoke(window: BrowserWindow, id: string, action: 'status' | 'wake'): Promise<NativeHelperResult> {
+    async invoke(window: BrowserWindow, id: string, action: unknown): Promise<NativeHelperResult> {
         const {store, dialog, profile, packaged, surface} = this.options
         let owner = store.nativeHelperOwner(id)
         const widget = surface(window, id)

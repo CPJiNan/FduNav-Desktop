@@ -94,7 +94,9 @@ async function start() {
         navigateRequest = route ? {route, pluginId, seq: ++sequence} : null
         render?.()
     }
-    api?.onNavigateMain(event => navigate(event.route, event.pluginId))
+    api?.onNavigateMain(event => {
+        navigate(event.route, event.pluginId)
+    })
     const result = await api?.get(true).catch((error: unknown) => ({
         ok: false as const, error: error instanceof Error ? error.message : '无法读取插件目录。'
     }))

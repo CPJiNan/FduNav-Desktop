@@ -22,7 +22,8 @@ export async function readNativeHelper(path: string, profile: string) {
     if (!stat.isFile() || stat.nlink !== 1n || stat.size < 1n || stat.size > maxBytes) {
         throw new Error('请选择独立的常规文件。')
     }
-    const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+    const flags = Object.hasOwn(constants, 'O_NOFOLLOW') ? constants.O_RDONLY | constants.O_NOFOLLOW : constants.O_RDONLY
+    const handle = await open(file, flags)
     try {
         const current = await handle.stat({bigint: true})
         if (current.ino !== stat.ino || current.dev !== stat.dev || current.size !== stat.size ||
@@ -59,14 +60,19 @@ const builtinOnly = `
 
 export function startNativeHelper(bytes: Buffer, profile: string, packaged: boolean) {
     const cwd = dirname(process.execPath)
+    const parent = process.env
+    const inherited = {
+        PATH: parent.PATH, PATHEXT: parent.PATHEXT, SYSTEMROOT: parent.SYSTEMROOT, WINDIR: parent.WINDIR,
+        TEMP: parent.TEMP, TMP: parent.TMP, TMPDIR: parent.TMPDIR, HOME: parent.HOME, USERPROFILE: parent.USERPROFILE,
+        APPDATA: parent.APPDATA, LOCALAPPDATA: parent.LOCALAPPDATA, PROGRAMDATA: parent.PROGRAMDATA,
+        PROGRAMFILES: parent.PROGRAMFILES, 'PROGRAMFILES(X86)': parent['PROGRAMFILES(X86)'],
+        LANG: parent.LANG, LC_ALL: parent.LC_ALL
+    }
     const env: NodeJS.ProcessEnv = {
+        ...Object.fromEntries(Object.entries(inherited).filter(([, value]) => Boolean(value))),
         ELECTRON_RUN_AS_NODE: '1', ELECTRON_NO_ATTACH_CONSOLE: '1', FDUNAV_USER_DATA_DIR: profile
     }
     if (packaged) env.FDUNAV_INSTALL_DIR = cwd
-    for (const name of ['PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE',
-        'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'LANG', 'LC_ALL']) {
-        if (process.env[name]) env[name] = process.env[name]
-    }
     const child = spawn(process.execPath, [
         '--input-type=commonjs', '--no-global-search-paths', `--import=data:text/javascript,${encodeURIComponent(builtinOnly)}`, '-'
     ], {cwd, env, shell: false, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore']})
@@ -92,7 +98,9 @@ export function startNativeHelper(bytes: Buffer, profile: string, packaged: bool
         // Do not let the runtime reopen an approved path after hashing it.
         child.stdin.end(bytes, () => {
             clearTimeout(timeout)
-            grace = setTimeout(() => resolve(true), 500)
+            grace = setTimeout(() => {
+                resolve(true)
+            }, 500)
         })
     })
     return {child, started}

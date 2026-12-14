@@ -31,7 +31,7 @@ import {registerGeneralSettingsHandlers} from './general-settings'
 import {registerAppInfoHandlers} from './app-info'
 import {registerResearchHandlers} from './research'
 import {registerPluginHandlers, registerPluginScheme} from './plugins'
-import {builtinSettingLabels, pluginBuiltinSettings} from '../shared/plugins'
+import {builtinSettingLabels, isPluginSettingRoute} from '../shared/plugins'
 import {createBusinessHandlers} from './business-handlers'
 import {answerCli, cliEndpoint} from './cli-bridge'
 
@@ -75,10 +75,11 @@ function updateTrayMenu(target = tray) {
         {label: '打开 FduNav', click: showMainWindow},
         {
             label: '原生设置',
-            submenu: pluginBuiltinSettings.map(id => ({
-                label: builtinSettingLabels[id],
-                click: () => plugins?.navigateMain(`settings.${id}`, '')
-            }))
+            submenu: Object.entries(builtinSettingLabels).flatMap(([id, label]) => {
+                const route = `settings.${id}`
+                if (!isPluginSettingRoute(route)) return []
+                return [{label, click: () => plugins?.navigateMain(route, '')}]
+            })
         },
         {
             label: '管理插件', click: () => {
