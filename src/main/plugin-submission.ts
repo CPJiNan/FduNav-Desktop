@@ -149,11 +149,13 @@ function storageUrl(value: string, base = ELEARNING) {
     return url
 }
 
-async function externalUpload(url: URL, form: FormData, signal: AbortSignal, check: () => void) {
-    const address = await storageAddress(url.hostname, signal)
+async function encodeBody(body: URLSearchParams | FormData) {
+    if (body instanceof URLSearchParams) {
+        return {encoded: new Response(body), length: Buffer.byteLength(body.toString())}
+    }
     const metadata = new FormData()
     let fileSize = 0
-    for (const [key, value] of form.entries()) {
+    for (const [key, value] of body.entries()) {
         if (typeof value === 'string') metadata.append(key, value)
         else {
             metadata.append(key, new Blob([], {type: value.type}), value.name)
@@ -161,8 +163,51 @@ async function externalUpload(url: URL, form: FormData, signal: AbortSignal, che
         }
     }
     const probe = new Response(metadata)
-    const encoded = new Response(form)
+    const encoded = new Response(body)
     const length = (await probe.arrayBuffer()).byteLength + fileSize
+    return {encoded, length}
+}
+
+async function authenticatedRequest(accounts: AccountService, source: URL, body: URLSearchParams | FormData | undefined,
+                                    signal: AbortSignal, check: () => void) {
+    if (source.protocol !== 'https:' || source.origin !== ELEARNING || source.username || source.password) {
+        throw new SubmissionError('拒绝向非 eLearning 地址发送认证请求')
+    }
+    const payload = body ? await encodeBody(body) : null
+    check()
+    signal.throwIfAborted()
+    const headers: Record<string, string> = authenticated(accounts, source.href)
+    if (payload) {
+        headers['content-type'] = payload.encoded.headers.get('content-type') ?? ''
+        headers['content-length'] = String(payload.length)
+    }
+    const response = await new Promise<IncomingMessage>((resolve, reject) => {
+        const req = request({
+            protocol: 'https:', hostname: 'elearning.fudan.edu.cn', port: 443,
+            path: source.pathname + source.search, method: body ? 'POST' : 'GET',
+            headers, signal, rejectUnauthorized: true
+        }, resolve)
+        req.on('error', reject)
+        const stream = payload?.encoded.body
+        if (stream) {
+            void pipeline(chunks(stream), req, {signal}).catch(reject)
+        } else {
+            req.end()
+        }
+    })
+    try {
+        const status = response.statusCode ?? 502
+        const location = response.headers.location
+        const data = status === 200 || status === 201 ? new Uint8Array(await limitedBody(response)) : null
+        return new Response(data, {status, headers: location ? {location} : undefined})
+    } finally {
+        response.destroy()
+    }
+}
+
+async function externalUpload(url: URL, form: FormData, signal: AbortSignal, check: () => void) {
+    const address = await storageAddress(url.hostname, signal)
+    const {encoded, length} = await encodeBody(form)
     check()
     signal.throwIfAborted()
     const response = await new Promise<IncomingMessage>((resolve, reject) => {
@@ -269,14 +314,7 @@ export async function submitAssignment(input: AssignmentSubmission, accounts: Ac
         const send = (target: string, body?: URLSearchParams | FormData) => {
             check()
             const source = new URL(target)
-            if (source.protocol !== 'https:' || source.origin !== ELEARNING || source.username || source.password) {
-                throw new SubmissionError('拒绝向非 eLearning 地址发送认证请求')
-            }
-            const resource = source.pathname + source.search
-            return fetch(`https://elearning.fudan.edu.cn${resource}`, {
-                method: body ? 'POST' : 'GET', headers: authenticated(accounts, source.href),
-                body, signal, redirect: 'manual'
-            })
+            return authenticatedRequest(accounts, source, body, signal, check)
         }
         const base = url + '/submissions'
         const params = new URLSearchParams({'submission[submission_type]': mode})
