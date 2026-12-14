@@ -78,13 +78,13 @@ function UpdateRow() {
         }
     }
 
-    async function openBuilds() {
-        try {
-            const opened = await api?.openBuilds()
-            if (opened && !opened.ok) setResult(opened)
-        } catch {
+    function openBuilds() {
+        if (!api) return
+        Promise.resolve().then(() => api.openBuilds()).then(opened => {
+            if (!opened.ok) setResult(opened)
+        }).catch(() => {
             setResult({ok: false, error: '无法打开官方构建页。'})
-        }
+        })
     }
 
     if (!api) return null
@@ -101,7 +101,7 @@ function UpdateRow() {
                 '官方版本可能不含本地修改。'}
             {result.ok && result.data.source === 'main' &&
                 (result.data.limited ? 'GitHub 请求已达上限，暂无法确认构建状态。' : '暂无法确认构建状态。')}
-            <button id="open-builds" type="button" className="text-button" onClick={() => void openBuilds()}>查看官方构建</button>
+            <button id="open-builds" type="button" className="text-button" onClick={openBuilds}>查看官方构建</button>
         </div>}
     </>
 }
