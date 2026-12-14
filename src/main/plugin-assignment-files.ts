@@ -6,18 +6,16 @@ import type {AccountService} from './accounts'
 import {ELEARNING} from './elearning'
 import {storageAddress} from './elearning-storage'
 import {isHostPermission} from './plugin-hosts'
-import {fields, numericId, parseElearning} from './plugin-submission'
-import type {AssignmentFile} from '../shared/plugin-access'
+import {numericId, parseElearning} from './plugin-submission'
+import type {RemoteFile as AssignmentFile} from '../shared/plugin-access'
 
 const limit = 32 * 1024 * 1024
 const downloads = new Set<BrowserWindow>()
 
-export function assignmentFileRequest(input: unknown) {
-    if (!fields(input) || typeof input.requestId !== 'string' || !/^[\w-]{1,80}$/.test(input.requestId))
-        throw new Error('附件请求无效')
+export function assignmentFileRequest(input: Record<string, string>) {
     return {
-        requestId: input.requestId, courseId: numericId(input.courseId), assignmentId: numericId(input.assignmentId),
-        fileId: input.fileId === undefined ? null : numericId(input.fileId)
+        courseId: numericId(input.courseId), assignmentId: numericId(input.assignmentId),
+        fileId: !Object.hasOwn(input, 'fileId') ? null : numericId(input.fileId)
     }
 }
 
@@ -112,13 +110,13 @@ async function download(start: URL, accounts: AccountService, signal: AbortSigna
     throw new Error('附件跳转次数过多')
 }
 
-export async function accessAssignmentFiles(action: string, input: ReturnType<typeof assignmentFileRequest>,
+export async function accessAssignmentFiles(action: 'open' | 'download' | 'read', input: ReturnType<typeof assignmentFileRequest>,
                                             accounts: AccountService, parent: BrowserWindow,
                                             signal: AbortSignal, check: () => void) {
     const {courseId, assignmentId, fileId} = input
     const path = '/courses/' + courseId + '/assignments/' + assignmentId
-    if (action === 'elearning.openAssignment') return accounts.openPageWithBrowser(ELEARNING + path, parent)
-    const reading = action === 'elearning.readAttachment'
+    if (action === 'open') return accounts.openPageWithBrowser(ELEARNING + path, parent)
+    const reading = action === 'download'
     if (reading && downloads.has(parent)) throw new Error('已有附件正在加载，请稍后重试')
     if (reading) downloads.add(parent)
     try {

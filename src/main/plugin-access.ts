@@ -1,6 +1,4 @@
-import {assignmentFileRequest, accessAssignmentFiles} from './plugin-assignment-files'
-import {checkPending, pendingAssignments, submitAssignment, submissionInput} from './plugin-submission'
-import {ELEARNING} from './elearning'
+import {resolveService} from './plugin-services'
 import {randomUUID} from 'node:crypto'
 import {Readable} from 'node:stream'
 import type {BrowserWindow} from 'electron'
@@ -119,70 +117,17 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 if (request?.parent === parent) request.controller.abort()
                 return
             }
-            if (action === 'elearning.attachments' || action === 'elearning.readAttachment' ||
-                action === 'elearning.openAssignment') {
-                requireAccess(manifest, 'fudan-uis')
-                requireAccess(manifest, 'elearning-files')
-                checkedTarget(ELEARNING, hosts)
+            const service = resolveService(action, input, manifest)
+            if (service) {
                 if (!account.username || account.status !== 'signed-in') throw new Error('请先登录')
-                const file = assignmentFileRequest(input)
-                const key = id + ':net:' + file.requestId
+                const key = id + ':net:' + service.requestId
                 reserve(key)
-                const cancel = () => {
-                    controller.abort()
-                }
+                const cancel = () => { controller.abort() }
                 parent.once('closed', cancel)
                 try {
-                    check()
-                    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(90000)])
-                    const result = await accessAssignmentFiles(action, file, accounts, parent, signal, check)
-                    signal.throwIfAborted()
-                    check()
-                    return result
-                } finally {
-                    parent.removeListener('closed', cancel)
-                    active.delete(key)
-                }
-            }
-            if (action === 'elearning.submit' || action === 'elearning.pending' || action === 'elearning.isPending') {
-                requireAccess(manifest, 'fudan-uis')
-                requireAccess(manifest, 'elearning-submit')
-                checkedTarget(ELEARNING, hosts)
-                if (!account.username || account.status !== 'signed-in') throw new Error('请先登录')
-                const username = account.username
-                if (action !== 'elearning.submit') {
-                    const key = id + ':elearning:read'
-                    reserve(key)
-                    try {
-                        const result = await accounts.withServiceSession(async read => {
-                            check()
-                            const guarded: typeof read = async (url, parse) => {
-                                check()
-                                return read(url, parse)
-                            }
-                            if (action === 'elearning.pending') return pendingAssignments(guarded)
-                            return checkPending(guarded, input)
-                        }, parent, false)
-                        check()
-                        if (typeof result === 'boolean') return result
-                        const existing = new Set(db.getTodos(username).flatMap(({elearning}) =>
-                            elearning ? [elearning.courseId + ':' + elearning.assignmentId] : []))
-                        return result.filter(({courseId, assignmentId}) =>
-                            existing.has(courseId + ':' + assignmentId) || !db.hasElearningImport(username, courseId, assignmentId))
-                    } finally {
-                        active.delete(key)
-                    }
-                }
-                const submission = submissionInput(input)
-                const key = id + ':net:' + submission.requestId
-                reserve(key)
-                const cancel = () => {
-                    controller.abort()
-                }
-                parent.once('closed', cancel)
-                try {
-                    check()
-                    return await submitAssignment(submission, accounts, parent, check, controller.signal)
+                    return await service.run({
+                        accounts, db, parent, username: account.username, check, signal: controller.signal
+                    })
                 } finally {
                     parent.removeListener('closed', cancel)
                     active.delete(key)

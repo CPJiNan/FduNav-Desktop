@@ -1,11 +1,8 @@
 import {dialog, type BrowserWindow} from 'electron'
 import {pipeline} from 'node:stream/promises'
-import {openAsBlob} from 'node:fs'
-import {lstat} from 'node:fs/promises'
-import {basename, extname} from 'node:path'
-import type {AssignmentSubmission, PendingAssignment, SubmissionReceipt} from '../shared/plugin-access'
+import {FileSelectionError, selectFiles, type Attachment} from './plugin-files'
 import type {AccountService} from './accounts'
-import {ELEARNING, fetchAssignments, isUnfinishedAssignment, type ServiceRead} from './elearning'
+import {ELEARNING, fetchAssignments, type ServiceRead} from './elearning'
 import {storageAddress} from './elearning-storage'
 import {request} from 'node:https'
 import type {IncomingMessage} from 'node:http'
@@ -13,6 +10,11 @@ import {isHostPermission} from './plugin-hosts'
 import {limitedBody} from './plugin-network'
 
 class SubmissionError extends Error {}
+
+type AssignmentSubmission = {
+    courseId: string
+    assignmentId: string
+} & ({type: 'file'} | {type: 'text'; text: string})
 
 type Fields = Record<string, unknown>
 const busy = new Set<BrowserWindow>()
@@ -37,50 +39,57 @@ function stringList(value: unknown): string[] {
     return Array.isArray(value) ? value.filter((item: unknown): item is string => typeof item === 'string') : []
 }
 
-export async function pendingAssignments(read: ServiceRead) {
-    const items: PendingAssignment[] = []
+export async function assignmentRows(read: ServiceRead) {
+    const items = []
     for (const {course, assignment, submission} of await fetchAssignments(read)) {
         const assignmentId = numericId(assignment.id)
         if (numericId(submission.assignment_id) !== assignmentId) throw new SubmissionError('作业与提交记录不匹配')
         const types = stringList(assignment.submission_types)
-        if (!isUnfinishedAssignment(submission) || types.includes('none')) continue
-        const due = Object.hasOwn(submission, 'cached_due_date') ? submission.cached_due_date : assignment.due_at
         const courseId = numericId(course.id)
         items.push({
             courseId, assignmentId,
             course: typeof course.name === 'string' ? course.name : courseId,
             title: typeof assignment.name === 'string' ? assignment.name : assignmentId,
             description: typeof assignment.description === 'string' ? assignment.description : '',
-            dueAt: typeof due === 'string' ? due : null,
-            text: types.includes('online_text_entry'), file: types.includes('online_upload'),
-            extensions: stringList(assignment.allowed_extensions).join('、'), locked: assignment.locked_for_user === true
+            dueAt: typeof assignment.due_at === 'string' ? assignment.due_at : null,
+            ...(Object.hasOwn(submission, 'cached_due_date') ? {
+                personalDue: typeof submission.cached_due_date === 'string' ? submission.cached_due_date : null
+            } : {}),
+            ...submissionState(submission), types,
+            extensions: stringList(assignment.allowed_extensions), locked: assignment.locked_for_user === true
         })
     }
     return items
 }
 
-export async function checkPending(read: ServiceRead, input: unknown) {
+function submissionState(submission: Fields) {
+    return {
+        excused: submission.excused === true,
+        state: typeof submission.workflow_state === 'string' ? submission.workflow_state : ''
+    }
+}
+
+export async function getSubmissionState(read: ServiceRead, input: unknown) {
     if (!fields(input)) throw new SubmissionError('作业编号无效')
     const courseId = numericId(input.courseId)
     const assignmentId = numericId(input.assignmentId)
     const url = ELEARNING + '/api/v1/courses/' + courseId + '/assignments/' + assignmentId + '/submissions/self'
     const submission = await read(url, parseElearning)
-    return numericId(submission.assignment_id) === assignmentId && isUnfinishedAssignment(submission)
+    if (numericId(submission.assignment_id) !== assignmentId) throw new SubmissionError('提交记录不匹配')
+    return submissionState(submission)
 }
 
 export function submissionInput(input: unknown): AssignmentSubmission {
-    if (!fields(input) || typeof input.requestId !== 'string' || !/^[\w-]{1,80}$/.test(input.requestId)) {
-        throw new SubmissionError('提交请求无效')
-    }
+    if (!fields(input)) throw new SubmissionError('提交请求无效')
     const ids = {
-        requestId: input.requestId, courseId: numericId(input.courseId), assignmentId: numericId(input.assignmentId)
+        courseId: numericId(input.courseId), assignmentId: numericId(input.assignmentId)
     }
     if (input.type === 'file') return {...ids, type: 'file'}
     if (input.type === 'text' && typeof input.text === 'string' && input.text.trim() && input.text.length <= 1000 &&
         !/[\p{Cc}\p{Cf}]/u.test(input.text.replace(/[\n\r\t]/g, ''))) {
         return {...ids, type: 'text', text: input.text}
     }
-    throw new SubmissionError('仅支持单文件或 1 至 1000 字的纯文本')
+    throw new SubmissionError('仅支持文件或 1 至 1000 字的纯文本')
 }
 
 async function* chunks(body: NonNullable<Response['body']>) {
@@ -109,35 +118,6 @@ function authenticated(accounts: AccountService, url: string) {
     const token = /(?:^|;\s*)_csrf_token=([^;]+)/.exec(cookie)
     if (!token) throw new SubmissionError('缺少 eLearning 验证信息，请重新同步作业')
     return {cookie, 'X-CSRF-Token': decodeURIComponent(token[1]), origin: ELEARNING, accept: 'application/json'}
-}
-
-async function readAttachment(path: string, extensions: unknown) {
-    const name = basename(path)
-    if (/[\p{Cc}\p{Cf}]/u.test(name) || !(await lstat(path)).isFile()) throw new SubmissionError('无效的作业附件')
-    if (Array.isArray(extensions) && extensions.length && !extensions.some((item: unknown) =>
-        typeof item === 'string' && item.toLowerCase() === extname(name).slice(1).toLowerCase())) {
-        throw new SubmissionError('文件扩展名不符合作业要求')
-    }
-    const blob = await openAsBlob(path, {type: 'application/octet-stream'})
-    if (!blob.size) throw new SubmissionError('附件不能为空')
-    return {name, blob}
-}
-
-type Attachment = NonNullable<Awaited<ReturnType<typeof readAttachment>>>
-
-async function selectFiles(parent: BrowserWindow, title: string, extensions: unknown, check: () => void) {
-    const choice = await dialog.showOpenDialog(parent, {
-        title: '提交作业 · ' + title, buttonLabel: '上传并提交',
-        properties: ['openFile', 'multiSelections']
-    })
-    check()
-    if (choice.canceled || !choice.filePaths.length) return null
-    const files: Attachment[] = []
-    for (const path of new Set(choice.filePaths)) {
-        check()
-        files.push(await readAttachment(path, extensions))
-    }
-    return files
 }
 
 function storageUrl(value: string, base = ELEARNING) {
@@ -268,7 +248,7 @@ function textBody(text: string) {
     return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/\r\n?|\n/g, '<br>')
 }
 
-function receipt(data: Fields, assignmentId: string): SubmissionReceipt {
+function receipt(data: Fields, assignmentId: string) {
     if (numericId(data.assignment_id) !== assignmentId || typeof data.submitted_at !== 'string' ||
         !Number.isFinite(Date.parse(data.submitted_at)) || typeof data.attempt !== 'number' ||
         !Number.isSafeInteger(data.attempt) || data.attempt < 1) throw new SubmissionError('请在网页核对作业提交结果')
@@ -284,7 +264,10 @@ async function approve(input: AssignmentSubmission, assignment: Fields, parent: 
         throw new SubmissionError('作业已锁定或不支持该提交方式')
     }
     if (input.type === 'file') {
-        const files = await selectFiles(parent, assignment.name, assignment.allowed_extensions, check)
+        const files = await selectFiles(parent, {
+            title: '提交作业 · ' + assignment.name, buttonLabel: '上传并提交',
+            extensions: assignment.allowed_extensions, multiple: true
+        }, check)
         check()
         return files ? {files, mode} : null
     }
@@ -354,7 +337,7 @@ export async function submitAssignment(input: AssignmentSubmission, accounts: Ac
         }
         return saved
     } catch (error) {
-        if (error instanceof SubmissionError) throw error
+        if (error instanceof SubmissionError || error instanceof FileSelectionError) throw error
         throw new SubmissionError(stage + '中断，请在 eLearning 核对提交状态后再试')
     } finally {
         busy.delete(parent)

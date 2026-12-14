@@ -14,7 +14,7 @@ import {
     type PluginViewState
 } from '../shared/plugins'
 import {PluginConnection} from './connection'
-import type {PluginAccess} from '../shared/plugin-access'
+import type {PluginAccess, ServiceRequest} from '../shared/plugin-access'
 import type {PluginWidgetsAPI} from '../shared/plugin-widgets'
 import type {PluginLlmAPI, PluginLlmRequest} from '../shared/plugin-llm'
 
@@ -40,7 +40,7 @@ type EventCallback<T extends PluginEvent> = Extract<PluginArguments<T>[0], (...a
 
 export type {
     ExternalRequest, BrowserOptions, CaptureOptions, CaptureRule, CaptureMethod, CaptureResult, CapturedResponse,
-    IdentityProvider, PluginAccess, AssignmentSubmission, SubmissionReceipt
+    IdentityProvider, PluginAccess, ServiceRequest, RemoteFile, FileContent
 } from '../shared/plugin-access'
 
 export interface PluginClient extends PluginAccess {
@@ -168,7 +168,7 @@ export function connectPlugin(options: {
 
             const windowAction = <T, >(action: string, ...args: unknown[]) => connection.request('window', [action, ...args]) as Promise<T>
             const access = <T, >(name: string, input: unknown) => connection.request('access', [name, input],
-                name === 'elearning.submit' ? 35 * 60_000 : undefined) as Promise<T>
+                name === 'transfer.upload' ? 35 * 60_000 : undefined) as Promise<T>
             const taskAction = <T, >(action: string, input?: unknown) => connection.request('tasks', [action, input]) as Promise<T>
             const widgetAction = <T, >(action: string, input?: unknown) => connection.request('widgets', [action, input]) as Promise<T>
             const llmAction = <T, >(action: string, input?: unknown) => connection.request('llm', [action, input]) as Promise<T>
@@ -202,19 +202,17 @@ export function connectPlugin(options: {
                     },
                     cancel: id => llmAction('cancel', id)
                 },
-                elearning: {
-                    attachments: input => access('elearning.attachments', input),
-                    readAttachment: input => access('elearning.readAttachment', input),
-                    openAssignment: input => access('elearning.openAssignment', input),
-                    pending: () => access('elearning.pending', null),
-                    isPending: (courseId, assignmentId) => access('elearning.isPending', {courseId, assignmentId}),
-                    submit: input => access('elearning.submit', input)
+                transfer: {
+                    upload: <T, >(input: ServiceRequest) => access<T | null>('transfer.upload', input),
+                    download: input => access('transfer.download', input)
                 },
                 net: {
+                    request: <T, >(input: ServiceRequest) => access<T>('net.request', input),
                     fetch: request => access('net.fetch', request),
                     abort: requestId => access('net.abort', requestId)
                 },
                 browser: {
+                    openResource: input => access('browser.openResource', input),
                     open: options => access('browser.open', options),
                     captureResponses: (sessionId, options) => access('browser.capture', {sessionId, options}),
                     close: sessionId => access('browser.close', sessionId)
