@@ -55,3 +55,75 @@
     height: 14px;
     flex-shrink: 0;
 }
+
+.about-version {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.about-refresh {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    flex: none;
+}
+
+.about-refresh:hover:not(:disabled) {
+    color: var(--color-text-primary);
+}
+
+.about-refresh:disabled {
+    cursor: default;
+    opacity: .55;
+}
+
+.about-refresh .icon {
+    width: 14px;
+    height: 14px;
+}
+
+.about-refresh.is-checking .icon {
+    animation: about-refresh-spin .9s linear infinite;
+}
+
+.about-update-pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.375rem;
+    padding: 0 var(--space-2);
+    border: var(--border-width) solid var(--color-border-default);
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--line-height-tight);
+    cursor: pointer;
+}
+
+.about-update-pill:hover {
+    border-color: var(--color-border-control);
+    color: var(--color-text-primary);
+}
+
+@keyframes about-refresh-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .about-refresh.is-checking .icon {
+        animation: none;
+    }
+}
