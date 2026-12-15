@@ -14,7 +14,14 @@ function appBuild(): AppBuild {
     if (!revision) return {}
     const modified = git('--no-optional-locks', 'status', '--porcelain', '--', 'src', 'bin', 'resources', 'package.json',
         'package-lock.json', 'tsconfig*.json', 'electron.vite.config.ts', 'electron-builder.yml') !== ''
-    const {GITHUB_REPOSITORY, GITHUB_REF, GITHUB_SHA, GITHUB_EVENT_NAME, GITHUB_RUN_NUMBER, GITHUB_WORKFLOW} = process.env
+    const {
+        GITHUB_REPOSITORY,
+        GITHUB_REF,
+        GITHUB_SHA,
+        GITHUB_EVENT_NAME,
+        GITHUB_RUN_NUMBER,
+        GITHUB_WORKFLOW
+    } = process.env
     const workflow = process.platform === 'darwin' ? 'build-macos' : 'build-windows'
     if (!modified && GITHUB_REPOSITORY === 'CPJiNan/FduNav-Desktop' && GITHUB_REF === 'refs/heads/main' &&
         GITHUB_WORKFLOW === workflow && GITHUB_EVENT_NAME === 'push' && GITHUB_SHA === revision) {

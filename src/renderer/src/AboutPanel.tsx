@@ -1,12 +1,19 @@
 import {useEffect, useState} from 'react'
-import type {AppInfo} from '../../shared/app-info'
+import type {AppInfo, AppUpdate} from '../../shared/app-info'
 import {Icon} from './Icon'
 import './styles/about.css'
+
+let lastUpdate: AppUpdate | undefined
+let lastRevision: string | undefined
 
 export function AboutPanel() {
     const [info, setInfo] = useState<AppInfo | null>(null)
     const [error, setError] = useState('')
     const [opening, setOpening] = useState(false)
+    const [checking, setChecking] = useState(false)
+    const [update, setUpdate] = useState<AppUpdate | undefined>(lastUpdate)
+    const [revision, setRevision] = useState(lastRevision)
+    const updates = window.appUpdates
 
     useEffect(() => {
         let active = true
@@ -22,6 +29,31 @@ export function AboutPanel() {
         }
     }, [])
 
+    async function check() {
+        if (!updates || checking) return
+        setChecking(true)
+        const result = await updates.check().catch(() => undefined)
+        setChecking(false)
+        if (!result?.ok) return
+        lastUpdate = result.data
+        setUpdate(result.data)
+        if (result.data.current) {
+            lastRevision = result.data.current
+            setRevision(result.data.current)
+        }
+    }
+
+    async function openBuilds() {
+        if (!updates) return
+        setError('')
+        try {
+            const result = await updates.openBuilds()
+            if (!result.ok) setError(result.error)
+        } catch {
+            setError('无法打开官方构建页。')
+        }
+    }
+
     async function openRepository() {
         if (!window.appInfo || opening) return
         setOpening(true)
@@ -36,11 +68,21 @@ export function AboutPanel() {
         }
     }
 
+    const version = info ? `${info.version}${revision ? `-${revision.slice(0, 7)}` : ''}` : '读取中…'
+    const hasUpdate = update !== undefined && (update.status === 'available' || update.status === 'commits')
+
     return <div className="about-panel">
         <h3 className="settings-panel-title">关于</h3>
         <dl className="about-meta">
             <dt>版本</dt>
-            <dd>{info?.version ?? '读取中…'}</dd>
+            <dd className="about-version">
+                <span>{version}</span>
+                {updates && <button type="button" className={`about-refresh${checking ? ' is-checking' : ''}`}
+                                    aria-label="检查更新" aria-busy={checking} disabled={checking}
+                                    onClick={() => void check()}><Icon name="refresh"/></button>}
+                {hasUpdate && <button type="button" className="about-update-pill" aria-label="打开最新官方构建"
+                                      onClick={() => void openBuilds()}>New</button>}
+            </dd>
             <dt>GitHub</dt>
             <dd>
                 <button type="button" className="text-button about-link" disabled={opening}
