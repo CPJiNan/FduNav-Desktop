@@ -15,7 +15,7 @@ export const repository = `https://github.com/${repo}`
 const feed = `${repository}/commits/main.atom`
 const sha = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value)
 type Request = (url: string, options: RequestInit) => Promise<Response>
-type Run = {head_sha: string; run_number: number}
+type Run = { head_sha: string; run_number: number }
 
 function workflow(platform: NodeJS.Platform) {
     if (platform === 'win32') return 'build-windows.yml'
@@ -29,7 +29,7 @@ export function buildsPage(platform: NodeJS.Platform) {
 }
 
 function officialRun(value: unknown, file: string): value is Run {
-    const run = value as (Record<string, unknown> & {repository?: {full_name?: unknown}}) | null
+    const run = value as (Record<string, unknown> & { repository?: { full_name?: unknown } }) | null
     return run?.repository?.full_name === repo && run.path === `.github/workflows/${file}` &&
         run.head_branch === 'main' && run.event === 'push' && run.status === 'completed' &&
         run.conclusion === 'success' && sha(run.head_sha) && Number.isSafeInteger(run.run_number)
@@ -81,7 +81,7 @@ export function createUpdateChecker(build: AppBuild, platform: NodeJS.Platform, 
             if (response.status === 403 || response.status === 429) limitedUntil = retryAt(response.headers)
             return []
         }
-        const body = await response.json() as {workflow_runs?: unknown}
+        const body = await response.json() as { workflow_runs?: unknown }
         const runs = body.workflow_runs
         if (!Array.isArray(runs) || !runs.every(run => officialRun(run, file))) return []
         return runs.sort((left, right) => right.run_number - left.run_number)
@@ -97,12 +97,17 @@ export function createUpdateChecker(build: AppBuild, platform: NodeJS.Platform, 
             if (response.ok) history = mainHistory(await response.text())
         }
         const [latest] = history
-        if (!latest) return {ok: false, error: limited ? 'GitHub 请求已达上限，请稍后重试。' : '未找到官方版本信息，请稍后重试。'}
-        return {ok: true, data: {
-            status: compare(build, history, runs[0]?.run_number), source: runs.length ? 'build' : 'main', limited,
-            localChanges: !!build.modified || (!!build.base && build.base !== build.revision),
-            current: sha(build.revision) ? build.revision : undefined, latest
-        }}
+        if (!latest) return {
+            ok: false,
+            error: limited ? 'GitHub 请求已达上限，请稍后重试。' : '未找到官方版本信息，请稍后重试。'
+        }
+        return {
+            ok: true, data: {
+                status: compare(build, history, runs[0]?.run_number), source: runs.length ? 'build' : 'main', limited,
+                localChanges: !!build.modified || (!!build.base && build.base !== build.revision),
+                current: sha(build.revision) ? build.revision : undefined, latest
+            }
+        }
     }
 
     return () => {
@@ -111,7 +116,9 @@ export function createUpdateChecker(build: AppBuild, platform: NodeJS.Platform, 
         pending = awaitWithAbort(check(signal), signal).catch((): Result<AppUpdate> => ({
             ok: false,
             error: signal.aborted ? '检查更新超时，请重试。' : '无法连接 GitHub，请检查网络后重试。'
-        })).finally(() => { pending = undefined })
+        })).finally(() => {
+            pending = undefined
+        })
         return pending
     }
 }

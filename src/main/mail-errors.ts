@@ -23,10 +23,10 @@ function authError(v: MailFailure, action: string, connection?: MailConnection |
     const reply = typeof text === 'string' ? text.slice(0, 8192) : ''
     const imap = v.responseStatus === 'NO' || v.responseStatus === 'BAD' ? v.responseStatus : ''
     const serverCode = typeof v.serverResponseCode === 'string' &&
-        /^(?:AUTHENTICATIONFAILED|AUTHORIZATIONFAILED|CONTACTADMIN|EXPIRED|UNAVAILABLE|PRIVACYREQUIRED)$/.test(v.serverResponseCode)
+    /^(?:AUTHENTICATIONFAILED|AUTHORIZATIONFAILED|CONTACTADMIN|EXPIRED|UNAVAILABLE|PRIVACYREQUIRED)$/.test(v.serverResponseCode)
         ? v.serverResponseCode : ''
     const smtp = typeof v.responseCode === 'number' && Number.isInteger(v.responseCode) &&
-        v.responseCode >= 400 && v.responseCode <= 599 ? String(v.responseCode) : ''
+    v.responseCode >= 400 && v.responseCode <= 599 ? String(v.responseCode) : ''
     const status = smtp || [imap, serverCode].filter(Boolean).join(' ')
     const failure = action + '时认证失败' + (status ? `（${status}）` : '') + '。'
     if (v.code === 'ETHROTTLE' || /too many (?:login |authentication )?(?:attempts|connections)|rate[ -]?limit|登录过于频繁/i.test(reply)) {

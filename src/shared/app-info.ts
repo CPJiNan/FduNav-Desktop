@@ -22,5 +22,6 @@ export interface AppUpdate {
 
 export interface AppUpdatesAPI {
     check(): Promise<Result<AppUpdate>>
+
     openBuilds(): Promise<Result<void>>
 }
