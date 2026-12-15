@@ -111,10 +111,10 @@ export function submissionInput(input: unknown): AssignmentSubmission {
 async function* chunks(body: NonNullable<Response['body']>) {
     const reader = body.getReader()
     try {
-        while (true) {
-            const item = await reader.read()
-            if (item.done) return
+        let item = await reader.read()
+        while (!item.done) {
             yield item.value
+            item = await reader.read()
         }
     } finally {
         await reader.cancel()

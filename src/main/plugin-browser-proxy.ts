@@ -1,9 +1,9 @@
 import {createServer} from 'node:http'
 import {connect, type Socket} from 'node:net'
 import type {Session} from 'electron'
-import {resolveTarget} from './network/service'
+import {resolveTarget, type NetworkPolicy} from './network/service'
 
-export async function bindBrowserNetwork(session: Session, origins: Set<string>, check: () => void) {
+export async function bindBrowserNetwork(session: Session, targets: ReadonlyMap<string, NetworkPolicy>, check: () => void) {
     const sockets = new Set<Socket>()
     let closed = false
     const server = createServer((_request, response) => {
@@ -30,8 +30,9 @@ export async function bindBrowserNetwork(session: Session, origins: Set<string>,
             const authority = request.url ?? ''
             if (!/^[a-z0-9.-]+:[0-9]{1,5}$/.test(authority)) throw new Error('Invalid CONNECT authority')
             const url = new URL('https://' + authority)
-            if (!origins.has(url.origin)) throw new Error('Origin not authorized')
-            const target = await resolveTarget(url, AbortSignal.timeout(15000))
+            const policy = targets.get(url.origin)
+            if (!policy) throw new Error('Origin not authorized')
+            const target = await resolveTarget(url, AbortSignal.timeout(15000), policy)
             if (closed || client.destroyed) return
             check()
             const remote = connect(Number(url.port || 443), target)

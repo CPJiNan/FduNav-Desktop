@@ -23,8 +23,10 @@ function linkedId(link: string, courseId: string) {
     if (!URL.canParse(link, ELEARNING)) return
     const url = new URL(link, ELEARNING)
     if (url.protocol !== 'https:' || url.origin !== ELEARNING || url.username || url.password) return
-    const match = /^\/(?:api\/v1\/)?(?:courses\/(\d+)\/)?files\/([1-9]\d{0,19})(?:\/(?:download|preview))?\/?$/.exec(url.pathname)
-    if (match && (!match[1] || match[1] === courseId)) return match[2]
+    const path = url.pathname.replace(/^\/api\/v1\//, '/')
+    const prefix = '/courses/' + courseId + '/'
+    const relative = path.startsWith(prefix) ? path.slice(prefix.length - 1) : path
+    return /^\/files\/([1-9]\d{0,19})(?:\/(?:download|preview))?\/?$/.exec(relative)?.[1]
 }
 
 function extractFiles(description: unknown, courseId: string) {

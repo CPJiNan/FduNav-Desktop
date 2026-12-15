@@ -2,14 +2,10 @@ import {lookup} from 'node:dns/promises'
 import {BlockList, isIPv4} from 'node:net'
 import {awaitWithAbort} from '../abortable.ts'
 
-export const courseAssets = 'https://cdn-fudan.demo.supwisdom.com'
-
-const campusOrigins = new Set([
-    'https://xk.fudan.edu.cn',
-    'https://uis.fudan.edu.cn',
-    'https://id.fudan.edu.cn',
-    'https://elearning.fudan.edu.cn'
-])
+export interface NetworkPolicy {
+    readonly addresses: 'public' | 'public-or-private' | 'prefer-public'
+    readonly fakeIpReference?: string
+}
 
 const restricted = new BlockList()
 for (const subnet of [
@@ -42,18 +38,17 @@ async function resolveIPv4(host: string, signal: AbortSignal) {
     return records.map(record => record.address)
 }
 
-export async function resolveTarget(url: URL, signal: AbortSignal, storage?: URL) {
+export async function resolveTarget(url: URL, signal: AbortSignal, policy: NetworkPolicy) {
     if (url.protocol !== 'https:' || url.username || url.password) throw new Error('目标地址未获准')
     const addresses = await resolveIPv4(url.hostname, signal)
-    if (storage) {
+    if (policy.addresses === 'prefer-public') {
         const direct = addresses.find(publicIPv4)
         if (direct) return direct
     }
-    const campus = !storage && campusOrigins.has(url.origin)
-    if (addresses.every(ip => publicIPv4(ip) || campus && privateIPv4(ip))) return addresses[0]
-    if ((campus || storage || url.origin === courseAssets) && addresses.every(fakeIPv4)) {
-        const reference = storage?.hostname ?? (url.hostname === 'uis.fudan.edu.cn' ? 'id.fudan.edu.cn' : 'uis.fudan.edu.cn')
-        const peers = await resolveIPv4(reference, signal)
+    const allowPrivate = policy.addresses === 'public-or-private'
+    if (addresses.every(ip => publicIPv4(ip) || allowPrivate && privateIPv4(ip))) return addresses[0]
+    if (policy.fakeIpReference && addresses.every(fakeIPv4)) {
+        const peers = await resolveIPv4(policy.fakeIpReference, signal)
         if (peers.every(fakeIPv4)) return addresses[0]
     }
     throw new Error('目标网络未获准')
