@@ -418,6 +418,15 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     })
     handle('market', input => registry.list(input === true))
     handle('stars', input => typeof input === 'string' ? registry.stars(input) : null)
+    handle('check-updates', force => registry.checkUpdates(force === true), 'renderer')
+    handle('update', (input, event) => {
+        if (!input || typeof input !== 'object' || !('id' in input) || !('version' in input)) throw new Error('更新参数无效。')
+        const {id, version} = input
+        if (!isPluginId(id) || typeof version !== 'string' || !version || version.length > 80) throw new Error('更新参数无效。')
+        return remoteInstall(event, signal => registry.update(id, version, signal, progress => {
+            sendProgress(event, progress)
+        }))
+    }, 'renderer')
     handle('install-market', async (input, event) => {
         const value = input && typeof input === 'object' && !Array.isArray(input)
             ? input as Record<string, unknown> : null

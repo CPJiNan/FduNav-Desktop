@@ -1,3 +1,4 @@
+import {parseRelease, PluginUpdates} from './plugin-update'
 import {rm} from 'node:fs/promises'
 import {net} from 'electron'
 import {awaitWithAbort} from './abortable'
@@ -14,7 +15,7 @@ const registryByteLimit = 2 * 1024 * 1024
 const manifestByteLimit = 64 * 1024
 const starCacheMs = 10 * 60 * 1000
 const starFailureCacheMs = 2 * 60 * 1000
-const starRequestsPerHour = 60
+const githubRequestsPerHour = 60
 
 type Request = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -91,7 +92,9 @@ export class PluginRegistry {
     private listing: Promise<MarketState> | null = null
     private readonly starCache = new Map<string, { value: number | null, at: number }>()
     private readonly starRequests = new Map<string, Promise<number | null>>()
-    private starWindow = {start: 0, count: 0}
+    private readonly updates = new PluginUpdates()
+    private retryAt = 0
+    private githubWindow = {start: 0, count: 0}
 
     constructor(private store: PluginStore,
                 private options: { url?: string, request?: Request } = {}) {
@@ -144,7 +147,7 @@ export class PluginRegistry {
         }
         const pending = this.starRequests.get(target.url)
         if (pending) return pending
-        if (!this.allowStarRequest()) {
+        if (!this.allowGithubRequest()) {
             this.starCache.set(target.url, {value: null, at: Date.now()})
             return null
         }
@@ -154,6 +157,44 @@ export class PluginRegistry {
         }).finally(() => this.starRequests.delete(target.url))
         this.starRequests.set(target.url, request)
         return request
+    }
+
+    async checkUpdates(force: boolean) {
+        const {entries} = await this.list(force)
+        const items = this.store.snapshot(false).installed.map(({manifest: {id, version}}) => {
+            const source = this.store.marketSource(id)
+            const repo = entries.find(item => item.id === id && item.repo === source)?.repo
+            return {id, version, repo}
+        })
+        return this.updates.check(items, force, url => this.latestRelease(url))
+    }
+
+    private async latestRelease(url: string) {
+        const repo = parseRepo(url)
+        if (!repo || !this.allowGithubRequest()) throw new Error('GitHub 请求额度不足，请稍后重试。')
+        const response = await this.request(`https://api.github.com/repos/${repo.owner}/${repo.name}/releases/latest`, {
+            headers: {accept: 'application/vnd.github+json'},
+            redirect: 'error',
+            signal: AbortSignal.timeout(10_000)
+        })
+        if (response.status === 404) return null
+        if (response.status === 403 || response.status === 429) {
+            const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000
+            const wait = Number(response.headers.get('retry-after')) * 1000
+            this.retryAt = Math.max(Date.now() + (wait || 60_000), reset || 0)
+        }
+        if (!response.ok) throw new Error(`GitHub 检查失败（HTTP ${response.status}）。`)
+        return parseRelease(JSON.parse(await readLimited(response, registryByteLimit, '发布信息过大。')))
+    }
+
+    async update(id: string, version: string, signal: AbortSignal, progress: (value: PluginDownloadProgress) => void) {
+        const {entries} = await awaitWithAbort(this.list(), signal)
+        const target = entries.find(item => item.id === id)
+        const current = this.store.snapshot(false).installed.find(item => item.manifest.id === id)?.manifest.version
+        if (!target || !current || target.repo !== this.store.marketSource(id)) throw new Error('插件来源已变化，请重新检查。')
+        const tag = this.updates.target(target.repo, current, version)
+        const url = target.repo + '/releases/download/' + encodeURIComponent(tag) + '/package.zip'
+        return this.download(target, url, signal, progress, {current, version})
     }
 
     async install(id: string, signal: AbortSignal, onProgress?: (progress: PluginDownloadProgress) => void): Promise<string> {
@@ -182,6 +223,11 @@ export class PluginRegistry {
             throw new Error('插件仓库 plugin.json 的 id 与市场记录不一致。')
         }
         const assetUrl = 'https://github.com/' + repo.owner + '/' + repo.name + '/releases/latest/download/package.zip'
+        return this.download(target, assetUrl, signal, onProgress)
+    }
+
+    private async download(target: MarketEntry, assetUrl: string, signal: AbortSignal,
+                           onProgress?: (progress: PluginDownloadProgress) => void, update?: {current: string; version: string}) {
         signal.throwIfAborted()
         const downloaded = await downloadPluginArchive({
             url: assetUrl,
@@ -190,14 +236,18 @@ export class PluginRegistry {
             onProgress,
             validateFinalUrl: url => {
                 if (url.protocol !== 'https:') throw new Error('插件下载地址必须使用 HTTPS。')
+                if (update && (url.port || url.username || url.password ||
+                    !['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(url.hostname))) {
+                    throw new Error('更新包下载来源无效。')
+                }
             }
         })
         try {
-            const readme = await this.installReadme(repo.url, signal)
+            const readme = await this.installReadme(target.repo, signal)
             return await this.store.installArchive(downloaded.file, target.id, signal, readme && {
                 ...readme,
                 market: target
-            })
+            }, {repo: target.repo, update})
         } finally {
             await rm(downloaded.directory, {recursive: true, force: true}).catch(() => undefined)
         }
@@ -244,11 +294,11 @@ export class PluginRegistry {
         return state
     }
 
-    private allowStarRequest() {
+    private allowGithubRequest() {
         const now = Date.now()
-        if (now - this.starWindow.start >= 60 * 60 * 1000) this.starWindow = {start: now, count: 0}
-        if (this.starWindow.count >= starRequestsPerHour) return false
-        this.starWindow.count++
+        if (now - this.githubWindow.start >= 60 * 60 * 1000) this.githubWindow = {start: now, count: 0}
+        if (now < this.retryAt || this.githubWindow.count >= githubRequestsPerHour) return false
+        this.githubWindow.count++
         return true
     }
 
