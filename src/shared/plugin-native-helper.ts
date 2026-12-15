@@ -1,7 +1,7 @@
 import type {Result} from './accounts'
 
 export type NativeHelperResult =
-    | { ok: true; status: 'unbound' | 'bound' | 'running' | 'started' }
+    | { ok: true; status: 'unbound' | 'bound' | 'running' | 'started'; bundled?: true }
     | { ok: false; code: 'cancelled' | 'denied' | 'changed' | 'busy' | 'failed' | 'unsupported'; error: string }
 
 export interface PluginNativeHelperBridge {

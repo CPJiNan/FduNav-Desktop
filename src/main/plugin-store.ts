@@ -9,13 +9,16 @@ import {secureStorage} from './secure-storage'
 import {extractArchive, packageRoot} from './plugin-archive'
 import {isPluginAssetPath, isPluginId, parsePluginManifest, pluginEntries} from './plugin-manifest'
 import {readLocalReadme} from './plugin-readme'
+import {readPackagedHelper} from './native-helper-process'
 
 type InstallReadme = Pick<PluginReadme, 'markdown' | 'repo'> & { market?: MarketEntry }
 
 interface Package extends Omit<InstalledPlugin, 'hasReadme' | 'readmeMarket'> {
     readme?: { repo?: string; market?: MarketEntry }
     directory: string
-    nativeHelper?: { path: string; sha256: string }
+    nativeHelper?: { path: string; sha256: string } | { entry: string; sha256: string }
+    helperHash?: string
+    helperSource?: string
 }
 
 type StoredPackage = Partial<Package> | null
@@ -52,6 +55,16 @@ const packageByteLimit = 256 * 1024 * 1024
 const manifestByteLimit = 64 * 1024
 const missing = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
 const text = (value: string) => value.replace(/^\uFEFF/, '')
+
+function validBinding(item: Partial<Package>, manifest: PluginManifest) {
+    const binding = item.nativeHelper
+    if (!binding || typeof binding !== 'object' || typeof binding.sha256 !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(binding.sha256)) return false
+    if (manifest.nativeHelper) {
+        return 'entry' in binding && binding.entry === manifest.nativeHelper.entry && binding.sha256 === item.helperHash
+    }
+    return 'path' in binding && typeof binding.path === 'string' && manifest.version === item.manifest?.version
+}
 
 function consentSignature(manifest: PluginManifest): string {
     return JSON.stringify({
@@ -123,6 +136,14 @@ export class PluginStore {
         return this.catalog.installed.find(item => item.manifest.id === id && item.enabled)
     }
 
+    async readBundledHelper(owner: Package) {
+        const helper = owner.manifest.nativeHelper
+        if (!helper || !owner.enabled || !this.catalog.installed.includes(owner)) throw new Error('插件助手不可用。')
+        const file = await readPackagedHelper(join(this.packagesPath, owner.directory), helper.entry)
+        if (file.sha256 !== owner.helperHash) throw new Error('插件助手文件已变化。')
+        return file
+    }
+
     setNativeHelper(owner: Package, nativeHelper?: Package['nativeHelper']) {
         return this.change(async () => {
             if (!owner.enabled || !this.catalog.installed.includes(owner)) throw new Error('插件已停用或更换。')
@@ -157,8 +178,11 @@ export class PluginStore {
             throw new Error('安装记录无效。')
         }
         const saved = parsePluginManifest(item.manifest)
-        const manifest = await this.readManifest(item.directory)
+        const {manifest, helperHash} = await this.readPackage(item.directory)
         if (manifest.id !== saved.id) throw new Error('插件 ID 不一致。')
+        if (item.helperHash && (item.helperHash !== helperHash || saved.nativeHelper?.entry !== manifest.nativeHelper?.entry)) {
+            throw new Error('随附助手已变化，请从可信来源重新安装插件。')
+        }
         if (installed.some(plugin => plugin.manifest.id === manifest.id)) throw new Error('插件 ID 重复。')
         if (item.readme) {
             const file = await lstat(this.readmePath(item.directory)).catch(() => null)
@@ -166,15 +190,13 @@ export class PluginStore {
         }
         let revoked = false
         const changed = consentSignature(manifest) !== consentSignature(saved)
-        if (item.nativeHelper && (!item.enabled || changed || manifest.version !== saved.version ||
-            typeof item.nativeHelper.path !== 'string' || typeof item.nativeHelper.sha256 !== 'string' ||
-            !/^[a-f0-9]{64}$/.test(item.nativeHelper.sha256))) {
+        if (item.nativeHelper && (!item.enabled || changed || !validBinding(item, manifest))) {
             delete item.nativeHelper
             revoked = true
         }
         if (changed && item.enabled) this.issues.set(saved.id, `「${manifest.name}」的声明已变化，请重新确认启用。`)
         return {
-            plugin: {...item, directory: item.directory, manifest, enabled: item.enabled && !changed},
+            plugin: {...item, directory: item.directory, manifest, helperHash, enabled: item.enabled && !changed},
             revoke: revoked
         }
     }
@@ -248,7 +270,8 @@ export class PluginStore {
         return {name: item.manifest.name, markdown, repo: item.readme.repo}
     }
 
-    install(source: string, expectedId?: string, signal?: AbortSignal, document?: InstallReadme | null) {
+    install(source: string, expectedId?: string, signal?: AbortSignal, document?: InstallReadme | null,
+            origin = '本地目录') {
         return this.change(async () => {
             await mkdir(this.packagesPath, {recursive: true})
             const directory = randomUUID()
@@ -258,19 +281,27 @@ export class PluginStore {
             }
             try {
                 await copyPackage(source, target, signal)
-                const manifest = await this.readManifest(directory)
+                const {manifest, helperHash} = await this.readPackage(directory)
+                if (manifest.nativeHelper && (await lstat(join(source, manifest.nativeHelper.entry))).nlink !== 1) {
+                    throw new Error('插件助手不能使用硬链接。')
+                }
                 if (expectedId && manifest.id !== expectedId) throw new Error('插件包 id 与市场记录不一致。')
                 const existing = this.catalog.installed.find(item => item.manifest.id === manifest.id)
                 const replaced = this.failures.find(entry => entry.detail.id === manifest.id)
                 if (!existing && !replaced && this.catalog.installed.length + this.failures.length >= 64) throw new Error('最多可安装 64 个插件。')
                 const markdown = document === undefined ? await readLocalReadme(join(target, 'README.md')) : document?.markdown
-                const entry: Package = {manifest, directory, enabled: false}
+                const entry: Package = {manifest, directory, enabled: false, helperHash,
+                    helperSource: helperHash ? origin : undefined}
                 if (markdown) {
                     await writeFile(this.readmePath(directory), markdown, {flag: 'wx', mode: 0o600})
                     entry.readme = {repo: document?.repo, market: document?.market}
                 }
                 if (!existing) await this.secrets.clear(manifest.id)
                 const consentChanged = !!existing && consentSignature(existing.manifest) !== consentSignature(manifest)
+                const binding = existing?.nativeHelper
+                if (existing?.enabled && !consentChanged && binding && 'entry' in binding &&
+                    binding.entry === manifest.nativeHelper?.entry && existing.helperSource === origin &&
+                    binding.sha256 === helperHash) entry.nativeHelper = binding
                 const installed = existing
                     ? this.catalog.installed.map(item => item === existing
                         ? {...entry, enabled: !consentChanged && item.enabled} : item)
@@ -293,11 +324,12 @@ export class PluginStore {
         return this.install(await packageRoot(source))
     }
 
-    async installArchive(archive: string, expectedId?: string, signal?: AbortSignal, document?: InstallReadme | null) {
+    async installArchive(archive: string, expectedId?: string, signal?: AbortSignal, document?: InstallReadme | null,
+                         origin = '本地压缩包') {
         const temporary = await mkdtemp(join(tmpdir(), 'fdunav-plugin-'))
         try {
             await extractArchive(archive, temporary, signal)
-            return await this.install(await packageRoot(temporary), expectedId, signal, document)
+            return await this.install(await packageRoot(temporary), expectedId, signal, document, origin)
         } finally {
             await rm(temporary, {recursive: true, force: true}).catch(() => undefined)
         }
@@ -308,8 +340,9 @@ export class PluginStore {
             const plugin = this.catalog.installed.find(item => item.manifest.id === id)
             if (!plugin) throw new Error('找不到该插件。')
             if (enabled) {
-                const current = await this.readManifest(plugin.directory)
-                if (current.id !== id || consentSignature(current) !== consentSignature(plugin.manifest)) {
+                const {manifest: current, helperHash} = await this.readPackage(plugin.directory)
+                if (current.id !== id || consentSignature(current) !== consentSignature(plugin.manifest) ||
+                    helperHash !== plugin.helperHash || current.nativeHelper?.entry !== plugin.manifest.nativeHelper?.entry) {
                     throw new Error('插件声明已变化，请刷新后重新确认。')
                 }
                 const views = Object.keys(plugin.manifest.views ?? {}).filter(view => view !== 'app')
@@ -390,7 +423,7 @@ export class PluginStore {
         return join(this.packagesPath, directory + '.readme.md')
     }
 
-    private async readManifest(directory: string): Promise<PluginManifest> {
+    private async readPackage(directory: string) {
         const root = join(this.packagesPath, directory)
         if (!(await lstat(root)).isDirectory()) throw new Error('插件目录无效。')
         const path = join(root, 'plugin.json')
@@ -407,7 +440,9 @@ export class PluginStore {
                 throw new Error(`插件入口 ${entry} 不可用。`)
             }
         }
-        return manifest
+        const helperHash = manifest.nativeHelper
+            ? (await readPackagedHelper(root, manifest.nativeHelper.entry)).sha256 : undefined
+        return {manifest, helperHash}
     }
 
     private async save(catalog: Catalog<Package>, signal?: AbortSignal, removed?: FailedPackage) {

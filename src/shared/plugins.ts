@@ -154,6 +154,7 @@ export interface PluginSettingLink {
 }
 
 export interface PluginManifest {
+    nativeHelper?: { entry: string }
     hostPermissions?: string[]
     accessPermissions?: import('./plugin-access').AccessPermission[]
     apiVersion: typeof pluginApiVersion

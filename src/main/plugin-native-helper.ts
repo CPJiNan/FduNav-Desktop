@@ -29,7 +29,7 @@ export function observeNativeHelperInput(contents: WebContents) {
 }
 
 interface Options {
-    store: Pick<PluginStore, 'nativeHelperOwner' | 'setNativeHelper'>
+    store: Pick<PluginStore, 'nativeHelperOwner' | 'setNativeHelper' | 'readBundledHelper'>
     dialog: Pick<typeof dialog, 'showOpenDialog' | 'showMessageBox'>
     profile: string
     packaged: boolean
@@ -38,6 +38,7 @@ interface Options {
 
 const denied: NativeHelperResult = {ok: false, code: 'denied', error: '请在已启用的插件界面中点击唤醒。'}
 const failed: NativeHelperResult = {ok: false, code: 'failed', error: '本机助手未能启动，请检查助手文件和运行环境。'}
+const changedPackage: NativeHelperResult = {ok: false, code: 'changed', error: '随附助手已变化或不可用，请从可信来源重新安装插件。'}
 
 export class PluginNativeHelpers {
     private readonly options: Options
@@ -75,23 +76,28 @@ export class PluginNativeHelpers {
 
     async invoke(window: BrowserWindow, id: string, action: unknown): Promise<NativeHelperResult> {
         const {store, dialog, profile, packaged, surface} = this.options
+        if (window.isDestroyed()) return denied
+        const contents = window.webContents
+        const gesture = gestures.get(contents)
+        if (action !== 'status') gestures.delete(contents)
         let owner = store.nativeHelperOwner(id)
         const widget = surface(window, id)
         if (!owner || widget === false) return denied
         const {manifest} = owner
+        const bundled = manifest.nativeHelper
         const entries = widget === null
             ? [...Object.values(manifest.views ?? {}), ...manifest.pages?.map(page => page.entry) ?? []]
             : [widget]
         const urls = entries.map(path => `${pluginOrigin(id)}/${path.split('/').map(encodeURIComponent).join('/')}`)
-        const contents = window.webContents
         const matches = (frame: WebFrameMain) => !frame.isDestroyed() && !frame.detached &&
             frame.parent === contents.mainFrame && urls.includes(frame.url.split('#')[0])
         if (action === 'status') {
             if (!contents.mainFrame.frames.some(matches)) return denied
-            return {ok: true, status: !owner.nativeHelper ? 'unbound' : this.children.has(id) ? 'running' : 'bound'}
+            return {
+                ok: true, status: !owner.nativeHelper ? 'unbound' : this.children.has(id) ? 'running' : 'bound',
+                ...(bundled ? {bundled: true as const} : {})
+            }
         }
-        const gesture = gestures.get(contents)
-        gestures.delete(contents)
         if (action !== 'wake' || !gesture || performance.now() - gesture.time > 2000 || !window.isFocused() ||
             !window.isVisible() || contents.focusedFrame !== gesture.frame || !matches(gesture.frame)) return denied
         if (this.pending) return {ok: false, code: 'busy', error: '正在处理助手启动请求，请稍后再试。'}
@@ -102,39 +108,50 @@ export class PluginNativeHelpers {
         try {
             let binding = owner.nativeHelper
             if (!binding) {
-                const choice = await dialog.showOpenDialog(window, {
-                    title: '选择本机助手', properties: ['openFile', 'noResolveAliases'],
-                    filters: [{name: '单文件 Node.js 助手', extensions: ['cjs']}]
-                })
-                if (!current()) return denied
-                if (choice.canceled || choice.filePaths.length !== 1) return {
-                    ok: false,
-                    code: 'cancelled',
-                    error: '已取消选择助手。'
-                }
-                const file = await readNativeHelper(choice.filePaths[0], profile).catch(() => null)
-                if (!current()) return denied
-                if (!file) return {
-                    ok: false,
-                    code: 'unsupported',
-                    error: '请选择插件目录外的独立 .cjs 文件，不能使用链接，文件上限为 16 MiB。'
+                let source: string
+                if (bundled) {
+                    const file = await store.readBundledHelper(owner).catch(() => null)
+                    if (!current()) return denied
+                    if (!file) return changedPackage
+                    binding = {entry: bundled.entry, sha256: file.sha256}
+                    source = `来源 ${owner.helperSource ?? '已安装的插件包（原始来源未记录）'}\n随附文件 ${bundled.entry}`
+                } else {
+                    const choice = await dialog.showOpenDialog(window, {
+                        title: '选择本机助手', properties: ['openFile', 'noResolveAliases'],
+                        filters: [{name: '单文件 Node.js 助手', extensions: ['cjs']}]
+                    })
+                    if (!current()) return denied
+                    if (choice.canceled || choice.filePaths.length !== 1) return {
+                        ok: false, code: 'cancelled', error: '已取消选择助手。'
+                    }
+                    const file = await readNativeHelper(choice.filePaths[0], profile).catch(() => null)
+                    if (!current()) return denied
+                    if (!file) return {
+                        ok: false, code: 'unsupported',
+                        error: '请选择插件目录外的独立 .cjs 文件，不能使用链接，文件上限为 16 MiB。'
+                    }
+                    binding = {path: file.path, sha256: file.sha256}
+                    source = `外部文件 ${file.path}`
                 }
                 const response = await dialog.showMessageBox(window, {
                     type: 'warning', title: '授权本机助手', buttons: ['拒绝', '授权并启动'], defaultId: 0, cancelId: 0,
                     message: `允许插件 ${id} 唤醒此助手吗？`,
-                    detail: `助手具有当前用户的完整本机权限，可读写文件、联网和运行其他程序。只授权自己核验过的单文件助手。\n\n` +
-                        `插件版本 ${manifest.version.replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, '')}\n文件 ${file.path}\nSHA-256 ${file.sha256}\n\n` +
+                    detail: '助手在插件沙箱外运行，具有当前用户的完整本机权限，可读写文件、联网和运行其他程序。仅在信任来源和文件时授权。\n\n' +
+                        `插件版本 ${manifest.version.replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, '')}\n${source}\nSHA-256 ${binding.sha256}\n\n` +
                         '授权后，点击该插件的界面即可唤醒此助手。可在宿主的插件管理中解除绑定。'
                 })
                 if (!current()) return denied
                 if (response.response !== 1) return {ok: false, code: 'denied', error: '未授权此插件唤醒本机助手。'}
-                binding = {path: file.path, sha256: file.sha256}
                 owner = await store.setNativeHelper(owner, binding)
             }
-            const file = await readNativeHelper(binding.path, profile).catch(() => null)
+            const file = await ('entry' in binding
+                ? store.readBundledHelper(owner)
+                : readNativeHelper(binding.path, profile)).catch(() => null)
             if (!current()) return denied
-            if (!file || file.path !== binding.path || file.sha256 !== binding.sha256) {
+            if (!file || file.sha256 !== binding.sha256 ||
+                ('entry' in binding ? binding.entry !== bundled?.entry : !!bundled || file.path !== binding.path)) {
                 await this.revoke(id)
+                if (bundled) return changedPackage
                 return {ok: false, code: 'changed', error: '助手文件已变化或不可用，已解除绑定，请重新核验后再选择。'}
             }
             if (this.children.has(id)) return {ok: true, status: 'running'}

@@ -469,7 +469,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             try {
                 const repo = repositoryForArchive(url)
                 const readme = repo ? await registry.installReadme(repo, signal) : undefined
-                return await store.installArchive(downloaded.file, undefined, signal, readme)
+                return await store.installArchive(downloaded.file, undefined, signal, readme, `网址安装 · ${repo ?? url.origin}`)
             } finally {
                 await rm(downloaded.directory, {recursive: true, force: true}).catch(() => undefined)
             }

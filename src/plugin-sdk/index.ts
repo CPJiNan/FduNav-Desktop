@@ -32,6 +32,7 @@ export type {PluginLlmMessage, PluginLlmRequest, PluginLlmAPI} from '../shared/p
 export interface PluginCapabilities {
     settings?: true
     nativeHelper?: true
+    nativeHelperPackage?: true
 }
 
 export interface PluginHandshake {

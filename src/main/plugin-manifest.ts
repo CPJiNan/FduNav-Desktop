@@ -74,6 +74,15 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         (description !== undefined && !text(description, 280))) throw new Error('插件的 ID、名称、版本或简介格式无效。')
     const permissions = uniqueList(input.permissions, (item): item is PluginPermission =>
         typeof item === 'string' && Object.hasOwn(pluginPermissions, item), '服务权限')
+    let nativeHelper: PluginManifest['nativeHelper']
+    if (input.nativeHelper !== undefined) {
+        const helper = record(input.nativeHelper)
+        if (!helper || Object.keys(helper).length !== 1 || !isPluginAssetPath(helper.entry) ||
+            !/^[A-Za-z0-9][A-Za-z0-9._-]{0,123}\.cjs$/.test(helper.entry)) {
+            throw new Error('本机助手必须是插件包根目录下的单个 .cjs 文件。')
+        }
+        nativeHelper = {entry: helper.entry}
+    }
     const views: PluginManifest['views'] = {}
     if (input.views !== undefined) {
         const declared = record(input.views)
@@ -126,6 +135,7 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         version: version.trim(),
         description,
         permissions,
+        ...(nativeHelper ? {nativeHelper} : {}),
         hostPermissions: uniqueList(input.hostPermissions, isHostPermission, '外部域名'),
         accessPermissions: uniqueList(input.accessPermissions, (item): item is AccessPermission =>
             typeof item === 'string' && Object.hasOwn(accessLabels, item), '外部访问权限'),

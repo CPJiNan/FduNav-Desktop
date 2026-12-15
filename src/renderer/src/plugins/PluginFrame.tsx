@@ -416,7 +416,10 @@ export function PluginFrame(props: Props) {
         if (!background) {
             handshake.capabilities = {}
             if (latest.current.onOpenSettings) handshake.capabilities.settings = true
-            if (window.pluginNativeHelper && !runtime.state.safeMode) handshake.capabilities.nativeHelper = true
+            if (window.pluginNativeHelper && !runtime.state.safeMode) {
+                handshake.capabilities.nativeHelper = true
+                if (manifest.nativeHelper) handshake.capabilities.nativeHelperPackage = true
+            }
         }
         child.postMessage(handshake, pluginOrigin(manifest.id), [port2])
     }

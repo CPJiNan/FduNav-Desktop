@@ -2,7 +2,7 @@ import {spawn} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {constants} from 'node:fs'
 import {lstat, open, realpath} from 'node:fs/promises'
-import {dirname, extname, isAbsolute, join, relative, sep} from 'node:path'
+import {basename, dirname, extname, isAbsolute, join, relative, sep} from 'node:path'
 
 const maxBytes = 16 * 1024 * 1024
 const unsafeText = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
@@ -18,6 +18,21 @@ export async function readNativeHelper(path: string, profile: string) {
     if (relative(path, file) || !(isAbsolute(child) || child.startsWith(`..${sep}`))) {
         throw new Error('助手不能位于插件目录或通过链接访问。')
     }
+    return readHelperFile(file)
+}
+
+export async function readPackagedHelper(root: string, entry: string) {
+    if (basename(entry) !== entry || extname(entry) !== '.cjs' || !(await lstat(root)).isDirectory()) {
+        throw new Error('插件助手入口无效。')
+    }
+    const file = join(root, entry)
+    if (dirname(file) !== root || relative(file, await realpath(file)) || /\.asar[\\/]/i.test(file)) {
+        throw new Error('插件助手路径不能越界或经过链接。')
+    }
+    return readHelperFile(file)
+}
+
+async function readHelperFile(file: string) {
     const stat = await lstat(file, {bigint: true})
     if (!stat.isFile() || stat.nlink !== 1n || stat.size < 1n || stat.size > maxBytes) {
         throw new Error('请选择独立的常规文件。')
@@ -36,7 +51,9 @@ export async function readNativeHelper(path: string, profile: string) {
             offset += bytesRead
         }
         const after = await handle.stat({bigint: true})
-        if (after.size !== stat.size || after.mtimeNs !== stat.mtimeNs || after.nlink !== 1n) {
+        const last = await lstat(file, {bigint: true})
+        if (after.size !== stat.size || after.mtimeNs !== stat.mtimeNs || after.nlink !== 1n ||
+            !last.isFile() || last.dev !== after.dev || last.ino !== after.ino || relative(file, await realpath(file))) {
             throw new Error('助手文件已变化。')
         }
         const sha256 = createHash('sha256').update(bytes).digest('hex')

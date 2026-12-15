@@ -197,7 +197,7 @@ export class PluginRegistry {
             return await this.store.installArchive(downloaded.file, target.id, signal, readme && {
                 ...readme,
                 market: target
-            })
+            }, `插件市场 · ${repo.url}`)
         } finally {
             await rm(downloaded.directory, {recursive: true, force: true}).catch(() => undefined)
         }
