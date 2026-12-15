@@ -19,7 +19,6 @@ interface Package extends Omit<InstalledPlugin, 'hasReadme' | 'readmeMarket'> {
 }
 
 type StoredPackage = Partial<Package> | null
-type StoredCatalog = { installed: StoredPackage[]; application: string | null }
 
 interface FailedPackage {
     item: StoredPackage
@@ -44,8 +43,8 @@ function describeFailure(item: StoredPackage, error: unknown): PluginLoadFailure
     }
 }
 
-interface Catalog {
-    installed: Package[]
+interface Catalog<T = StoredPackage> {
+    installed: T[]
     application: string | null
 }
 
@@ -107,7 +106,7 @@ async function copyPackage(source: string, target: string, signal?: AbortSignal)
 }
 
 export class PluginStore {
-    private catalog: Catalog = {installed: [], application: null}
+    private catalog: Catalog<Package> = {installed: [], application: null}
     private queue: Promise<unknown> = Promise.resolve()
     private issues = new Map<string, string>()
     private failures: FailedPackage[] = []
@@ -185,9 +184,9 @@ export class PluginStore {
         this.readError = undefined
         this.issues.clear()
         try {
-            const stored: StoredCatalog = JSON.parse(text(await readFile(this.catalogPath, 'utf8')))
+            const stored: Catalog = JSON.parse(text(await readFile(this.catalogPath, 'utf8')))
             if (!Array.isArray(stored.installed)) throw new Error('插件列表无效。')
-            const installed: Catalog['installed'] = []
+            const installed: Package[] = []
             let revoked = false
             for (const item of stored.installed) {
                 try {
@@ -411,7 +410,7 @@ export class PluginStore {
         return manifest
     }
 
-    private async save(catalog: Catalog, signal?: AbortSignal, removed?: FailedPackage) {
+    private async save(catalog: Catalog<Package>, signal?: AbortSignal, removed?: FailedPackage) {
         const remaining = this.failures.filter(entry => entry !== removed)
         const installed = [...catalog.installed, ...remaining.map(entry => entry.item)]
         await this.writeCatalog({...catalog, installed}, signal)
@@ -419,7 +418,7 @@ export class PluginStore {
         this.catalog = catalog
     }
 
-    private async writeCatalog(catalog: StoredCatalog, signal?: AbortSignal) {
+    private async writeCatalog(catalog: Catalog, signal?: AbortSignal) {
         const temporary = `${this.catalogPath}.${randomUUID()}.tmp`
         try {
             await mkdir(this.packagesPath, {recursive: true})
