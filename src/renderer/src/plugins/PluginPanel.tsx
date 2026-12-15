@@ -424,7 +424,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                     <div>{reason}</div>
                 </div>
                 <button type="button" className="secondary-button" disabled={blocked}
-                        aria-label={`卸载 ${name}`} onClick={() => setConfirmation({action: 'discard', key, name})}>
+                        aria-label={`卸载 ${name}`} onClick={() => { setConfirmation({action: 'discard', key, name}) }}>
                     卸载
                 </button>
             </div>)}
