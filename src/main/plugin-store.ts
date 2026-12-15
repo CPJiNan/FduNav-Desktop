@@ -90,6 +90,7 @@ function inside(root: string, path: string) {
 
 async function copyPackage(source: string, target: string, signal?: AbortSignal) {
     const root = await realpath(source)
+    const standaloneHelpers = new Set<string>()
     let files = 0
     let bytes = 0
 
@@ -109,6 +110,7 @@ async function copyPackage(source: string, target: string, signal?: AbortSignal)
                 await copyDirectory(from, to, `${asset}/`)
                 continue
             }
+            if (!prefix && stat.nlink === 1 && name.endsWith('.cjs')) standaloneHelpers.add(name)
             bytes += stat.size
             if (bytes > packageByteLimit) throw new Error('插件包不能超过 256 MiB。')
             await copyFile(from, to, constants.COPYFILE_EXCL)
@@ -116,6 +118,7 @@ async function copyPackage(source: string, target: string, signal?: AbortSignal)
     }
 
     await copyDirectory(root, target)
+    return standaloneHelpers
 }
 
 export class PluginStore {
@@ -280,10 +283,10 @@ export class PluginStore {
                 throw new Error('请选择独立的插件包目录。')
             }
             try {
-                await copyPackage(source, target, signal)
+                const standaloneHelpers = await copyPackage(source, target, signal)
                 const {manifest, helperHash} = await this.readPackage(directory)
-                if (manifest.nativeHelper && (await lstat(join(source, manifest.nativeHelper.entry))).nlink !== 1) {
-                    throw new Error('插件助手不能使用硬链接。')
+                if (manifest.nativeHelper && !standaloneHelpers.has(manifest.nativeHelper.entry)) {
+                    throw new Error('请使用与清单文件名一致的独立助手文件，不能使用硬链接。')
                 }
                 if (expectedId && manifest.id !== expectedId) throw new Error('插件包 id 与市场记录不一致。')
                 const existing = this.catalog.installed.find(item => item.manifest.id === manifest.id)
