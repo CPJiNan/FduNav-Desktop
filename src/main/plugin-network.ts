@@ -1,8 +1,7 @@
-import {lookup} from 'node:dns/promises'
+import {resolveTarget} from './network/service'
 import {addAbortListener} from 'node:events'
 import type {IncomingMessage} from 'node:http'
 import {request} from 'node:https'
-import {isIPv4} from 'node:net'
 import {createBrotliDecompress, createGunzip, createInflate} from 'node:zlib'
 import type {ExternalRequest} from '../shared/plugin-access'
 import {pickResponseHeaders, responseHeaderNames} from './plugin-headers'
@@ -10,15 +9,6 @@ import {checkedTarget} from './plugin-hosts'
 
 const byteLimit = 8 * 1024 * 1024
 const requestHeaders = new Set(['accept', 'accept-language', 'access-token', 'content-type'])
-
-export function publicIPv4(address: string) {
-    if (!isIPv4(address)) return false
-    const [a, b, c] = address.split('.').map(Number)
-    return !(a === 0 || a === 10 || a === 127 || a >= 224 || a === 100 && b >= 64 && b <= 127 ||
-        a === 169 && b === 254 || a === 172 && b >= 16 && b <= 31 || a === 192 &&
-        (b === 168 || b === 0 || b === 88 && c === 99) || a === 198 && (b === 18 || b === 19 || b === 51 && c === 100) ||
-        a === 203 && b === 0 && c === 113)
-}
 
 export async function limitedBody(chunks: AsyncIterable<Uint8Array>) {
     const parts: Buffer[] = []
@@ -99,14 +89,13 @@ export async function network(input: ExternalRequest, hosts: string[], signal: A
     if (body !== undefined && (['GET', 'HEAD'].includes(method) || Buffer.byteLength(body) > 262144)) throw new Error('请求体无效或过大')
     if (cookie) headers.cookie = cookie
     for (let hop = 0; hop <= 5; hop++) {
-        const addresses = await withinDeadline(lookup(url.hostname, {family: 4, all: true}), signal)
+        const address = await resolveTarget(url, signal)
         signal.throwIfAborted()
-        if (!addresses.length || !addresses.every(item => publicIPv4(item.address))) throw new Error('目标网络未获准')
         const response = await new Promise<import('node:http').IncomingMessage>((resolve, reject) => {
             const req = request(url, {
                 method, headers, agent: false, family: 4, signal,
                 lookup: (_host, _options, callback) => {
-                    callback(null, addresses[0].address, 4);
+                    callback(null, address, 4);
                 }
             }, resolve)
             req.on('error', reject)

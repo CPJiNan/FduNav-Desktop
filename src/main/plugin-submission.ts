@@ -202,7 +202,7 @@ async function authenticatedRequest(accounts: AccountService, source: URL, body:
 }
 
 async function externalUpload(url: URL, form: FormData, signal: AbortSignal, check: () => void) {
-    const address = await storageAddress(url.hostname, signal)
+    const address = await storageAddress(url, signal)
     const {encoded, length} = await encodeBody(form)
     check()
     signal.throwIfAborted()

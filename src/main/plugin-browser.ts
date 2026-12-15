@@ -1,3 +1,4 @@
+import {courseAssets} from './network/service'
 import {bindBrowserNetwork} from './plugin-browser-proxy'
 import {BrowserWindow, session} from 'electron'
 import {randomUUID} from 'node:crypto'
@@ -6,18 +7,29 @@ import type {BrowserOptions, CaptureOptions} from '../shared/plugin-access'
 import type {AccountService} from './accounts'
 import {checkedTarget, cookieOriginAllowed, identityOrigins, isFudanHost} from './plugin-hosts'
 
+const courseOrigin = 'https://xk.fudan.edu.cn'
+const assetTypes = new Set(['script', 'stylesheet', 'image', 'font', 'media'])
+
+function isCourseAsset(url: string, type: string, page: string) {
+    if (!assetTypes.has(type) || !page.startsWith(courseOrigin + '/')) return false
+    const target = new URL(url)
+    return target.origin === courseAssets && !target.username && !target.password
+}
+
 export async function openBrowser(options: BrowserOptions, hosts: string[], parent: BrowserWindow, accounts: AccountService,
                                   signal: AbortSignal, check: () => void, onClose: () => void) {
     const auth: unknown = options.auth
     if (auth !== undefined && auth !== 'fudan-uis') throw new Error('身份源无效')
     if (!Array.isArray(options.allowedOrigins) || !options.allowedOrigins.length || options.allowedOrigins.length > 32) throw new Error('窗口域名无效')
+    const initial = checkedTarget(options.url, hosts)
+    const allowAssets = !!options.auth && initial.origin === courseOrigin && options.allowedOrigins.includes(courseAssets)
     const origins = new Set(options.allowedOrigins.map(origin => {
         const url = checkedTarget(origin, hosts)
-        if (url.origin !== origin || options.auth && !isFudanHost(url.hostname)) throw new Error('交互站点尚未获宿主批准')
+        if (url.origin !== origin || options.auth && !isFudanHost(url.hostname) && !(allowAssets && origin === courseAssets)) throw new Error('交互站点尚未获宿主批准')
         return origin
     }))
+    if (allowAssets) origins.delete(courseAssets)
     const captureOrigins = new Set(origins)
-    const initial = checkedTarget(options.url, hosts)
     if (!origins.has(initial.origin)) throw new Error('起始地址未获准')
     if (options.auth) identityOrigins.forEach(origin => origins.add(origin))
     const isolated = session.fromPartition('plugin-browser-' + randomUUID(), {cache: false})
@@ -37,9 +49,6 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
     isolated.on('will-download', event => {
         event.preventDefault();
     })
-    isolated.webRequest.onBeforeRequest((details, reply) => {
-        reply({cancel: !allowed(details.url)});
-    })
     const win = new BrowserWindow({
         parent, show: false, title: String(options.title ?? '插件交互网页').slice(0, 80),
         webPreferences: {
@@ -48,6 +57,18 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
         }
     })
     const contents = win.webContents
+    const networkOrigins = new Set(origins)
+    if (allowAssets) networkOrigins.add(courseAssets)
+    isolated.webRequest.onBeforeRequest((details, reply) => {
+        try {
+            check()
+            const asset = allowAssets && details.method === 'GET' &&
+                isCourseAsset(details.url, details.resourceType, contents.getURL())
+            reply({cancel: !asset && !allowed(details.url)})
+        } catch {
+            reply({cancel: true})
+        }
+    })
     win.setMenu(null)
     const collector = new ResponseCollector(contents.debugger, captureOrigins, check)
     let stopNetwork: (() => void) | undefined
@@ -77,7 +98,7 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
     signal.addEventListener('abort', closeFromEvent, {once: true})
     try {
         signal.throwIfAborted()
-        stopNetwork = await bindBrowserNetwork(isolated, origins, check)
+        stopNetwork = await bindBrowserNetwork(isolated, networkOrigins, check)
         if (cleanup) {
             stopNetwork();
             throw new Error('窗口已关闭')

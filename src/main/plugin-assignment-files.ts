@@ -84,7 +84,7 @@ async function download(start: URL, accounts: AccountService, signal: AbortSigna
         const sameOrigin = url.origin === ELEARNING
         if (external && sameOrigin) throw new Error('请在原页重新认证')
         external = !sameOrigin
-        const address = await storageAddress(url.hostname, signal)
+        const address = await storageAddress(url, signal)
         check()
         signal.throwIfAborted()
         const headers = external ? {} : {cookie: accounts.pluginCookie(url.href)}
