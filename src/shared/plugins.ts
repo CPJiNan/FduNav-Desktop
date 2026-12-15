@@ -194,7 +194,16 @@ export interface OpenPluginManagerEvent {
     host: boolean
 }
 
+export interface PluginLoadFailure {
+    key: string
+    id?: string
+    name: string
+    version?: string
+    reason: string
+}
+
 export interface PluginState {
+    failures?: PluginLoadFailure[]
     installed: InstalledPlugin[]
     application: string | null
     safeMode: boolean

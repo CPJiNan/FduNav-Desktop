@@ -16,6 +16,7 @@ import {PluginDocsButton} from './PluginReadme'
 import '../styles/plugins.css'
 
 type Confirmation = { action: 'enable' | 'remove'; plugin: InstalledPlugin }
+    | { action: 'discard'; name: string; key: string }
 type Filter = 'all' | 'enabled' | 'disabled'
 type PanelTab = 'local' | 'market'
 
@@ -413,6 +414,21 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             </div>
         </header>
         {download && busy && installer !== 'url' && <DownloadStatus progress={download}/>}
+        {!!state.failures?.length && <section className="plugins-issues plugins-failures" aria-label="异常插件">
+            <strong role="status">有 {state.failures.length} 个插件未加载</strong>
+            <p>安装兼容版本后可重新启用。若已修复文件，请点击上方「刷新」重新检测。</p>
+            {state.failures.map(({key, name, id, version, reason}) => <div className="plugins-failure" key={key}>
+                <div>
+                    <strong>{name} {version}</strong>
+                    <div>{id ?? '无有效插件 ID'}</div>
+                    <div>{reason}</div>
+                </div>
+                <button type="button" className="secondary-button" disabled={blocked}
+                        aria-label={`卸载 ${name}`} onClick={() => { setConfirmation({action: 'discard', key, name}) }}>
+                    卸载
+                </button>
+            </div>)}
+        </section>}
         {state.issues.length > 0 && <ul className="plugins-issues" role="status">
             {state.issues.map(issue => <li key={issue}>{issue}</li>)}
         </ul>}
@@ -531,7 +547,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                             </li>
                         })}
                     </ul>}
-                    {!state.installed.length && !error && <div className="plugins-empty">
+                    {!state.installed.length && !state.failures?.length && !error && <div className="plugins-empty">
                         <Icon name="puzzle"/>
                         <h2>{api ? '尚未安装插件' : '插件服务不可用'}</h2>
                         {!api && <p>请在桌面应用中使用插件功能。</p>}
@@ -646,12 +662,18 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         {confirmation && <ConfirmDialog
             title={confirmation.action === 'enable' ? '启用插件' : '卸载插件'}
             message={confirmation.action === 'enable' ? `是否启用${confirmation.plugin.manifest.name}？`
-                : `是否卸载${confirmation.plugin.manifest.name}？`}
-            confirmLabel={confirmation.action === 'enable' ? '启用' : '卸载'} danger={confirmation.action === 'remove'}
+                : confirmation.action === 'discard'
+                    ? `确认卸载「${confirmation.name}」？将移除安装记录和有效目录中的插件文件，清除关联密钥，保留普通插件数据。`
+                    : `是否卸载${confirmation.plugin.manifest.name}？`}
+            confirmLabel={confirmation.action === 'enable' ? '启用' : '卸载'} danger={confirmation.action !== 'enable'}
             busy={busy} onCancel={() => {
             setConfirmation(null);
         }}
             onConfirm={() => {
+                if (confirmation.action === 'discard') {
+                    update(api => api.remove(confirmation.key))
+                    return
+                }
                 update(api => confirmation.action === 'enable'
                     ? api.setEnabled(confirmation.plugin.manifest.id, true) : api.remove(confirmation.plugin.manifest.id));
             }}/>}

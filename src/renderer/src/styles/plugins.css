@@ -696,6 +696,25 @@
     line-height: var(--line-height-normal);
 }
 
+.plugins-failures {
+    max-height: 32vh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+
+.plugins-failure {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: var(--space-2);
+    border-top: var(--border-width) solid var(--color-border-subtle);
+}
+
+.plugins-failure button {
+    flex-shrink: 0;
+}
+
 .confirm-dialog.has-details {
     display: flex;
     flex-direction: column;
