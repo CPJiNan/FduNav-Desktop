@@ -7,7 +7,7 @@ import {type AppBuild, buildsPage, createUpdateChecker, repository} from './app-
 declare const __FDUNAV_BUILD__: AppBuild
 
 export function registerAppInfoHandlers(register: RegisterBusinessHandler) {
-    const check = createUpdateChecker(__FDUNAV_BUILD__, process.platform, (url, options) => net.fetch(url, options))
+    const check = createUpdateChecker(__FDUNAV_BUILD__, (url, options) => net.fetch(url, options))
     register('app:check-update', check, 'renderer')
     register('app:open-builds', async (): Promise<Result<void>> => {
         try {

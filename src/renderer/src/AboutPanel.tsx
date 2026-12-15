@@ -69,7 +69,7 @@ export function AboutPanel() {
     }
 
     const version = info ? `${info.version}${revision ? `-${revision.slice(0, 7)}` : ''}` : '读取中…'
-    const hasUpdate = update !== undefined && (update.status === 'available' || update.status === 'commits')
+    const hasUpdate = update?.hasUpdate === true
 
     return <div className="about-panel">
         <h3 className="settings-panel-title">关于</h3>
