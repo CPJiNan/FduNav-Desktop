@@ -12,12 +12,8 @@ export interface AppInfoAPI {
 }
 
 export interface AppUpdate {
-    status: 'current' | 'available' | 'commits' | 'custom' | 'different' | 'unknown'
-    source: 'build' | 'main'
-    limited: boolean
-    localChanges: boolean
     current?: string
-    latest: string
+    hasUpdate: boolean
 }
 
 export interface AppUpdatesAPI {

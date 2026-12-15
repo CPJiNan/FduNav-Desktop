@@ -19,21 +19,20 @@ function appBuild(): AppBuild {
         GITHUB_REF,
         GITHUB_SHA,
         GITHUB_EVENT_NAME,
-        GITHUB_RUN_NUMBER,
         GITHUB_WORKFLOW
     } = process.env
     const workflow = process.platform === 'darwin' ? 'build-macos' : 'build-windows'
     if (!modified && GITHUB_REPOSITORY === 'CPJiNan/FduNav-Desktop' && GITHUB_REF === 'refs/heads/main' &&
         GITHUB_WORKFLOW === workflow && GITHUB_EVENT_NAME === 'push' && GITHUB_SHA === revision) {
-        return {revision, runNumber: Number(GITHUB_RUN_NUMBER)}
+        return {revision}
     }
     for (const remote of ['upstream', 'origin']) {
         const url = git('remote', 'get-url', remote) ?? ''
         if (/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)CPJiNan\/FduNav-Desktop(?:\.git)?$/i.test(url)) {
-            return {revision, modified, base: git('merge-base', 'HEAD', `refs/remotes/${remote}/main`)}
+            return {revision, base: git('merge-base', 'HEAD', `refs/remotes/${remote}/main`)}
         }
     }
-    return {revision, modified}
+    return {revision}
 }
 
 export default defineConfig({
