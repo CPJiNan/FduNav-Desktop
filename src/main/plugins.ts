@@ -541,13 +541,19 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         await store.selectApplication(id)
         return changed(event)
     })
-    handle('remove', async (id, event) => {
-        if (!isPluginId(id)) throw new Error('插件 ID 无效。')
+    handle('remove', async (key, event) => {
+        let id: string | undefined
         try {
-            await store.remove(id)
+            if (isPluginId(key)) {
+                id = key
+                await store.remove(id)
+            } else if (typeof key === 'string' && key.startsWith('failed:')) {
+                id = await store.removeFailed(key)
+            } else throw new Error('插件 ID 无效。')
         } finally {
             helpers.reconcile()
         }
+        if (!id) return changed(event)
         generation.cancelPlugin(id)
         widgets.closePlugin(id, true)
         closePluginTasks(id, '插件已卸载。', true)

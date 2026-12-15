@@ -53,6 +53,10 @@ function pageIcon(value: unknown): IconName | undefined {
 
 function uniqueList<T>(value: unknown, valid: (item: unknown) => item is T, label: string): T[] {
     if (value === undefined) return []
+    if (Array.isArray(value) && value.length <= 32) {
+        const unsupported = value.filter(item => typeof item === 'string' && !valid(item))
+        if (unsupported.length) throw new Error(`不支持的${label}：${unsupported.join('、').slice(0, 320)}。`)
+    }
     if (!Array.isArray(value) || value.length > 32 || !value.every(valid) || new Set(value).size !== value.length) {
         throw new Error(`插件的${label}无效或存在重复项。`)
     }
@@ -61,7 +65,10 @@ function uniqueList<T>(value: unknown, valid: (item: unknown) => item is T, labe
 
 export function parsePluginManifest(value: unknown): PluginManifest {
     const input = record(value)
-    if (input?.apiVersion !== pluginApiVersion) throw new Error(`插件需使用 FduNav 插件 API ${pluginApiVersion}。`)
+    if (input?.apiVersion !== pluginApiVersion) {
+        const version = typeof input?.apiVersion === 'number' ? input.apiVersion : '未知'
+        throw new Error(`插件 API 版本为 ${version}，宿主要求版本 ${pluginApiVersion}。`)
+    }
     const {id, name, version, description} = input
     if (!isPluginId(id) || !text(name, 80) || !text(version, 40) ||
         (description !== undefined && !text(description, 280))) throw new Error('插件的 ID、名称、版本或简介格式无效。')
