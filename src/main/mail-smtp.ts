@@ -1,27 +1,53 @@
+import {once} from 'node:events'
+import tls from 'node:tls'
 import nodemailer, {type Transporter} from 'nodemailer'
 import type SMTPTransport from 'nodemailer/lib/smtp-transport'
 import type {StoredMailAccount} from './mail-accounts'
-import type {MailDraft} from '../shared/mail'
+import {fudanStudentMail, type MailDraft, smtpPresets} from '../shared/mail'
 import {MailError, safeMailError} from './mail-errors'
 
-export function smtpConnectionOptions(account: StoredMailAccount) {
+const connectionTimeout = 12_000
+
+export function smtpConnectionOptions(account: StoredMailAccount, signal?: AbortSignal) {
     if (!account.smtp) throw new MailError('forbidden', '这个邮箱尚未配置发信服务器，请先在设置中补充 SMTP。')
     const input = account.smtp
     const options: SMTPTransport.Options = {
         host: input.host, port: input.port, secure: input.security === 'tls', requireTLS: input.security === 'starttls',
         tls: {rejectUnauthorized: true, minVersion: 'TLSv1.2'}, auth: {user: input.username, pass: input.password},
-        name: 'fdunav.local', connectionTimeout: 12000, greetingTimeout: 12000, socketTimeout: 45000,
+        name: 'fdunav.local', connectionTimeout, greetingTimeout: 12000, socketTimeout: 45000,
         logger: false, debug: false, disableFileAccess: true, disableUrlAccess: true,
+    }
+    const {host, port, security} = smtpPresets['fudan-cloud']
+    if (input.host === host && input.port === port && input.security === security &&
+        account.address.toLowerCase().endsWith('@' + fudanStudentMail.domain)) {
+        options.servername = host
+        options.tls = {...options.tls, servername: host}
+        const target = {...options.tls, host, port, signal}
+        options.getSocket = (_, done) => {
+            if (signal?.aborted) {
+                done(new MailError('transient', '连接发信服务器（SMTP）已取消。'))
+                return
+            }
+            const connection = tls.connect(target)
+            const deadline = AbortSignal.timeout(connectionTimeout)
+            void once(connection, 'secureConnect', {signal: deadline}).then(() => {
+                done(null, {connection, secured: true})
+            }, (error: unknown) => {
+                connection.destroy()
+                done(deadline.aborted ? new MailError('transient', '连接发信服务器（SMTP）超时。')
+                    : safeMailError(error, '连接发信服务器（SMTP）'))
+            })
+        }
     }
     return options
 }
 
-type SmtpFactory = (options: SMTPTransport.Options) => Transporter<SMTPTransport.SentMessageInfo>
+export type SmtpFactory = (options: SMTPTransport.Options) => Transporter<SMTPTransport.SentMessageInfo>
 const smtpFactory: SmtpFactory = options => nodemailer.createTransport(options)
 
 export async function verifyMailSmtp(account: StoredMailAccount, signal: AbortSignal, factory: SmtpFactory = smtpFactory) {
     signal.throwIfAborted()
-    const transport = factory(smtpConnectionOptions(account)), abort = () => {
+    const transport = factory(smtpConnectionOptions(account, signal)), abort = () => {
         transport.close();
     }
     signal.addEventListener('abort', abort, {once: true})
@@ -29,7 +55,7 @@ export async function verifyMailSmtp(account: StoredMailAccount, signal: AbortSi
         await transport.verify();
         signal.throwIfAborted()
     } catch (error) {
-        throw safeMailError(error, '验证发信服务器')
+        throw safeMailError(error, '验证发信服务器（SMTP）', account.smtp)
     } finally {
         signal.removeEventListener('abort', abort);
         transport.close()
@@ -70,7 +96,7 @@ export async function prepareMailMessage(account: StoredMailAccount, draft: Mail
 
 export async function deliverMail(account: StoredMailAccount, message: Awaited<ReturnType<typeof prepareMailMessage>>, signal: AbortSignal, factory: SmtpFactory = smtpFactory) {
     if (signal.aborted) throw new MailError('transient', '邮件尚未提交，发送请求已取消。')
-    const transport = factory(smtpConnectionOptions(account))
+    const transport = factory(smtpConnectionOptions(account, signal))
     const abort = () => {
         transport.close();
     }
