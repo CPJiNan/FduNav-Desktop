@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-14T08:17:03Z",
+  "updatedAt": "2026-12-15T05:40:39Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
@@ -41,13 +41,13 @@
     {
       "id": "local.fdunav.wallpaper",
       "name": "映景壁纸",
-      "description": "将本地图片或静音循环视频铺满 FduNav 窗口，支持轮换、取景和透明度调节。启用并选择「使用整窗界面」后，点击侧边栏的壁纸图标。",
+      "description": "用本地图片或静音视频铺满窗口，支持轮换和透明度调节。整窗主题可嵌入已启用的设置扩展。",
       "repo": "https://github.com/kgwdonkey/FduNav-Plugin-Wallpaper"
     },
     {
       "id": "local.fdunav.codex",
       "name": "Codex 连接",
-      "description": "从「设置 → LLM」或托盘「桌面组件」打开。可用自己的 API Key、用 ChatGPT 登录的 Codex，或关闭 LLM。使用 Codex 需本机助手。",
+      "description": "在「设置 → LLM」连接 Codex、使用自有 API Key 或关闭 LLM。支持主题配色，新版宿主可直接授权随包助手。",
       "repo": "https://github.com/kgwdonkey/FduNav-Plugin-Codex"
     },
     {
@@ -61,6 +61,12 @@
       "name": "作业助手",
       "description": "查看 eLearning 待交作业，确认后提交文本或附件。",
       "repo": "https://github.com/luminescence-dev/FduNav-Plugin-Elearning"
+    },
+    {
+      "id": "local.fdunav.tnoui",
+      "name": "新秩序 · 复旦校园",
+      "description": "TNO 风格整窗主题，含校园地图、可移动小窗和设置扩展。点击查询就餐指数时使用复旦统一身份访问校方门户。",
+      "repo": "https://github.com/kgwdonkey/FduNav-Plugin-TNOUI"
     }
   ]
 }
