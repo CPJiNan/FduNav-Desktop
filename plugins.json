@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-15T05:11:57Z",
+  "updatedAt": "2026-12-15T05:40:39Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
@@ -47,7 +47,7 @@
     {
       "id": "local.fdunav.codex",
       "name": "Codex 连接",
-      "description": "在「设置 → LLM」选用 Codex、自有 API Key 或关闭 LLM。支持主题配色和独立设置窗口。使用 Codex 需本机助手。",
+      "description": "在「设置 → LLM」连接 Codex、使用自有 API Key 或关闭 LLM。支持主题配色，新版宿主可直接授权随包助手。",
       "repo": "https://github.com/kgwdonkey/FduNav-Plugin-Codex"
     },
     {
