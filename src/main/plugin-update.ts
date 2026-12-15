@@ -66,6 +66,7 @@ export function parseRelease(data: unknown) {
 }
 
 type Release = ReturnType<typeof parseRelease>
+type ReleaseLoader = (repo: string) => Promise<Release>
 type Cached = {release: Release; error?: string; checked: number; expires: number}
 
 export class PluginUpdates {
@@ -73,14 +74,14 @@ export class PluginUpdates {
     private readonly pending = new Map<string, Promise<Cached>>()
     private checking?: Promise<PluginUpdateInfo[]>
 
-    check(items: {id: string; version: string; repo?: string}[], force: boolean, fetch: (repo: string) => Promise<Release>) {
-        this.checking ??= this.collect(items, force, fetch).finally(() => {
+    check(items: {id: string; version: string; repo?: string}[], force: boolean, loadRelease: ReleaseLoader) {
+        this.checking ??= this.collect(items, force, loadRelease).finally(() => {
             this.checking = undefined
         })
         return this.checking
     }
 
-    private async collect(items: {id: string; version: string; repo?: string}[], force: boolean, fetch: (repo: string) => Promise<Release>) {
+    private async collect(items: {id: string; version: string; repo?: string}[], force: boolean, loadRelease: ReleaseLoader) {
         const result: PluginUpdateInfo[] = []
         const queue = items.values()
         const worker = async () => {
@@ -90,7 +91,7 @@ export class PluginUpdates {
                     result.push({...base, status: 'unmanaged'})
                     continue
                 }
-                const {release, error} = await this.lookup(repo, force, fetch)
+                const {release, error} = await this.lookup(repo, force, loadRelease)
                 if (!release) {
                     result.push({...base, status: error ? 'error' : 'unavailable', error})
                     continue
@@ -103,23 +104,23 @@ export class PluginUpdates {
         return result
     }
 
-    private lookup(repo: string, force: boolean, fetch: (repo: string) => Promise<Release>) {
+    private lookup(repo: string, force: boolean, loadRelease: ReleaseLoader) {
         const pending = this.pending.get(repo)
         if (pending) return pending
-        const request = this.readRelease(repo, force, fetch).finally(() => {
+        const request = this.readRelease(repo, force, loadRelease).finally(() => {
             this.pending.delete(repo)
         })
         this.pending.set(repo, request)
         return request
     }
 
-    private async readRelease(repo: string, force: boolean, fetch: (repo: string) => Promise<Release>) {
+    private async readRelease(repo: string, force: boolean, loadRelease: ReleaseLoader) {
         const saved = this.cache.get(repo)
         const checked = Date.now()
         if (saved && checked < (force ? saved.checked + 60_000 : saved.expires)) return saved
         let entry: Cached
         try {
-            const release = await fetch(repo)
+            const release = await loadRelease(repo)
             entry = {release, checked, expires: checked + (release ? 6 : 1) * 3600_000}
         } catch (cause) {
             const error = cause instanceof Error ? cause.message : '检查更新失败。'
