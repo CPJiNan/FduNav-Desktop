@@ -10,11 +10,25 @@ import {extractArchive, packageRoot} from './plugin-archive'
 import {isPluginAssetPath, isPluginId, parsePluginManifest, pluginEntries} from './plugin-manifest'
 import {readLocalReadme} from './plugin-readme'
 
+interface MarketInstall {
+    repo: string
+    update?: {current: string; version: string}
+}
+
 type InstallReadme = Pick<PluginReadme, 'markdown' | 'repo'> & { market?: MarketEntry }
+
+function validateUpdate(existing: Package | undefined, manifest: PluginManifest, origin?: MarketInstall) {
+    if (!origin?.update) return
+    if (!existing || existing.marketRepo !== origin.repo || existing.manifest.version !== origin.update.current) {
+        throw new Error('插件来源或版本已变化，请重新检查更新。')
+    }
+    if (manifest.version.replace(/^v/, '') !== origin.update.version) throw new Error('安装包版本与发布版本不一致。')
+}
 
 interface Package extends Omit<InstalledPlugin, 'hasReadme' | 'readmeMarket'> {
     readme?: { repo?: string; market?: MarketEntry }
     directory: string
+    marketRepo?: string
     nativeHelper?: { path: string; sha256: string }
 }
 
@@ -227,6 +241,10 @@ export class PluginStore {
         return result
     }
 
+    marketSource(id: string) {
+        return this.catalog.installed.find(item => item.manifest.id === id)?.marketRepo
+    }
+
     snapshot(safeMode: boolean): PluginState {
         if (this.readError) throw new Error('无法读取已安装插件的配置。', {cause: this.readError})
         return {
@@ -248,7 +266,7 @@ export class PluginStore {
         return {name: item.manifest.name, markdown, repo: item.readme.repo}
     }
 
-    install(source: string, expectedId?: string, signal?: AbortSignal, document?: InstallReadme | null) {
+    install(source: string, expectedId?: string, signal?: AbortSignal, document?: InstallReadme | null, origin?: MarketInstall) {
         return this.change(async () => {
             await mkdir(this.packagesPath, {recursive: true})
             const directory = randomUUID()
@@ -261,10 +279,11 @@ export class PluginStore {
                 const manifest = await this.readManifest(directory)
                 if (expectedId && manifest.id !== expectedId) throw new Error('插件包 id 与市场记录不一致。')
                 const existing = this.catalog.installed.find(item => item.manifest.id === manifest.id)
+                validateUpdate(existing, manifest, origin)
                 const replaced = this.failures.find(entry => entry.detail.id === manifest.id)
                 if (!existing && !replaced && this.catalog.installed.length + this.failures.length >= 64) throw new Error('最多可安装 64 个插件。')
                 const markdown = document === undefined ? await readLocalReadme(join(target, 'README.md')) : document?.markdown
-                const entry: Package = {manifest, directory, enabled: false}
+                const entry: Package = {manifest, directory, enabled: false, marketRepo: origin?.repo}
                 if (markdown) {
                     await writeFile(this.readmePath(directory), markdown, {flag: 'wx', mode: 0o600})
                     entry.readme = {repo: document?.repo, market: document?.market}
@@ -293,11 +312,11 @@ export class PluginStore {
         return this.install(await packageRoot(source))
     }
 
-    async installArchive(archive: string, expectedId?: string, signal?: AbortSignal, document?: InstallReadme | null) {
+    async installArchive(archive: string, expectedId?: string, signal?: AbortSignal, document?: InstallReadme | null, origin?: MarketInstall) {
         const temporary = await mkdtemp(join(tmpdir(), 'fdunav-plugin-'))
         try {
             await extractArchive(archive, temporary, signal)
-            return await this.install(await packageRoot(temporary), expectedId, signal, document)
+            return await this.install(await packageRoot(temporary), expectedId, signal, document, origin)
         } finally {
             await rm(temporary, {recursive: true, force: true}).catch(() => undefined)
         }

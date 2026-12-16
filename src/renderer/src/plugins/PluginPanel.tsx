@@ -3,6 +3,7 @@ import {type FormEvent, useEffect, useMemo, useState} from 'react'
 import type {Result} from '../../../shared/accounts'
 import {
     type InstalledPlugin,
+    type PluginUpdateInfo,
     type MarketState,
     type PluginDownloadProgress,
     pluginPermissions,
@@ -121,6 +122,24 @@ function DownloadStatus({progress}: { progress: PluginDownloadProgress }) {
         <progress aria-label="插件下载进度" max={progress.total ?? undefined}
                   value={progress.total ? Math.min(progress.received, progress.total) : undefined}/>
     </div>
+}
+
+function marketAction(info: PluginUpdateInfo | undefined, installed: InstalledPlugin | undefined) {
+    if (info?.status === 'available') return '更新'
+    if (info?.status === 'ahead') return '本地版本较新'
+    return installed ? '重新安装' : '安装'
+}
+
+function updateLabel(info: PluginUpdateInfo) {
+    switch (info.status) {
+        case 'available': return `可更新至 ${info.latestVersion}`
+        case 'latest': return '已是最新版'
+        case 'ahead': return '本地版本较新'
+        case 'unknown': return '无法比较版本'
+        case 'unmanaged': return '未关联当前市场仓库，已跳过'
+        case 'unavailable': return '无可用发布包'
+        case 'error': return info.error || '检查失败'
+    }
 }
 
 export function PluginPanel({startupError, initialTab = 'local', managerSequence, hostManager = false}: {
@@ -287,6 +306,33 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         if (api) void run(() => action(api), value => showUpdatedState(value))
     }
 
+    const updateApi = window.pluginUpdates
+    const [updates, setUpdates] = useState<PluginUpdateInfo[]>([])
+    const [pendingUpdate, setPendingUpdate] = useState<PluginUpdateInfo | null>(null)
+    const [checking, setChecking] = useState(false)
+
+    function checkUpdates() {
+        if (!updateApi) return
+        setChecking(true)
+        setUpdates([])
+        void run(() => updateApi.checkUpdates(true), results => {
+            setUpdates(results)
+        }).finally(() => {
+            setChecking(false)
+        })
+    }
+
+    function confirmUpdate() {
+        if (!updateApi || !pendingUpdate?.latestVersion) return
+        const {id} = pendingUpdate
+        const version = pendingUpdate.latestVersion
+        setPendingUpdate(null)
+        void run(() => updateApi.updatePlugin(id, version), value => {
+            setUpdates(previous => previous.filter(item => item.id !== id))
+            return showUpdatedState(value, tab)
+        })
+    }
+
     const blocked = !api || loading || busy
 
     async function loadMarket(force = false) {
@@ -319,8 +365,17 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         })
     }
 
+    function cancelDownload() {
+        if (!api) return
+        void api.cancelInstall().then(result => {
+            if (!result.ok) setError(result.error)
+        }).catch(() => {
+            setError('取消下载失败。')
+        })
+    }
+
     function cancelUrlInstall() {
-        if (busy) void api?.cancelInstall()
+        if (busy) cancelDownload()
         setInstaller(null)
     }
 
@@ -380,8 +435,10 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                 </div>
             </div>
             <div className="plugins-header-actions">
+                <button type="button" className="secondary-button" disabled={blocked || !updateApi || !installedReady || !state.installed.length}
+                        onClick={checkUpdates}>{checking ? '检查中…' : '检查更新'}</button>
                 <button type="button" className="secondary-button" disabled={blocked}
-                        onClick={() => void refresh()}><Icon name="refresh"/>{busy && !loading ? '刷新中…' : '刷新'}
+                        onClick={() => void refresh()}><Icon name="refresh"/>{busy && !loading && !checking ? '刷新中…' : '刷新'}
                 </button>
                 <div className="plugins-install">
                     <button type="button" className="primary-button" disabled={blocked}
@@ -413,7 +470,10 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                 </div>
             </div>
         </header>
-        {download && busy && installer !== 'url' && <DownloadStatus progress={download}/>}
+        {download && busy && installer !== 'url' && <>
+            <DownloadStatus progress={download}/>
+            <button className="secondary-button" type="button" onClick={cancelDownload}>取消下载</button>
+        </>}
         {!!state.failures?.length && <section className="plugins-issues plugins-failures" aria-label="异常插件">
             <strong role="status">有 {state.failures.length} 个插件未加载</strong>
             <p>安装兼容版本后可重新启用。若已修复文件，请点击上方「刷新」重新检测。</p>
@@ -477,6 +537,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                     {visible.length > 0 && <ul className="plugins-grid" aria-label="已安装插件">
                         {visible.map(plugin => {
                             const {manifest, enabled} = plugin
+                            const info = updates.find(item => item.id === manifest.id && item.currentVersion === manifest.version)
                             const current = state.application === manifest.id
                             const tags = pluginTags(plugin)
                             const capabilities = tags.map(tag => tag.value ? `${tag.label} ${tag.value}` : tag.label).join('、')
@@ -500,6 +561,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                     <p className="plugin-card-detail">
                                         <span>版本</span>v{manifest.version}
                                     </p>
+                                    {info && <p className="plugin-card-detail"><span>更新</span>{updateLabel(info)}</p>}
                                     {capabilities && <p className="plugin-card-detail">
                                         <span>能力</span>{capabilities}
                                     </p>}
@@ -508,6 +570,8 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                     </p>
                                 </div>
                                 <div className="plugin-card-actions">
+                                    {info?.status === 'available' && <button type="button" className="primary-button"
+                                        disabled={blocked} onClick={() => { setPendingUpdate(info) }}>更新</button>}
                                     {helperIds.includes(manifest.id) &&
                                         <button type="button" className="secondary-button"
                                                 title="撤销唤醒授权并停止宿主启动的助手" disabled={blocked}
@@ -566,6 +630,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                     {visibleMarket.length > 0 && <ul className="plugins-grid" aria-label="插件市场">
                         {visibleMarket.map(item => {
                             const installed = state.installed.find(plugin => plugin.manifest.id === item.id)
+                            const info = updates.find(entry => entry.id === item.id && entry.currentVersion === installed?.manifest.version)
                             return <li className="plugin-card" key={item.id}>
                                 <div className="plugin-card-head">
                                     <span className="plugin-card-icon"><Icon name="puzzle"/></span>
@@ -588,6 +653,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                     <p className="plugin-card-description">{item.description}</p>
                                     {installed && <p className="plugin-card-detail">
                                         <span>版本</span>v{installed.manifest.version}
+                                        {info && <span>{updateLabel(info)}</span>}
                                     </p>}
                                 </div>
                                 <div className="plugin-card-actions">
@@ -602,11 +668,12 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                         <span>仓库</span>
                                     </button>
                                     <button type="button" className="secondary-button"
-                                            disabled={!api || busy || !installedReady || !market}
+                                            disabled={!api || busy || !installedReady || !market || info?.status === 'ahead'}
                                             onClick={() => {
-                                                installMarket(item.id);
+                                                if (info?.status === 'available') setPendingUpdate(info)
+                                                else installMarket(item.id)
                                             }}>
-                                        {installed ? '重新安装' : '安装'}
+                                        {marketAction(info, installed)}
                                     </button>
                                     {installed && <button type="button"
                                                           className="secondary-button plugin-remove"
@@ -659,6 +726,12 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                 </form>
             </div>
         </div>}
+        {pendingUpdate && <ConfirmDialog title="更新插件"
+            message={`${pendingUpdate.id} · ${pendingUpdate.currentVersion} → ${pendingUpdate.latestVersion}。更新将中断该插件的任务，权限变化后需重新启用。`}
+            details={<div style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '35vh', overflow: 'auto'}}>
+                {pendingUpdate.changelog || '此版本未提供更新日志。'}
+            </div>}
+            confirmLabel="更新" busy={busy} onCancel={() => { setPendingUpdate(null) }} onConfirm={confirmUpdate}/>}
         {confirmation && <ConfirmDialog
             title={confirmation.action === 'enable' ? '启用插件' : '卸载插件'}
             message={confirmation.action === 'enable' ? `是否启用${confirmation.plugin.manifest.name}？`

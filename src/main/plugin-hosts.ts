@@ -52,6 +52,3 @@ export function cookieOriginAllowed(cookieUrl: string, cookieDomain: string | un
     }
     return false
 }
-
-export const identityOrigins = ['https://uis.fudan.edu.cn', 'https://id.fudan.edu.cn']
-

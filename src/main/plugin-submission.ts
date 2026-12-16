@@ -111,10 +111,10 @@ export function submissionInput(input: unknown): AssignmentSubmission {
 async function* chunks(body: NonNullable<Response['body']>) {
     const reader = body.getReader()
     try {
-        while (true) {
-            const item = await reader.read()
-            if (item.done) return
+        let item = await reader.read()
+        while (!item.done) {
             yield item.value
+            item = await reader.read()
         }
     } finally {
         await reader.cancel()
@@ -202,7 +202,7 @@ async function authenticatedRequest(accounts: AccountService, source: URL, body:
 }
 
 async function externalUpload(url: URL, form: FormData, signal: AbortSignal, check: () => void) {
-    const address = await storageAddress(url.hostname, signal)
+    const address = await storageAddress(url, signal)
     const {encoded, length} = await encodeBody(form)
     check()
     signal.throwIfAborted()

@@ -221,6 +221,16 @@ export interface MarketEntry {
     author: string
 }
 
+export interface PluginUpdateInfo {
+    id: string
+    currentVersion: string
+    status: 'available' | 'latest' | 'ahead' | 'unknown' | 'unmanaged' | 'unavailable' | 'error'
+    latestVersion?: string
+    changelog?: string
+    publishedAt?: string
+    error?: string
+}
+
 export interface MarketState {
     configured: boolean
     updatedAt: string | null
@@ -262,6 +272,12 @@ export interface PluginSecretsBridge {
 
 export interface PluginAccessBridge {
     access(pluginId: string, action: string, input: unknown): Promise<Result<unknown>>
+}
+
+export interface PluginUpdatesAPI {
+    checkUpdates(force?: boolean): Promise<Result<PluginUpdateInfo[]>>
+
+    updatePlugin(id: string, version: string): Promise<Result<PluginState>>
 }
 
 export interface PluginManagerAPI {
