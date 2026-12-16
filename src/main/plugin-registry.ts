@@ -169,24 +169,6 @@ export class PluginRegistry {
         return this.updates.check(items, force, url => this.latestRelease(url))
     }
 
-    private async latestRelease(url: string) {
-        const repo = parseRepo(url)
-        if (!repo || !this.allowGithubRequest()) throw new Error('GitHub 请求额度不足，请稍后重试。')
-        const response = await this.request(`https://api.github.com/repos/${repo.owner}/${repo.name}/releases/latest`, {
-            headers: {accept: 'application/vnd.github+json'},
-            redirect: 'error',
-            signal: AbortSignal.timeout(10_000)
-        })
-        if (response.status === 404) return null
-        if (response.status === 403 || response.status === 429) {
-            const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000
-            const wait = Number(response.headers.get('retry-after')) * 1000
-            this.retryAt = Math.max(Date.now() + (wait || 60_000), reset || 0)
-        }
-        if (!response.ok) throw new Error(`GitHub 检查失败（HTTP ${response.status}）。`)
-        return parseRelease(JSON.parse(await readLimited(response, registryByteLimit, '发布信息过大。')))
-    }
-
     async update(id: string, version: string, signal: AbortSignal, progress: (value: PluginDownloadProgress) => void) {
         const {entries} = await awaitWithAbort(this.list(), signal)
         const target = entries.find(item => item.id === id)
@@ -226,8 +208,29 @@ export class PluginRegistry {
         return this.download(target, assetUrl, signal, onProgress)
     }
 
+    private async latestRelease(url: string) {
+        const repo = parseRepo(url)
+        if (!repo || !this.allowGithubRequest()) throw new Error('GitHub 请求额度不足，请稍后重试。')
+        const response = await this.request(`https://api.github.com/repos/${repo.owner}/${repo.name}/releases/latest`, {
+            headers: {accept: 'application/vnd.github+json'},
+            redirect: 'error',
+            signal: AbortSignal.timeout(10_000)
+        })
+        if (response.status === 404) return null
+        if (response.status === 403 || response.status === 429) {
+            const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000
+            const wait = Number(response.headers.get('retry-after')) * 1000
+            this.retryAt = Math.max(Date.now() + (wait || 60_000), reset || 0)
+        }
+        if (!response.ok) throw new Error(`GitHub 检查失败（HTTP ${response.status}）。`)
+        return parseRelease(JSON.parse(await readLimited(response, registryByteLimit, '发布信息过大。')))
+    }
+
     private async download(target: MarketEntry, assetUrl: string, signal: AbortSignal,
-                           onProgress?: (progress: PluginDownloadProgress) => void, update?: {current: string; version: string}) {
+                           onProgress?: (progress: PluginDownloadProgress) => void, update?: {
+            current: string;
+            version: string
+        }) {
         signal.throwIfAborted()
         const downloaded = await downloadPluginArchive({
             url: assetUrl,

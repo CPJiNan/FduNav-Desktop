@@ -67,21 +67,32 @@ export function parseRelease(data: unknown) {
 
 type Release = ReturnType<typeof parseRelease>
 type ReleaseLoader = (repo: string) => Promise<Release>
-type Cached = {release: Release; error?: string; checked: number; expires: number}
+type Cached = { release: Release; error?: string; checked: number; expires: number }
 
 export class PluginUpdates {
     private readonly cache = new Map<string, Cached>()
     private readonly pending = new Map<string, Promise<Cached>>()
     private checking?: Promise<PluginUpdateInfo[]>
 
-    check(items: {id: string; version: string; repo?: string}[], force: boolean, loadRelease: ReleaseLoader) {
+    check(items: { id: string; version: string; repo?: string }[], force: boolean, loadRelease: ReleaseLoader) {
         this.checking ??= this.collect(items, force, loadRelease).finally(() => {
             this.checking = undefined
         })
         return this.checking
     }
 
-    private async collect(items: {id: string; version: string; repo?: string}[], force: boolean, loadRelease: ReleaseLoader) {
+    target(repo: string, current: string, version: string) {
+        const saved = this.cache.get(repo)
+        if (!saved?.release || saved.expires <= Date.now() || saved.release.version !== version ||
+            compareVersions(current, saved.release.tag) !== 'available') throw new Error('更新信息无效或已过期，请重新检查。')
+        return saved.release.tag
+    }
+
+    private async collect(items: {
+        id: string;
+        version: string;
+        repo?: string
+    }[], force: boolean, loadRelease: ReleaseLoader) {
         const result: PluginUpdateInfo[] = []
         const queue = items.values()
         const worker = async () => {
@@ -96,8 +107,10 @@ export class PluginUpdates {
                     result.push({...base, status: error ? 'error' : 'unavailable', error})
                     continue
                 }
-                result.push({...base, status: compareVersions(currentVersion, release.tag),
-                    latestVersion: release.version, changelog: release.changelog, publishedAt: release.publishedAt})
+                result.push({
+                    ...base, status: compareVersions(currentVersion, release.tag),
+                    latestVersion: release.version, changelog: release.changelog, publishedAt: release.publishedAt
+                })
             }
         }
         await Promise.all([worker(), worker()])
@@ -128,12 +141,5 @@ export class PluginUpdates {
         }
         this.cache.set(repo, entry)
         return entry
-    }
-
-    target(repo: string, current: string, version: string) {
-        const saved = this.cache.get(repo)
-        if (!saved?.release || saved.expires <= Date.now() || saved.release.version !== version ||
-            compareVersions(current, saved.release.tag) !== 'available') throw new Error('更新信息无效或已过期，请重新检查。')
-        return saved.release.tag
     }
 }

@@ -26,10 +26,10 @@ import type {
     PluginAccessBridge,
     PluginDownloadProgress,
     PluginManagerAPI,
-    PluginUpdatesAPI,
     PluginSecretsBridge,
     PluginServices,
     PluginStorageBridge,
+    PluginUpdatesAPI,
     WindowControlsAPI
 } from '../shared/plugins'
 

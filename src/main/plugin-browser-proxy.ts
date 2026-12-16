@@ -1,7 +1,7 @@
 import {createServer} from 'node:http'
 import {connect, type Socket} from 'node:net'
 import type {Session} from 'electron'
-import {resolveTarget, type NetworkPolicy} from './network/service'
+import {type NetworkPolicy, resolveTarget} from './network/service'
 
 export async function bindBrowserNetwork(session: Session, targets: ReadonlyMap<string, NetworkPolicy>, check: () => void) {
     const sockets = new Set<Socket>()

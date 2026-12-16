@@ -3,11 +3,11 @@ import {type FormEvent, useEffect, useMemo, useState} from 'react'
 import type {Result} from '../../../shared/accounts'
 import {
     type InstalledPlugin,
-    type PluginUpdateInfo,
     type MarketState,
     type PluginDownloadProgress,
     pluginPermissions,
     type PluginState,
+    type PluginUpdateInfo,
     type PluginView
 } from '../../../shared/plugins'
 import {ConfirmDialog} from '../ConfirmDialog'
@@ -132,13 +132,20 @@ function marketAction(info: PluginUpdateInfo | undefined, installed: InstalledPl
 
 function updateLabel(info: PluginUpdateInfo) {
     switch (info.status) {
-        case 'available': return `可更新至 ${info.latestVersion}`
-        case 'latest': return '已是最新版'
-        case 'ahead': return '本地版本较新'
-        case 'unknown': return '无法比较版本'
-        case 'unmanaged': return '未关联当前市场仓库，已跳过'
-        case 'unavailable': return '无可用发布包'
-        case 'error': return info.error || '检查失败'
+        case 'available':
+            return `可更新至 ${info.latestVersion}`
+        case 'latest':
+            return '已是最新版'
+        case 'ahead':
+            return '本地版本较新'
+        case 'unknown':
+            return '无法比较版本'
+        case 'unmanaged':
+            return '未关联当前市场仓库，已跳过'
+        case 'unavailable':
+            return '无可用发布包'
+        case 'error':
+            return info.error || '检查失败'
     }
 }
 
@@ -435,10 +442,12 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                 </div>
             </div>
             <div className="plugins-header-actions">
-                <button type="button" className="secondary-button" disabled={blocked || !updateApi || !installedReady || !state.installed.length}
+                <button type="button" className="secondary-button"
+                        disabled={blocked || !updateApi || !installedReady || !state.installed.length}
                         onClick={checkUpdates}>{checking ? '检查中…' : '检查更新'}</button>
                 <button type="button" className="secondary-button" disabled={blocked}
-                        onClick={() => void refresh()}><Icon name="refresh"/>{busy && !loading && !checking ? '刷新中…' : '刷新'}
+                        onClick={() => void refresh()}><Icon
+                    name="refresh"/>{busy && !loading && !checking ? '刷新中…' : '刷新'}
                 </button>
                 <div className="plugins-install">
                     <button type="button" className="primary-button" disabled={blocked}
@@ -484,7 +493,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                     <div>{reason}</div>
                 </div>
                 <button type="button" className="secondary-button" disabled={blocked}
-                        aria-label={`卸载 ${name}`} onClick={() => { setConfirmation({action: 'discard', key, name}) }}>
+                        aria-label={`卸载 ${name}`} onClick={() => {
+                    setConfirmation({action: 'discard', key, name})
+                }}>
                     卸载
                 </button>
             </div>)}
@@ -571,7 +582,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                 </div>
                                 <div className="plugin-card-actions">
                                     {info?.status === 'available' && <button type="button" className="primary-button"
-                                        disabled={blocked} onClick={() => { setPendingUpdate(info) }}>更新</button>}
+                                                                             disabled={blocked} onClick={() => {
+                                        setPendingUpdate(info)
+                                    }}>更新</button>}
                                     {helperIds.includes(manifest.id) &&
                                         <button type="button" className="secondary-button"
                                                 title="撤销唤醒授权并停止宿主启动的助手" disabled={blocked}
@@ -727,11 +740,18 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             </div>
         </div>}
         {pendingUpdate && <ConfirmDialog title="更新插件"
-            message={`${pendingUpdate.id} · ${pendingUpdate.currentVersion} → ${pendingUpdate.latestVersion}。更新将中断该插件的任务，权限变化后需重新启用。`}
-            details={<div style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '35vh', overflow: 'auto'}}>
-                {pendingUpdate.changelog || '此版本未提供更新日志。'}
-            </div>}
-            confirmLabel="更新" busy={busy} onCancel={() => { setPendingUpdate(null) }} onConfirm={confirmUpdate}/>}
+                                         message={`${pendingUpdate.id} · ${pendingUpdate.currentVersion} → ${pendingUpdate.latestVersion}。更新将中断该插件的任务，权限变化后需重新启用。`}
+                                         details={<div style={{
+                                             whiteSpace: 'pre-wrap',
+                                             overflowWrap: 'anywhere',
+                                             maxHeight: '35vh',
+                                             overflow: 'auto'
+                                         }}>
+                                             {pendingUpdate.changelog || '此版本未提供更新日志。'}
+                                         </div>}
+                                         confirmLabel="更新" busy={busy} onCancel={() => {
+            setPendingUpdate(null)
+        }} onConfirm={confirmUpdate}/>}
         {confirmation && <ConfirmDialog
             title={confirmation.action === 'enable' ? '启用插件' : '卸载插件'}
             message={confirmation.action === 'enable' ? `是否启用${confirmation.plugin.manifest.name}？`

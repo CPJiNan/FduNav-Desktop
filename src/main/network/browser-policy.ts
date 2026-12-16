@@ -1,6 +1,6 @@
 import type {BrowserOptions} from '../../shared/plugin-access'
 import {checkedTarget, isFudanHost} from '../plugin-hosts.ts'
-import {identityOrigins, originPolicy, resourceRules, type ResourceRule} from './trusted-origins.ts'
+import {identityOrigins, originPolicy, type ResourceRule, resourceRules} from './trusted-origins.ts'
 
 export function browserPolicy(options: BrowserOptions, hosts: string[]) {
     const {allowedOrigins} = options
@@ -30,7 +30,7 @@ export function browserPolicy(options: BrowserOptions, hosts: string[]) {
 }
 
 export function allowsResource(resources: ReadonlyMap<string, ResourceRule>, page: string,
-                               request: {url: string; method: string; resourceType: string}) {
+                               request: { url: string; method: string; resourceType: string }) {
     if (!resources.size || request.method !== 'GET') return false
     const target = new URL(request.url)
     const rule = resources.get(target.origin)

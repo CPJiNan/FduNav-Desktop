@@ -2,8 +2,8 @@ import type {
     PluginAccessBridge,
     PluginSecretsBridge,
     PluginServices,
-    PluginUpdatesAPI,
     PluginStorageBridge,
+    PluginUpdatesAPI,
     WindowControlsAPI
 } from '../../shared/plugins'
 import type {PluginWidgetBridge} from '../../shared/plugin-widgets'
