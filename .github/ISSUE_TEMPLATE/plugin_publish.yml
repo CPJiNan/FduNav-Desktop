@@ -6,13 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        感谢你为 FduNav 提交插件！提交前请阅读[开发文档](https://github.com/CPJiNan/FduNav-Desktop/blob/main/docs/development.md)，并确认：
-
-        - 插件仓库是公开的 GitHub 仓库
-        - 仓库根目录包含 `plugin.json`
-        - 已发布正式 Release，且最新 Release 包含名为 `package.zip` 的资产
-
-        FduNav 将从仓库根目录读取 `plugin.json`，并从最新 Release 下载 `package.zip`。
+        感谢你为 FduNav 提交插件！提交前请阅读[开发文档](https://github.com/CPJiNan/FduNav-Desktop/blob/main/docs/development.md)。
 
   - type: input
     id: plugin-id
@@ -76,5 +70,5 @@ body:
           required: true
         - label: 我已修改 plugins.json 并提交 Pull Request
           required: true
-        - label: 我理解并同意，FduNav 不对插件的功能、安全性或合法性作出任何担保，因使用或分发本插件引发的责任由插件作者自行承担
+        - label: 我理解并同意，FduNav 不对插件的功能、安全性或合法性作出担保，因使用或分发本插件引发的责任由插件作者自行承担
           required: true
