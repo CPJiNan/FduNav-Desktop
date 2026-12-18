@@ -62,12 +62,49 @@ function text(value: unknown, optional = false): string {
     return value.trim()
 }
 
+function mergeCourseRooms(courses: (TimetableCourse & {lessonCode?: string})[]): TimetableCourse[] {
+    const slots = new Map<string, TimetableCourse[]>()
+    for (const {lessonCode, ...course} of courses) {
+        const fallback = course.lessonId ? null : lessonCode || [...course.teachers].sort()
+        const key = JSON.stringify([course.lessonId, fallback, course.name, course.weekday, course.startUnit, course.endUnit])
+        const slot = slots.get(key)
+        if (slot) slot.push(course)
+        else slots.set(key, [course])
+    }
+
+    const merged: TimetableCourse[] = []
+    for (const slot of slots.values()) {
+        if (slot.length === 1) {
+            merged.push(slot[0])
+            continue
+        }
+        const weeks = [...new Set(slot.flatMap(course => course.weeks))].sort((a, b) => a - b)
+        const schedules = new Map<string, TimetableCourse>()
+        for (const week of weeks) {
+            const active = slot.filter(course => course.weeks.includes(week))
+            const rooms = active.flatMap(course => course.room.split('、')).map(room => room.trim()).filter(Boolean)
+            const room = [...new Set(rooms)].sort((a, b) => a.localeCompare(b, 'zh-CN', {numeric: true})).join('、')
+            const teachers = [...new Set(active.flatMap(course => course.teachers))]
+            const key = JSON.stringify([room, [...teachers].sort()])
+            const schedule = schedules.get(key)
+            if (schedule) schedule.weeks.push(week)
+            else {
+                const first = active[0]
+                const id = schedules.size ? `${first.id}-w${week}` : first.id
+                schedules.set(key, {...first, id, room, teachers, weeks: [week]})
+            }
+        }
+        merged.push(...schedules.values())
+    }
+    return merged
+}
+
 export function parseUndergraduateCourses(body: string): TimetableCourse[] {
     const response = record(json(body))
     const tables = array(response.studentTableVms)
     if (!tables.length) throw invalid()
     const activities = array(record(tables[0]).activities)
-    return activities.map((value, index) => {
+    const courses = activities.map((value, index) => {
         const activity = record(value)
         const weeks = array(activity.weekIndexes)
         const teachers = array(activity.teachers)
@@ -77,11 +114,13 @@ export function parseUndergraduateCourses(body: string): TimetableCourse[] {
         return {
             id: `${String(activity.lessonId ?? '')}-${String(activity.lessonCode ?? '')}-${index}`,
             lessonId: activity.lessonId == null ? undefined : String(integer(activity.lessonId, 1, Number.MAX_SAFE_INTEGER)),
+            lessonCode: String(activity.lessonCode ?? '').trim(),
             name: text(activity.courseName), teachers: teachers.map(value => text(value)),
             room: text(activity.room, true), weekday, startUnit, endUnit,
             weeks: [...new Set(weeks.map(week => integer(week, 1, 60)))].sort((a, b) => a - b),
         }
     })
+    return mergeCourseRooms(courses)
 }
 
 export function parsePostgraduateCourses(body: string): TimetableCourse[] {
@@ -98,7 +137,7 @@ export function parsePostgraduateCourses(body: string): TimetableCourse[] {
         }
     })
     const merged: TimetableCourse[] = []
-    for (const course of courses.sort((a, b) => a.weekday - b.weekday || a.startUnit - b.startUnit)) {
+    for (const course of mergeCourseRooms(courses).sort((a, b) => a.weekday - b.weekday || a.startUnit - b.startUnit)) {
         const previous = merged.find(item => item.name === course.name && item.room === course.room && item.weekday === course.weekday &&
             item.endUnit + 1 === course.startUnit && JSON.stringify(item.weeks) === JSON.stringify(course.weeks) &&
             JSON.stringify(item.teachers) === JSON.stringify(course.teachers))
