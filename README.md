@@ -19,7 +19,7 @@
 
 欢迎通过 [GitHub Issues](https://github.com/CPJiNan/FduNav-Desktop/issues) 反馈问题，或提交 Pull Request。
 
-## ❤️贡献者
+## ❤️ 贡献者
 
 <a href="https://github.com/CPJiNan/FduNav-Desktop/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=CPJiNan/FduNav-Desktop&max=500&columns=17" />
