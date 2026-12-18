@@ -24,12 +24,16 @@ export class MailService {
         return this.accounts.revision(owner)
     }
 
-    async list(owner: string, input: MailListInput = {}, signal?: AbortSignal): Promise<MailListResult> {
+    async authorizedAccounts(owner: string) {
         this.accounts.owner(owner)
-        const revision = this.accounts.revision(owner)
+        return (await this.accounts.list()).filter(account => account.enabled)
+    }
+
+    async refreshInbox(owner: string, input: MailListInput, signal?: AbortSignal) {
+        const revision = this.settingsRevision(owner)
         const limit = input.limit ?? 5
         if (!Number.isInteger(limit) || limit < 1 || limit > 10 || (input.account !== undefined && (typeof input.account !== 'string' || input.account.length > 254))) throw new MailError('invalid_args', 'limit 须为 1–10，account 请填写完整邮箱地址或账号 ID。')
-        const accounts = (await this.accounts.list()).filter(account => account.enabled)
+        const accounts = await this.authorizedAccounts(owner)
         let period: MailPeriod, pageCursor: string | undefined
         let account = input.account
         try {
@@ -52,7 +56,21 @@ export class MailService {
             limit,
             cursor: pageCursor
         }, {agent: true, period, external: signal})
+        signal?.throwIfAborted()
+        this.accounts.assert(owner, revision)
         if (page.errors.length === selected.length && !page.items.length) throw new MailError('transient', '部分邮箱读取失败：' + page.errors.map(error => error.address + '：' + error.message).join('；').slice(0, 1200))
+        return {
+            ...page, period,
+            nextCursor: page.nextCursor ? Buffer.from(JSON.stringify({
+                ...period,
+                page: page.nextCursor, ...(account ? {account} : {})
+            })).toString('base64url') : null
+        }
+    }
+
+    async list(owner: string, input: MailListInput = {}, signal?: AbortSignal): Promise<MailListResult> {
+        const revision = this.settingsRevision(owner)
+        const page = await this.refreshInbox(owner, input, signal)
         const results = await mapMailLimit(page.items, 3, async item => {
             const ref = parseMailReference(item.id)
             const summary: MailSummary = {
@@ -105,7 +123,7 @@ export class MailService {
         this.accounts.assert(owner, revision)
         const result: MailListResult = {
             mailbox: 'INBOX',
-            summaryKind: 'body_excerpt', ...period,
+            summaryKind: 'body_excerpt', ...page.period,
             items,
             ...(page.errors.length ? {
                 warnings: page.errors.map(error => ({
@@ -114,10 +132,7 @@ export class MailService {
                 }))
             } : {}),
             hasMore: page.hasMore,
-            nextCursor: page.nextCursor ? Buffer.from(JSON.stringify({
-                ...period,
-                page: page.nextCursor, ...(account ? {account} : {})
-            })).toString('base64url') : null
+            nextCursor: page.nextCursor
         }
         while (JSON.stringify(result).length > 10000 && items.some(item => item.summary.length > 20)) {
             for (const item of items) item.summary = item.summary.slice(0, Math.floor(item.summary.length * 0.7))
@@ -126,9 +141,27 @@ export class MailService {
     }
 
     async read(owner: string, input: MailReadInput, signal?: AbortSignal): Promise<MailBody> {
+        const offset = input.offset ?? 0, limit = input.limit ?? 6000
+        if (!Number.isInteger(offset) || offset < 0 || offset > 100000 || !Number.isInteger(limit) || limit < 1 || limit > 6000) throw new MailError('invalid_args', '请使用列表中的邮件 ID，正文 limit 不超过 6000。')
+        const result = await this.readMessage(owner, input.id, signal)
+        if (offset > result.availableChars) throw new MailError('invalid_args', '正文偏移超出范围，请从 offset=0 重新读取。')
+        result.offset = offset
+        result.body = result.body.slice(offset, offset + limit)
+        while (JSON.stringify(result).length > 11000 && result.body.length > 1) result.body = result.body.slice(0, Math.floor(result.body.length * 0.8))
+        result.hasMore = offset + result.body.length < result.availableChars
+        result.nextOffset = result.hasMore ? offset + result.body.length : null
+        return result
+    }
+
+    async readForReport(owner: string, id: string, signal: AbortSignal) {
+        const message = await this.readMessage(owner, id, signal)
+        return {body: message.body.slice(0, 24000), partial: message.bodyTruncated || message.availableChars > 24000}
+    }
+
+    private async readMessage(owner: string, id: string, signal?: AbortSignal): Promise<MailBody> {
         this.accounts.owner(owner)
-        const ref = parseMailReference(input.id), offset = input.offset ?? 0, limit = input.limit ?? 6000
-        if (ref.folder.toUpperCase() !== 'INBOX' || !Number.isInteger(offset) || offset < 0 || offset > 100000 || !Number.isInteger(limit) || limit < 1 || limit > 6000) throw new MailError('invalid_args', '请使用列表中的邮件 ID，正文 limit 不超过 6000。')
+        const ref = parseMailReference(id)
+        if (ref.folder.toUpperCase() !== 'INBOX') throw new MailError('invalid_args', '请使用列表中的邮件 ID，正文 limit 不超过 6000。')
         return this.accounts.withAccount(owner, ref.accountId, true, async (account, active) => {
             const session = await this.transport(account, active)
             try {
@@ -136,18 +169,17 @@ export class MailService {
                 const message = await session.message(ref.uid)
                 if (!message) throw new MailError('not_found', '邮件已被移走或删除，请重新列出邮件。')
                 const content = await session.text(message, 262144), text = content.text.slice(0, 100000)
-                if (offset > text.length) throw new MailError('invalid_args', '正文偏移超出范围，请从 offset=0 重新读取。')
                 const result: MailBody = {
-                    id: input.id,
+                    id,
                     account: account.address,
                     subject: mailHeader(message.envelope?.subject, 200) || '（无主题）',
                     from: mailHeader(message.envelope?.from?.map(value => value.address).join(', '), 500),
                     to: mailHeader(message.envelope?.to?.map(value => value.address).join(', '), 500),
                     receivedAt: message.internalDate ? new Date(message.internalDate).toISOString() : null,
                     sentAt: message.envelope?.date ? new Date(message.envelope.date).toISOString() : null,
-                    body: text.slice(offset, offset + limit),
+                    body: text,
                     availableChars: text.length,
-                    offset,
+                    offset: 0,
                     hasMore: false,
                     nextOffset: null,
                     bodyTruncated: content.truncated || content.text.length > text.length,
@@ -155,9 +187,6 @@ export class MailService {
                 }
                 if (result.bodyTruncated) result.note = '邮件过长，仅提供部分正文；未下载附件。'
                 else if (!text) result.note = '没有可读取的文本正文，邮件可能仅包含图片或附件。'
-                while (JSON.stringify(result).length > 11000 && result.body.length > 1) result.body = result.body.slice(0, Math.floor(result.body.length * 0.8))
-                result.hasMore = offset + result.body.length < text.length
-                result.nextOffset = result.hasMore ? offset + result.body.length : null
                 return result
             } catch (error) {
                 throw safeMailError(error)

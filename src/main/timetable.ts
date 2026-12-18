@@ -1,4 +1,4 @@
-import type {RegisterBusinessHandler} from './business-handlers'
+import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
 import {net, shell} from 'electron'
 import type {AppDatabase} from './database'
 import type {AccountService} from './accounts'
@@ -40,7 +40,7 @@ export function registerTimetableHandlers(db: AppDatabase, accounts: AccountServ
         }
     })
 
-    register('timetable:get', async (event, input: unknown): Promise<Result<Timetable>> => {
+    async function get(event: BusinessContext, input: unknown): Promise<Result<Timetable>> {
         try {
             const options = input == null ? {} : input
             if (typeof options !== 'object' || Array.isArray(options)) throw new AuthError('课表请求无效。')
@@ -94,7 +94,9 @@ export function registerTimetableHandlers(db: AppDatabase, accounts: AccountServ
         } catch (error) {
             return {ok: false, error: error instanceof AuthError ? error.message : '获取课表失败，请稍后重试。'}
         }
-    })
+    }
+
+    register('timetable:get', get)
     register('timetable:open-syllabus', async (event, courseId: unknown): Promise<Result<void>> => {
         try {
             if (typeof courseId !== 'string' || !courseId || courseId.length > 500) throw new AuthError('课程编号无效。')
@@ -149,4 +151,5 @@ export function registerTimetableHandlers(db: AppDatabase, accounts: AccountServ
             return {ok: false, error: error instanceof AuthError ? error.message : '无法保存开学日期。'}
         }
     })
+    return {refresh: (event: BusinessContext) => get(event, {refresh: true})}
 }

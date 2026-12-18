@@ -5,7 +5,7 @@ import type {NoticeRef} from './notices'
 import {dateAfter, validDate} from './timetable.ts'
 
 export const dailySources = {
-    calendar: '课表及日历', todos: '待办及 eLearning', notices: '校园通知', mail: '邮箱',
+    calendar: '日历', todos: '待办', notices: '通知', mail: '邮箱',
     weather: '天气', card: '校园卡', library: '图书馆', plugins: '插件'
 } as const
 export type DailySource = keyof typeof dailySources
@@ -111,8 +111,8 @@ export function parseExtraction(raw: unknown, source: Citation, body: string): O
             kind: v.kind,
             title: v.title.trim().slice(0, 200),
             date: v.date || '',
-            time: v.time || '',
-            end: v.end || '',
+            time: v.kind === 'todo' && v.end ? v.end : v.time || '',
+            end: v.kind === 'todo' ? '' : v.end || '',
             expiresAtDeadline: v.kind === 'todo' && v.expiresAtDeadline === true && !!v.date,
             place: typeof v.place === 'string' ? v.place.slice(0, 500) : '',
             citations: [{...source, evidence: v.evidence.slice(0, 1000)}],

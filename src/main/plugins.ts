@@ -628,6 +628,14 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     return {
         widgets,
         navigateMain,
+        dailySources() {
+            const state = store.snapshot(safeMode)
+            return new Map(state.safeMode ? [] : state.installed.filter(item => item.enabled)
+                .map(item => [item.manifest.id, item.manifest.name] as const))
+        },
+        readDailyReport(id: string, user: string) {
+            return storage.get(id, 'daily-report:' + user)
+        },
         pageIds(): string[] {
             return store.snapshot(safeMode).installed
                 .filter(item => item.enabled)

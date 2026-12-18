@@ -350,11 +350,14 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         publishUnreadState()
     })
 
-    handle('notices:list', async (force: unknown, event) => {
-        if (event.sender) listSubscribers.add(event.sender)
-        if (force === true) await refreshNotices()
+    async function loadList(force: boolean, sender?: WebContents) {
+        requireReady()
+        if (sender) listSubscribers.add(sender)
+        if (force) await refreshNotices()
         return listNotices()
-    })
+    }
+
+    handle('notices:list', (force, event) => loadList(force === true, event.sender), false)
 
     function listNotices() {
         const profile = summaries.profile()
@@ -459,7 +462,7 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         return sources
     }, false)
     return {
-        list: listNotices, detail: async (ref: NoticeRef) => {
+        list: listNotices, refresh: () => loadList(true), detail: async (ref: NoticeRef) => {
             requireReady()
             return summaries.detail(ref)
         }, setRelevance, summarize

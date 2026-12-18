@@ -1,4 +1,4 @@
-import type {RegisterBusinessHandler} from './business-handlers'
+import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
 import type {AccountService} from './accounts'
 import {AuthError} from './fudan-auth'
 import type {CampusCardBalance} from '../shared/campus-card'
@@ -28,7 +28,7 @@ export function registerCampusCardHandlers(accounts: AccountService, register: R
         }
     })
 
-    register('campus-card:balance', async (event, refresh: unknown): Promise<Result<CampusCardBalance>> => {
+    async function balance(event: BusinessContext, refresh: unknown): Promise<Result<CampusCardBalance>> {
         try {
             if (refresh !== undefined && typeof refresh !== 'boolean') throw new AuthError('校园卡查询参数无效。')
             const key = accountKey()
@@ -60,5 +60,8 @@ export function registerCampusCardHandlers(accounts: AccountService, register: R
         } catch (error) {
             return {ok: false, error: error instanceof AuthError ? error.message : '校园卡余额查询失败，请稍后重试。'}
         }
-    })
+    }
+
+    register('campus-card:balance', balance)
+    return {refresh: (event: BusinessContext) => balance(event, true)}
 }

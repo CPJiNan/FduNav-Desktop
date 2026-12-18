@@ -28,7 +28,7 @@ export function parseLibraryCrowding(value: unknown): LibraryCrowding['items'] {
 export function registerLibraryHandlers(register: RegisterBusinessHandler) {
     let cached: LibraryCrowding | null = null
     let pending: Promise<Result<LibraryCrowding>> | null = null
-    register('library:crowding', async (event, refresh: unknown): Promise<Result<LibraryCrowding>> => {
+    async function crowding(refresh: unknown): Promise<Result<LibraryCrowding>> {
         if (refresh !== undefined && typeof refresh !== 'boolean') return {ok: false, error: '图书馆查询参数无效。'}
         if (pending) return pending
         if (!refresh && cached && Date.now() - Date.parse(cached.updatedAt) < 60_000) return {ok: true, data: cached}
@@ -49,5 +49,8 @@ export function registerLibraryHandlers(register: RegisterBusinessHandler) {
             pending = null
         })
         return pending
-    })
+    }
+
+    register('library:crowding', (_, refresh) => crowding(refresh))
+    return {refresh: () => crowding(true)}
 }
