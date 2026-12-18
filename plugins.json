@@ -67,6 +67,12 @@
       "name": "新秩序 · 复旦校园",
       "description": "TNO 风格整窗主题，含校园地图、可移动小窗和设置扩展。点击查询就餐指数时使用复旦统一身份访问校方门户。",
       "repo": "https://github.com/kgwdonkey/FduNav-Plugin-TNOUI"
+    },
+    {
+      "id": "org.fdunav.wechat-activity",
+      "name": "复旦活动 · 微信整合",
+      "description": "浏览复旦大学相关微信公众号的当前可报名活动，包含简单的筛选功能",
+      "repo": "https://github.com/Hajxkdne/FduNav-Plugin-WechatActivity"
     }
   ]
 }
