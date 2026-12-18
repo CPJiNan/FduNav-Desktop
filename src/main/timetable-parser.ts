@@ -62,7 +62,7 @@ function text(value: unknown, optional = false): string {
     return value.trim()
 }
 
-function mergeCourseRooms(courses: (TimetableCourse & {lessonCode?: string})[]): TimetableCourse[] {
+function mergeCourseRooms(courses: (TimetableCourse & { lessonCode?: string })[]): TimetableCourse[] {
     const slots = new Map<string, TimetableCourse[]>()
     for (const {lessonCode, ...course} of courses) {
         const fallback = course.lessonId ? null : lessonCode || [...course.teachers].sort()
