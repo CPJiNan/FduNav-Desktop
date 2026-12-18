@@ -28,6 +28,7 @@ export function parseLibraryCrowding(value: unknown): LibraryCrowding['items'] {
 export function registerLibraryHandlers(register: RegisterBusinessHandler) {
     let cached: LibraryCrowding | null = null
     let pending: Promise<Result<LibraryCrowding>> | null = null
+
     async function crowding(refresh: unknown): Promise<Result<LibraryCrowding>> {
         if (refresh !== undefined && typeof refresh !== 'boolean') return {ok: false, error: '图书馆查询参数无效。'}
         if (pending) return pending
