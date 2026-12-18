@@ -42,7 +42,7 @@ body:
     id: plugin-description
     attributes:
       label: 插件简介
-      placeholder: 插件的主要功能和使用场景。
+      placeholder: 插件的主要功能和使用场景
     validations:
       required: true
 
