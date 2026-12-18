@@ -29,7 +29,8 @@
 ## 验证
 
 - 文档改动核对链接、路径和命令。缺陷修复按原步骤验证。
-- 代码变更在推送或提 PR 前须运行 `npm run build` 并实测相关功能。仅检查类型用 `npm run typecheck`。
+- 开发时可用 `npm run typecheck` 快速检查。
+- 代码变更在推送或提 PR 前须运行 `npm run build`（含类型检查）并实测相关功能。
 - 优先用模拟数据和隔离环境，未经明确授权不得向真实服务写入数据。
 - CLI 使用安装包自带的 `fdunav`。隔离调试时将 `FDUNAV_USER_DATA_DIR` 设为独立目录的绝对路径。
 - 自动化测试须可重复运行，用断言验证行为并附运行命令。不得遗留临时脚本（如一次性 `.cjs` 文件）。
@@ -50,6 +51,11 @@
 - 类型小写，常用 `feat`、`fix`、`refactor`、`docs`、`chore`、`build`、`test`。
 - 每次提交一个逻辑改动，相关类型、实现和调用方一起提交。
 - 用 `git diff --cached` 和 `git diff --cached --check` 检查暂存区，排除无关改动、调试数据和构建产物。
+
+```text
+fix: 修复课程地点显示问题
+refactor(plugins): 统一插件目录类型并区分已校验记录
+```
 
 ## Pull Request
 
