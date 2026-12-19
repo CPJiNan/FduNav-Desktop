@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-15T05:40:39Z",
+  "updatedAt": "2026-12-19T06:13:52Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
@@ -73,6 +73,12 @@
       "name": "复旦活动 · 微信整合",
       "description": "浏览复旦大学相关微信公众号的当前可报名活动，包含简单的筛选功能",
       "repo": "https://github.com/Hajxkdne/FduNav-Plugin-WechatActivity"
+    },
+    {
+      "id": "org.fdunav.icourse-notes",
+      "name": "iCourse 课堂笔记",
+      "description": "在 FduNav 中浏览复旦 iCourse 课程与讲次，OCR 课件截图并结合文字稿生成 Markdown 课堂笔记。",
+      "repo": "https://github.com/nomorename-1/FduNav-Plugin-ICourse"
     }
   ]
 }
