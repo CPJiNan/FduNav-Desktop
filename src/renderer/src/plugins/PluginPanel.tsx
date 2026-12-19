@@ -130,25 +130,6 @@ function marketAction(info: PluginUpdateInfo | undefined, installed: InstalledPl
     return installed ? '重新安装' : '安装'
 }
 
-function updateLabel(info: PluginUpdateInfo) {
-    switch (info.status) {
-        case 'available':
-            return `可更新至 ${info.latestVersion}`
-        case 'latest':
-            return '已是最新版'
-        case 'ahead':
-            return '本地版本较新'
-        case 'unknown':
-            return '无法比较版本'
-        case 'unmanaged':
-            return '未关联当前市场仓库，已跳过'
-        case 'unavailable':
-            return '无可用发布包'
-        case 'error':
-            return info.error || '检查失败'
-    }
-}
-
 export function PluginPanel({startupError, initialTab = 'local', managerSequence, hostManager = false}: {
     startupError?: string; initialTab?: PanelTab; managerSequence?: number; hostManager?: boolean
 }) {
@@ -317,6 +298,25 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     const [updates, setUpdates] = useState<PluginUpdateInfo[]>([])
     const [pendingUpdate, setPendingUpdate] = useState<PluginUpdateInfo | null>(null)
     const [checking, setChecking] = useState(false)
+
+    async function openPluginLink(url: string) {
+        if (!api) return
+        try {
+            const result = await api.openLink(url)
+            if (!result.ok) setError(result.error)
+        } catch {
+            setError('无法打开插件链接。')
+        }
+    }
+
+    function pluginVersion(version: string, info?: PluginUpdateInfo) {
+        const releaseUrl = info?.status === 'available' ? info.releaseUrl : undefined
+        return <p className="plugin-card-detail plugin-card-version">
+            <span>版本</span>v{version}
+            {releaseUrl && <button type="button" className="update-pill" aria-label={`打开 ${info?.id} 的最新发布页`}
+                                   onClick={() => void openPluginLink(releaseUrl)}>New</button>}
+        </p>
+    }
 
     function checkUpdates() {
         if (!updateApi) return
@@ -569,10 +569,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                 </div>
                                 <div className="plugin-card-body">
                                     <p className="plugin-card-description">{manifest.description ?? '该插件未提供说明。'}</p>
-                                    <p className="plugin-card-detail">
-                                        <span>版本</span>v{manifest.version}
-                                    </p>
-                                    {info && <p className="plugin-card-detail"><span>更新</span>{updateLabel(info)}</p>}
+                                    {pluginVersion(manifest.version, info)}
                                     {capabilities && <p className="plugin-card-detail">
                                         <span>能力</span>{capabilities}
                                     </p>}
@@ -664,19 +661,12 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                 </div>
                                 <div className="plugin-card-body">
                                     <p className="plugin-card-description">{item.description}</p>
-                                    {installed && <p className="plugin-card-detail">
-                                        <span>版本</span>v{installed.manifest.version}
-                                        {info && <span>{updateLabel(info)}</span>}
-                                    </p>}
+                                    {installed && pluginVersion(installed.manifest.version, info)}
                                 </div>
                                 <div className="plugin-card-actions">
                                     <button type="button" className="secondary-button plugin-repo-button"
                                             title={item.repo}
-                                            onClick={() => void api?.openLink(item.repo).then(result => {
-                                                if (!result.ok) setError(result.error)
-                                            }).catch(() => {
-                                                setError('无法打开插件仓库。');
-                                            })}>
+                                            onClick={() => void openPluginLink(item.repo)}>
                                         <Icon name="github"/>
                                         <span>仓库</span>
                                     </button>

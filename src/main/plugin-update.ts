@@ -109,7 +109,8 @@ export class PluginUpdates {
                 }
                 result.push({
                     ...base, status: compareVersions(currentVersion, release.tag),
-                    latestVersion: release.version, changelog: release.changelog, publishedAt: release.publishedAt
+                    latestVersion: release.version, releaseUrl: `${repo}/releases/latest`,
+                    changelog: release.changelog, publishedAt: release.publishedAt
                 })
             }
         }

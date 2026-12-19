@@ -226,6 +226,7 @@ export interface PluginUpdateInfo {
     currentVersion: string
     status: 'available' | 'latest' | 'ahead' | 'unknown' | 'unmanaged' | 'unavailable' | 'error'
     latestVersion?: string
+    releaseUrl?: string
     changelog?: string
     publishedAt?: string
     error?: string
