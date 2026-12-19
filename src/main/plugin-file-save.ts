@@ -1,10 +1,11 @@
 import {type BrowserWindow, dialog} from 'electron'
 import {isUtf8} from 'node:buffer'
 import type {BigIntStats} from 'node:fs'
-import {type FileHandle, lstat, open} from 'node:fs/promises'
+import {type FileHandle, lstat} from 'node:fs/promises'
 import {basename, dirname, extname, isAbsolute} from 'node:path'
 import type {FileSaveRequest, FileSaveResult} from '../shared/plugin-access'
 import {validateArchive} from './plugin-archive'
+import {withNewDownloadFile} from './plugin-download'
 import {detectFileType} from './plugin-file-type'
 import {isPluginAssetPath} from './plugin-manifest'
 
@@ -21,6 +22,8 @@ function validName(name: string, allowed: readonly string[]) {
         allowed.includes(extname(name).slice(1).toLowerCase())
 }
 
+class EncryptedPdfError extends Error {}
+
 async function validatePdf(data: Buffer, check: () => void) {
     if (detectFileType(data) !== 'application/pdf' || !data.subarray(-1024).includes('%%EOF')) {
         throw new Error('PDF 格式无效。')
@@ -34,6 +37,9 @@ async function validatePdf(data: Buffer, check: () => void) {
         check()
         await pdf.getPage(1)
         if (pdf.numPages > 1) await pdf.getPage(pdf.numPages)
+    } catch (error) {
+        if (error instanceof Error && error.name === 'PasswordException') throw new EncryptedPdfError('PDF 已加密，无法验证内容。')
+        throw error
     } finally {
         await task.destroy()
     }
@@ -51,50 +57,63 @@ async function validateContent(type: string, data: Buffer, check: () => void) {
             if (!isUtf8(data) || data.includes(0)) throw new Error('文本编码无效。')
             if (type === 'application/json') JSON.parse(data.toString('utf8'))
         }
-    } catch {
+    } catch (error) {
         check()
+        if (error instanceof EncryptedPdfError) throw error
+        if (error instanceof SyntaxError && type === 'application/json') throw new Error('JSON 格式错误，请检查内容后重新导出。')
         throw new Error('文件内容损坏或与格式不符，请重新导出。')
     }
 }
 
-async function outputDirectory(path: string) {
-    const folder = await lstat(dirname(path), {bigint: true})
-    if (!folder.isDirectory()) throw new Error('保存目录无效。')
-    return folder
+async function outputEntry(path: string, kind: 'directory' | 'file') {
+    const stat = await lstat(path, {bigint: true})
+    if (kind === 'directory') {
+        if (!stat.isDirectory()) throw new Error('保存目录无效。')
+    } else if (!stat.isFile() || stat.nlink !== 1n) {
+        throw new Error('保存目标必须是独立的普通文件。')
+    }
+    return stat
+}
+
+function sameEntry(a: BigIntStats, b: BigIntStats) {
+    return a.dev === b.dev && a.ino === b.ino
 }
 
 async function verifyOutput(path: string, file: FileHandle, folder: BigIntStats, size: number) {
-    const parent = await outputDirectory(path)
-    const current = await lstat(path, {bigint: true})
-    const opened = await file.stat({bigint: true})
-    if (parent.dev !== folder.dev || parent.ino !== folder.ino ||
-        !current.isFile() || !opened.isFile() || current.nlink !== 1n || opened.nlink !== 1n ||
-        current.dev !== opened.dev || current.ino !== opened.ino || current.mtimeNs !== opened.mtimeNs ||
-        current.size !== opened.size || opened.size !== BigInt(size)) throw new Error('保存文件已变化。')
+    try {
+        const parent = await outputEntry(dirname(path), 'directory')
+        const current = await outputEntry(path, 'file')
+        const opened = await file.stat({bigint: true})
+        if (!sameEntry(parent, folder) || !sameEntry(current, opened) || !opened.isFile() || opened.nlink !== 1n ||
+            current.mtimeNs !== opened.mtimeNs || current.ctimeNs !== opened.ctimeNs ||
+            current.size !== opened.size || opened.size !== BigInt(size)) throw new Error('保存文件已变化。')
+    } catch (error) {
+        if (error instanceof Error && 'code' in error) throw new Error('无法核实保存位置，请重新选择目录。')
+        throw error
+    }
 }
 
 class IncompleteSave extends Error {}
 
 async function writeNewFile(path: string, data: Buffer, check: () => void) {
-    const folder = await outputDirectory(path)
+    const folder = await outputEntry(dirname(path), 'directory')
     check()
-    const file = await open(path, 'wx', 0o600)
-    try {
-        await verifyOutput(path, file, folder, 0)
-        check()
-        await file.writeFile(data)
-        await verifyOutput(path, file, folder, data.length)
-        check()
-    } catch {
+    await withNewDownloadFile(path, async file => {
         try {
-            await file.truncate(0)
+            await verifyOutput(path, file, folder, 0)
+            check()
+            await file.writeFile(data)
+            await verifyOutput(path, file, folder, data.length)
+            check()
         } catch {
-            throw new IncompleteSave('保存失败，文件可能不完整，请检查保存位置。')
+            try {
+                await file.truncate(0)
+            } catch {
+                throw new IncompleteSave('保存失败，文件可能不完整，请检查保存位置。')
+            }
+            throw new IncompleteSave('保存中断，已清空本次创建的文件。请检查保存位置并换一个文件名重试。')
         }
-        throw new IncompleteSave('保存中断，已清空本次创建的文件。请检查保存位置并换一个文件名重试。')
-    } finally {
-        await file.close()
-    }
+    })
 }
 
 export async function savePluginFile(parent: BrowserWindow, pluginId: string, request: FileSaveRequest,
