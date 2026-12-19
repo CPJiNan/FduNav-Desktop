@@ -4,6 +4,7 @@ import {Icon} from './Icon'
 import './styles/about.css'
 
 let lastUpdate: AppUpdate | undefined
+let lastRevision: string | undefined
 
 export function AboutPanel() {
     const [info, setInfo] = useState<AppInfo | null>(null)
@@ -11,6 +12,7 @@ export function AboutPanel() {
     const [opening, setOpening] = useState(false)
     const [checking, setChecking] = useState(false)
     const [update, setUpdate] = useState<AppUpdate | undefined>(lastUpdate)
+    const [revision, setRevision] = useState(lastRevision)
     const updates = window.appUpdates
 
     useEffect(() => {
@@ -30,21 +32,19 @@ export function AboutPanel() {
     async function check() {
         if (!updates || checking) return
         setError('')
-        lastUpdate = undefined
-        setUpdate(undefined)
         setChecking(true)
-        try {
-            const result = await updates.check()
-            if (!result.ok) setError(result.error)
-            else {
-                lastUpdate = result.data
-                setUpdate(result.data)
-            }
-        } catch {
-            setError('无法检查更新，请稍后重试。')
-        } finally {
-            setChecking(false)
+        const result = await updates.check().catch(() => undefined)
+        setChecking(false)
+        if (!result?.ok || !result.data.current) {
+            lastUpdate = undefined
+            setUpdate(undefined)
+            setError(!result?.ok ? result?.error || '无法检查更新，请稍后重试。' : '当前构建缺少版本信息。')
+            return
         }
+        lastUpdate = result.data
+        setUpdate(result.data)
+        lastRevision = result.data.current
+        setRevision(result.data.current)
     }
 
     async function openBuilds() {
@@ -72,9 +72,8 @@ export function AboutPanel() {
         }
     }
 
-    const revision = update?.current
     const version = info ? `${info.version}${revision ? `-${revision.slice(0, 7)}` : ''}` : '读取中…'
-    const hasUpdate = revision && update?.hasUpdate
+    const hasUpdate = update?.hasUpdate === true
 
     return <div className="about-panel">
         <h3 className="settings-panel-title">关于</h3>
@@ -87,7 +86,6 @@ export function AboutPanel() {
                                     onClick={() => void check()}><Icon name="refresh"/></button>}
                 {hasUpdate && <button type="button" className="update-pill" aria-label="打开最新官方构建"
                                       onClick={() => void openBuilds()}>New</button>}
-                {update && !hasUpdate && <span role="status">{revision ? '已是最新版本' : '当前构建缺少版本信息'}</span>}
             </dd>
             <dt>GitHub</dt>
             <dd>
