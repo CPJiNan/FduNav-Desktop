@@ -276,7 +276,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         const settled = () => {
             if (!active) return
             setRestoring(false)
-            setDownload(value => value?.expiresAt ? value : undefined)
+            setDownload(value => value?.revision === undefined ? undefined : value)
             sync()
         }
         if (pendingDownload) void pendingDownload.result.then(settled, settled)
@@ -306,7 +306,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             setError(cause instanceof Error ? cause.message : '插件操作失败，请重试。')
         } finally {
             setBusy(false)
-            setDownload(value => value?.expiresAt ? value : undefined)
+            setDownload(value => value?.revision === undefined ? undefined : value)
         }
     }
 
@@ -403,13 +403,18 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             setMarketLoading(false)
             return
         }
+        marketRequested.current = true
         setMarketLoading(true)
         setMarketError('')
         try {
             const result = await api.market(force)
-            if (!result.ok) setMarketError(result.error)
-            else setMarket(result.data)
+            if (result.ok) setMarket(result.data)
+            else {
+                marketRequested.current = false
+                setMarketError(result.error)
+            }
         } catch {
+            marketRequested.current = false
             setMarketError('无法读取插件市场，请检查网络。')
         } finally {
             setMarketLoading(false)
@@ -418,7 +423,6 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
 
     useEffect(() => {
         if (tab !== 'market' || marketRequested.current) return
-        marketRequested.current = true
         void loadMarket(true)
     }, [tab])
 
@@ -440,7 +444,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     }
 
     function cancelUrlInstall() {
-        if (busy) cancelDownload()
+        if (working && download?.source !== 'market') cancelDownload()
         setInstaller(null)
     }
 
@@ -540,7 +544,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         {download?.expiresAt && !error && <p className="plugins-status" role="status">
             {download.status === 'completed' ? '插件安装完成' : download.status === 'cancelled' ? '安装已取消' : '插件安装失败'} {download.pluginId}
         </p>}
-        {downloading && installer !== 'url' && <>
+        {downloading && (installer !== 'url' || !working) && <>
             <DownloadStatus progress={download}/>
             <button className="secondary-button" type="button" onClick={cancelDownload}>取消下载</button>
         </>}
@@ -600,7 +604,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                     <Icon name="search"/>
                     <input type="search" aria-label="搜索插件" placeholder="搜索插件 ID、名称或描述"
                            value={query}
-                           disabled={tab === 'local' ? !state.installed.length : !market?.entries.length}
+                           disabled={tab === 'local' ? !state.installed.length : !marketEntries.length}
                            onChange={event => {
                                setQuery(event.target.value);
                            }}/>
@@ -777,14 +781,14 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                            onChange={event => {
                                setUrl(event.target.value);
                            }}/>
-                    {downloading && <DownloadStatus progress={download}/>}
+                    {downloading && working && <DownloadStatus progress={download}/>}
                     {error && <p className="account-error" role="alert">{error}</p>}
                     <div className="plugins-install-actions">
                         <button type="button" className="secondary-button"
                                 onClick={cancelUrlInstall}>取消
                         </button>
                         <button type="submit" className="primary-button" disabled={busy || !url.trim()}>
-                            {busy ? '安装中…' : '安装'}
+                            {working ? '安装中…' : '安装'}
                         </button>
                     </div>
                 </form>

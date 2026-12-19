@@ -120,7 +120,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
                                              }) {
     const store = new PluginStore(join(app.getPath('userData'), 'plugins'))
     await store.load()
-    let activeDownload: {controller: AbortController; sender?: WebContents; detached: boolean} | null = null
+    let activeDownload: {controller: AbortController; sender?: WebContents; requestedId?: string; detached: boolean} | null = null
     const downloads = new WeakMap<WebContents, PluginDownloadProgress>()
     let downloadRevision = 0
     const pendingReadmes = new WeakMap<WebContents, Set<string>>()
@@ -352,7 +352,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         const enabled = new Set(store.snapshot(safeMode).installed.filter(item => item.enabled).map(item => item.manifest.id))
         const controller = new AbortController()
         const sender = event.sender
-        activeDownload = {controller, sender, detached: false}
+        activeDownload = {controller, sender, requestedId, detached: false}
         let pluginId = requestedId
         let progress: PluginDownloadProgress = {
             source, status: 'preparing', received: 0, total: null, attempt: 1, attempts: pluginDownloadAttempts
@@ -574,6 +574,12 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         return changed(event)
     })
     handle('remove', async (key, event) => {
+        if (activeDownload) {
+            const target = isPluginId(key) ? key : snapshot().failures?.find(item => item.key === key)?.id
+            if (!activeDownload.requestedId || activeDownload.requestedId === target) {
+                throw new Error('请等待插件安装完成或先取消下载，再卸载。')
+            }
+        }
         let id: string | undefined
         try {
             if (isPluginId(key)) {
