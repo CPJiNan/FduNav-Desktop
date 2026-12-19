@@ -1,3 +1,5 @@
+import {validFileSaveRequest} from '../shared/plugin-access'
+import {savePluginFile} from './plugin-file-save'
 import {resolveService} from './plugin-services'
 import {randomUUID} from 'node:crypto'
 import {Readable} from 'node:stream'
@@ -20,6 +22,7 @@ function requireAccess(manifest: PluginManifest, permission: AccessPermission) {
 export function createPluginAccess(accounts: AccountService, forum: CampusAuthService,
                                    db: AppDatabase, current: (id: string) => PluginManifest) {
     const active = new Map<string, { controller: AbortController; check: () => void; parent: BrowserWindow }>()
+    const saving = new Set<BrowserWindow>()
     const windows = new Map<string, Awaited<ReturnType<typeof openBrowser>>>()
     const invalidate = () => {
         for (const item of active.values()) {
@@ -56,6 +59,46 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
             function reserve(key: string) {
                 if (active.size >= 64 || active.has(key) || [...active.keys()].filter(value => value.startsWith(id + ':')).length >= 8) throw new Error('请求重复或超过并发上限')
                 active.set(key, {controller, check, parent})
+            }
+
+            function cancelRequest(kind: 'save' | 'net') {
+                if (typeof input !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(input)) throw new Error('请求标识无效')
+                const request = active.get(id + ':' + kind + ':' + input)
+                if (request?.parent === parent) request.controller.abort()
+            }
+
+            async function save() {
+                if (!validFileSaveRequest(input)) throw new Error('保存参数无效，文件须非空且不超过 32 MiB。')
+                if (saving.has(parent)) throw new Error('请先完成当前文件保存。')
+                const key = id + ':save:' + input.requestId
+                const cancel = () => {
+                    controller.abort()
+                }
+                const checkSave = () => {
+                    if (controller.signal.aborted) throw new Error('保存请求已取消或超时，请重新保存。')
+                    check()
+                    if (!parent.isVisible() || parent.webContents.isDestroyed()) throw new Error('保存窗口已不可用。')
+                }
+                checkSave()
+                reserve(key)
+                saving.add(parent)
+                parent.once('closed', cancel)
+                parent.once('hide', cancel)
+                const contents = parent.webContents
+                contents.once('render-process-gone', cancel)
+                contents.once('did-navigate', cancel)
+                const timer = setTimeout(cancel, 240_000)
+                try {
+                    return await savePluginFile(parent, id, input, checkSave)
+                } finally {
+                    clearTimeout(timer)
+                    parent.removeListener('closed', cancel)
+                    parent.removeListener('hide', cancel)
+                    contents.removeListener('render-process-gone', cancel)
+                    contents.removeListener('did-navigate', cancel)
+                    saving.delete(parent)
+                    active.delete(key)
+                }
             }
 
             if (action === 'auth.status') {
@@ -110,11 +153,15 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 if (!payload?.options) throw new Error('网页捕获参数无效')
                 return win.capture(payload.options)
             }
+            if (action === 'transfer.save' || action === 'transfer.cancelSave') {
+                requireAccess(manifest, 'file-save')
+                if (action === 'transfer.save') return save()
+                cancelRequest('save')
+                return
+            }
             requireAccess(manifest, 'net')
             if (action === 'net.abort') {
-                if (typeof input !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(input)) throw new Error('请求标识无效')
-                const request = active.get(id + ':net:' + input)
-                if (request?.parent === parent) request.controller.abort()
+                cancelRequest('net')
                 return
             }
             const service = resolveService(action, input, manifest)

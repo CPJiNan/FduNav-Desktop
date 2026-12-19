@@ -7,11 +7,13 @@ export type AccessPermission =
     | 'service-write'
     | 'file-upload'
     | 'file-download'
+    | 'file-save'
     | 'resource-open'
     | IdentityProvider
 export const accessLabels: Record<AccessPermission, string> = {
     'service-read': '读取已授权服务的数据', 'service-write': '经确认向已授权服务提交数据',
     'file-upload': '选择并上传本地文件', 'file-download': '读取已授权服务的文件',
+    'file-save': '通过系统另存为对话框保存文件',
     'resource-open': '打开已授权服务的资源原页',
     net: '访问外部接口', browser: '打开交互网页', capture: '读取获准的网页数据',
     'fudan-uis': '使用复旦统一身份', 'campus-forum': '使用校内社区身份'
@@ -78,10 +80,37 @@ export interface FileContent {
     type: string
 }
 
+export interface FileSaveRequest {
+    requestId: string
+    suggestedName: string
+    content: FileContent
+}
+
+export interface FileSaveResult {
+    saved: boolean
+}
+
+export function validFileSaveRequest(input: unknown): input is FileSaveRequest {
+    if (!input || typeof input !== 'object' || Array.isArray(input) ||
+        !('requestId' in input) || typeof input.requestId !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(input.requestId) ||
+        !('suggestedName' in input) || typeof input.suggestedName !== 'string' || input.suggestedName.length > 180 ||
+        !('content' in input)) return false
+    return validFileContent(input.content)
+}
+
+function validFileContent(content: unknown): content is FileContent {
+    if (!content || typeof content !== 'object' || Array.isArray(content) ||
+        !('type' in content) || typeof content.type !== 'string' || content.type.length > 100 ||
+        !('bytes' in content) || !(content.bytes instanceof Uint8Array)) return false
+    const bytes = content.bytes
+    return bytes.buffer instanceof ArrayBuffer && bytes.byteLength > 0 && bytes.buffer.byteLength <= 32 * 1024 * 1024
+}
+
 export interface PluginAccess {
     transfer: {
         upload<T = unknown>(request: ServiceRequest): Promise<T | null>
         download(request: ServiceRequest): Promise<FileContent>
+        save(request: FileSaveRequest): Promise<FileSaveResult>
     }
     net: {
         request<T = unknown>(request: ServiceRequest): Promise<T>

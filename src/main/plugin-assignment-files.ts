@@ -1,3 +1,4 @@
+import {detectFileType} from './plugin-file-type'
 import {load} from 'cheerio'
 import type {BrowserWindow} from 'electron'
 import type {IncomingMessage} from 'node:http'
@@ -49,13 +50,8 @@ function extractFiles(description: unknown, courseId: string) {
 }
 
 function fileType(data: Buffer) {
-    if (data.subarray(0, 5).toString() === '%PDF-') return 'application/pdf'
-    if (data.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') return 'image/png'
-    if (data.subarray(0, 3).toString('hex') === 'ffd8ff') return 'image/jpeg'
-    if (/^GIF8[79]a/.test(data.subarray(0, 6).toString())) return 'image/gif'
-    if (data.subarray(0, 4).toString() === 'RIFF' && data.subarray(8, 12).toString() === 'WEBP') return 'image/webp'
-    if (data.subarray(0, 2).toString() === 'BM') return 'image/bmp'
-    if (/^ftyp(?:avif|avis)$/.test(data.subarray(4, 12).toString())) return 'image/avif'
+    const type = detectFileType(data)
+    if (type) return type
     if (/^\s*</.test(data.subarray(0, 128).toString())) {
         throw new Error('服务器返回了网页，请打开作业原页确认登录和文件权限')
     }

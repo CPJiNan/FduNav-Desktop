@@ -51,7 +51,7 @@ type EventCallback<T extends PluginEvent> = Extract<PluginArguments<T>[0], (...a
 
 export type {
     ExternalRequest, BrowserOptions, CaptureOptions, CaptureRule, CaptureMethod, CaptureResult, CapturedResponse,
-    IdentityProvider, PluginAccess, ServiceRequest, RemoteFile, FileContent
+    IdentityProvider, PluginAccess, ServiceRequest, RemoteFile, FileContent, FileSaveRequest, FileSaveResult
 } from '../shared/plugin-access'
 
 export interface PluginClient extends PluginAccess {
@@ -227,7 +227,8 @@ export function connectPlugin(options: {
                 },
                 transfer: {
                     upload: <T, >(input: ServiceRequest) => access<T | null>('transfer.upload', input),
-                    download: input => access('transfer.download', input)
+                    download: input => access('transfer.download', input),
+                    save: input => access('transfer.save', input)
                 },
                 net: {
                     request: <T, >(input: ServiceRequest) => access<T>('net.request', input),
