@@ -72,13 +72,20 @@ type Cached = { release: Release; error?: string; checked: number; expires: numb
 export class PluginUpdates {
     private readonly cache = new Map<string, Cached>()
     private readonly pending = new Map<string, Promise<Cached>>()
-    private checking?: Promise<PluginUpdateInfo[]>
+    private readonly waiting: (() => void)[] = []
 
     check(items: { id: string; version: string; repo?: string }[], force: boolean, loadRelease: ReleaseLoader) {
-        this.checking ??= this.collect(items, force, loadRelease).finally(() => {
-            this.checking = undefined
-        })
-        return this.checking
+        return Promise.all(items.map(async ({id, version: currentVersion, repo}): Promise<PluginUpdateInfo> => {
+            const base = {id, currentVersion}
+            if (!repo) return {...base, status: 'unmanaged'}
+            const {release, error} = await this.lookup(repo, force, loadRelease)
+            if (!release) return {...base, status: error ? 'error' : 'unavailable', error}
+            return {
+                ...base, status: compareVersions(currentVersion, release.tag),
+                latestVersion: release.version, releaseUrl: `${repo}/releases/latest`,
+                changelog: release.changelog, publishedAt: release.publishedAt
+            }
+        }))
     }
 
     target(repo: string, current: string, version: string) {
@@ -88,50 +95,22 @@ export class PluginUpdates {
         return saved.release.tag
     }
 
-    private async collect(items: {
-        id: string;
-        version: string;
-        repo?: string
-    }[], force: boolean, loadRelease: ReleaseLoader) {
-        const result: PluginUpdateInfo[] = []
-        const queue = items.values()
-        const worker = async () => {
-            for (const {id, version: currentVersion, repo} of queue) {
-                const base = {id, currentVersion}
-                if (!repo) {
-                    result.push({...base, status: 'unmanaged'})
-                    continue
-                }
-                const {release, error} = await this.lookup(repo, force, loadRelease)
-                if (!release) {
-                    result.push({...base, status: error ? 'error' : 'unavailable', error})
-                    continue
-                }
-                result.push({
-                    ...base, status: compareVersions(currentVersion, release.tag),
-                    latestVersion: release.version, releaseUrl: `${repo}/releases/latest`,
-                    changelog: release.changelog, publishedAt: release.publishedAt
-                })
-            }
-        }
-        await Promise.all([worker(), worker()])
-        return result
-    }
-
     private lookup(repo: string, force: boolean, loadRelease: ReleaseLoader) {
         const pending = this.pending.get(repo)
         if (pending) return pending
-        const request = this.readRelease(repo, force, loadRelease).finally(() => {
+        const saved = this.cache.get(repo)
+        if (saved && Date.now() < (force ? saved.checked + 60_000 : saved.expires)) return saved
+        const ready = this.pending.size < 2 ? Promise.resolve() : new Promise<void>(resolve => this.waiting.push(resolve))
+        const request = ready.then(() => this.readRelease(repo, loadRelease)).finally(() => {
             this.pending.delete(repo)
+            this.waiting.shift()?.()
         })
         this.pending.set(repo, request)
         return request
     }
 
-    private async readRelease(repo: string, force: boolean, loadRelease: ReleaseLoader) {
-        const saved = this.cache.get(repo)
+    private async readRelease(repo: string, loadRelease: ReleaseLoader) {
         const checked = Date.now()
-        if (saved && checked < (force ? saved.checked + 60_000 : saved.expires)) return saved
         let entry: Cached
         try {
             const release = await loadRelease(repo)
