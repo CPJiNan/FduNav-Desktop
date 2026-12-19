@@ -15,7 +15,7 @@ import {
 } from '../shared/plugins'
 import type {WidgetNavigateEvent} from '../shared/plugin-widgets'
 import {isPluginId} from './plugin-manifest'
-import {downloadPluginArchive} from './plugin-download'
+import {downloadPluginArchive, pluginDownloadAttempts} from './plugin-download'
 import {PluginRegistry} from './plugin-registry'
 import type {PluginSecrets} from './plugin-secrets'
 import {repositoryForArchive} from './plugin-readme'
@@ -120,7 +120,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
                                              }) {
     const store = new PluginStore(join(app.getPath('userData'), 'plugins'))
     await store.load()
-    let activeDownload: AbortController | null = null
+    let activeDownload: {controller: AbortController; sender?: WebContents; detached: boolean} | null = null
+    const downloads = new WeakMap<WebContents, PluginDownloadProgress>()
+    let downloadRevision = 0
     const pendingReadmes = new WeakMap<WebContents, Set<string>>()
     const pendingManagers = new WeakMap<WebContents, OpenPluginManagerEvent>()
     const pendingNavigations = new WeakMap<WebContents, WidgetNavigateEvent>()
@@ -286,10 +288,6 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         }, scope)
     }
 
-    const sendProgress = (event: BusinessContext, progress: PluginDownloadProgress) => {
-        if (event.sender && !event.sender.isDestroyed()) event.sender.send('plugins:download-progress', progress)
-    }
-
     handle('access', (input, event) => {
         if (event.source !== 'renderer' || !event.window) throw new Error('插件调用来源无效')
         const {pluginId, action, input: payload} = input as { pluginId: string; action: string; input: unknown }
@@ -337,8 +335,8 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         widgets.closePlugin(id)
         closePluginTasks(id, '插件已重新安装。', true)
         const state = snapshot()
-        const contents = event.window?.webContents
-        if (contents && !event.window?.isDestroyed()) {
+        if (event.window && !event.window.isDestroyed()) {
+            const contents = event.window.webContents
             const ids = pendingReadmes.get(contents) ?? new Set<string>()
             ids.delete(id)
             if (state.installed.some(item => item.manifest.id === id && item.hasReadme)) ids.add(id)
@@ -348,13 +346,41 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         return state
     }
 
-    async function remoteInstall(event: BusinessContext, install: (signal: AbortSignal) => Promise<string>) {
+    async function remoteInstall(event: BusinessContext, source: PluginDownloadProgress['source'], requestedId: string | undefined,
+                                 install: (signal: AbortSignal, report: (progress: PluginDownloadProgress) => void) => Promise<string>) {
         if (activeDownload) throw new Error('已有插件正在安装，请等待完成或先取消。')
+        const enabled = new Set(store.snapshot(safeMode).installed.filter(item => item.enabled).map(item => item.manifest.id))
         const controller = new AbortController()
-        activeDownload = controller
+        const sender = event.sender
+        activeDownload = {controller, sender, detached: false}
+        let pluginId = requestedId
+        let progress: PluginDownloadProgress = {
+            source, status: 'preparing', received: 0, total: null, attempt: 1, attempts: pluginDownloadAttempts
+        }
+        const report = (value: PluginDownloadProgress) => {
+            if (!sender || sender.isDestroyed()) return
+            progress = {...value, status: value.status ?? 'downloading', pluginId, revision: ++downloadRevision}
+            downloads.set(sender, progress)
+            try {
+                sender.send('plugins:download-progress', progress)
+            } catch {
+            }
+        }
+        const finish = (status: 'completed' | 'cancelled' | 'failed') => {
+            report({...progress, status, expiresAt: Date.now() + 10_000})
+        }
         try {
-            return installed(await install(controller.signal), event)
+            report(progress)
+            pluginId = await install(controller.signal, report)
+            const state = installed(pluginId, event)
+            finish('completed')
+            if (activeDownload.detached && sender && !sender.isDestroyed() && rendererState.get(sender) === 'ready' &&
+                (enabled.has(pluginId) || state.installed.some(item => item.manifest.id === pluginId && item.enabled))) {
+                sender.reload()
+            }
+            return sender ? {...state, download: progress} : state
         } catch (error) {
+            finish(controller.signal.aborted ? 'cancelled' : 'failed')
             if (controller.signal.aborted) throw new Error('安装已取消。')
             throw error
         } finally {
@@ -364,7 +390,10 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
 
     handle('get', (startup, event) => {
         const contents = event.sender
-        if (startup !== true || event.source !== 'renderer' || !contents) return snapshot()
+        if (event.source !== 'renderer' || !contents) return snapshot()
+        const download = downloads.get(contents)
+        const current = download && (!download.expiresAt || download.expiresAt > Date.now()) ? {download} : {}
+        if (startup !== true) return {...snapshot(), ...current}
         rendererState.set(contents, 'ready')
         const manager = pendingManagers.get(contents)
         pendingManagers.delete(contents)
@@ -375,7 +404,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             const ids = pendingReadmes.get(contents)
             pendingReadmes.delete(contents)
             return {
-                ...state,
+                ...state, ...current,
                 ...(ids?.size ? {installedReadmes: [...ids]} : {}),
                 ...(manager ? {openManager: manager} : {}),
                 ...(navigation ? {navigateMain: navigation} : {})
@@ -423,18 +452,14 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         if (!input || typeof input !== 'object' || !('id' in input) || !('version' in input)) throw new Error('更新参数无效。')
         const {id, version} = input
         if (!isPluginId(id) || typeof version !== 'string' || !version || version.length > 80) throw new Error('更新参数无效。')
-        return remoteInstall(event, signal => registry.update(id, version, signal, progress => {
-            sendProgress(event, progress)
-        }))
+        return remoteInstall(event, 'market', id, (signal, report) => registry.update(id, version, signal, report))
     }, 'renderer')
     handle('install-market', async (input, event) => {
         const value = input && typeof input === 'object' && !Array.isArray(input)
             ? input as Record<string, unknown> : null
         if (!value || !isPluginId(value.id)) throw new Error('插件 ID 无效。')
         const id = value.id
-        return remoteInstall(event, signal => registry.install(id, signal, progress => {
-            sendProgress(event, progress);
-        }))
+        return remoteInstall(event, 'market', id, (signal, report) => registry.install(id, signal, report))
     })
     handle('install-directory', async (input, event) => {
         if (event.source === 'cli') {
@@ -463,14 +488,12 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('install-url', async (input, event) => {
         if (typeof input !== 'string') throw new Error('插件地址无效。')
         const url = pluginUrl(input)
-        return remoteInstall(event, async signal => {
+        return remoteInstall(event, 'url', undefined, async (signal, onProgress) => {
             const downloaded = await downloadPluginArchive({
                 url: url.href,
                 source: 'url',
                 signal,
-                onProgress: progress => {
-                    sendProgress(event, progress);
-                },
+                onProgress,
                 validateFinalUrl: final => {
                     if (!finalUrlAllowed(final)) throw new Error('插件地址必须使用 HTTPS。')
                 }
@@ -530,7 +553,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     secret('secret-clear', (vault, id) => vault.clear(id))
     secret('secret-keys', (vault, id) => vault.keys(id))
     handle('cancel-install', () => {
-        activeDownload?.abort()
+        activeDownload?.controller.abort()
         return null
     })
     handle('set-enabled', async (input, event) => {
@@ -653,23 +676,25 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             const contents = window.webContents
             observeNativeHelperInput(contents)
             const workerLost = () => {
+                if (activeDownload?.sender === contents) activeDownload.detached = true
                 helpers.cancelWindow(window)
+                access.cancelWindow(window)
                 generation.cancelSender(contents)
                 closeAllTasks('插件工作页已关闭。', true)
             }
-            window.webContents.on('render-process-gone', () => {
-                rendererState.set(window.webContents, 'crashed')
+            contents.on('render-process-gone', () => {
+                rendererState.set(contents, 'crashed')
                 workerLost()
             })
-            window.webContents.on('destroyed', workerLost)
-            window.webContents.on('did-start-navigation', navigation => {
+            contents.on('destroyed', workerLost)
+            contents.on('did-start-navigation', navigation => {
                 if (navigation.isMainFrame && !navigation.isSameDocument) {
-                    rendererState.delete(window.webContents)
+                    rendererState.delete(contents)
                     workerLost()
                 }
             })
             restrictPluginNavigation(contents)
-            window.webContents.on('before-input-event', (event, input) => {
+            contents.on('before-input-event', (event, input) => {
                 if (input.type === 'keyDown' && !input.isAutoRepeat && (input.control || input.meta) && input.shift &&
                     !input.alt && input.key.toLowerCase() === 'p') {
                     event.preventDefault()
