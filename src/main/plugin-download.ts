@@ -113,12 +113,13 @@ async function downloadOnce(options: PluginDownloadOptions, attempt: number): Pr
             idle.abort(new DOMException('下载空闲超时。', 'TimeoutError'))
         }, pluginDownloadIdleTimeoutMs)
     }
-    const emit = (force = false) => {
+    const emit = (force = false, status: PluginDownloadProgress['status'] = 'downloading') => {
         const now = Date.now()
         if (!force && now - lastProgress < progressIntervalMs) return
         lastProgress = now
         report(options.onProgress, {
             source: options.source,
+            status,
             received,
             total,
             attempt,
@@ -150,7 +151,7 @@ async function downloadOnce(options: PluginDownloadOptions, attempt: number): Pr
             }
         })
         if (total !== null && total !== received) throw new DownloadError('插件下载内容不完整。', true)
-        emit(true)
+        emit(true, 'installing')
         return {file, directory}
     } catch (error) {
         if (directory) await rm(directory, {recursive: true, force: true}).catch(() => undefined)

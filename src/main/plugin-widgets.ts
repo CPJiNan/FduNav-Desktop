@@ -452,6 +452,11 @@ export class PluginWidgetManager {
             if (entry.window === window) this.close(entry)
         })
         const contents = window.webContents
+        contents.on('did-start-navigation', navigation => {
+            if (!navigation.isMainFrame || navigation.isSameDocument) return
+            this.cancelRequests(contents, window)
+            window.setIgnoreMouseEvents(entry.preferences.locked)
+        })
         contents.on('destroyed', () => {
             this.cancelRequests(contents, window)
         })

@@ -109,6 +109,7 @@
 }
 
 .plugins-download-head {
+    overflow-wrap: anywhere;
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -182,6 +183,7 @@
 
 .plugins-main {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     min-width: 0;
 }
@@ -224,6 +226,7 @@
 }
 
 .plugins-status {
+    overflow-wrap: anywhere;
     margin: 0;
     color: var(--color-text-muted);
     font-size: var(--font-size-xs);
@@ -231,7 +234,7 @@
 
 .plugins-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
     align-items: stretch;
     gap: var(--panel-gap);
     margin: 0;

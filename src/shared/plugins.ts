@@ -209,6 +209,7 @@ export interface PluginState {
     safeMode: boolean
     issues: string[]
     installedReadmes?: string[]
+    download?: PluginDownloadProgress
     openManager?: OpenPluginManagerEvent
     navigateMain?: WidgetNavigateEvent
 }
@@ -240,6 +241,10 @@ export interface MarketState {
 }
 
 export interface PluginDownloadProgress {
+    status?: 'preparing' | 'downloading' | 'installing' | 'completed' | 'cancelled' | 'failed'
+    revision?: number
+    pluginId?: string
+    expiresAt?: number
     source: 'market' | 'url'
     received: number
     total: number | null
