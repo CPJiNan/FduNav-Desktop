@@ -5,7 +5,9 @@ import {extname, isAbsolute, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import type {Result} from '../shared/accounts'
 import {
+    githubProxies,
     type InstalledPlugin,
+    normalizeGithubProxy,
     type OpenPluginManagerEvent,
     type PluginDownloadProgress,
     type PluginManagerTab,
@@ -16,7 +18,7 @@ import {
 import type {WidgetNavigateEvent} from '../shared/plugin-widgets'
 import {isPluginId} from './plugin-manifest'
 import {downloadPluginArchive, pluginDownloadAttempts} from './plugin-download'
-import {PluginRegistry} from './plugin-registry'
+import {githubUrl, PluginRegistry, testGithubProxy, validateGithubDownload} from './plugin-registry'
 import type {PluginSecrets} from './plugin-secrets'
 import {repositoryForArchive} from './plugin-readme'
 import {PluginStorage} from './plugin-storage'
@@ -128,7 +130,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     const pendingManagers = new WeakMap<WebContents, OpenPluginManagerEvent>()
     const pendingNavigations = new WeakMap<WebContents, WidgetNavigateEvent>()
     const rendererState = new WeakMap<WebContents, 'ready' | 'crashed'>()
-    const registry = new PluginRegistry(store)
+    let registry = new PluginRegistry(store, {proxy: options.db.getGithubProxy()})
     const storage = new PluginStorage(join(app.getPath('userData'), 'plugins', 'storage'))
     let safeMode = app.commandLine.hasSwitch('safe-mode')
     let safeModeRevision = 0
@@ -453,6 +455,20 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     })
     handle('market', input => registry.list(input === true))
     handle('stars', input => typeof input === 'string' ? registry.stars(input) : null)
+    handle('get-github-proxy', () => registry.proxy, 'renderer')
+    handle('test-github-proxy', input => {
+        const proxy = normalizeGithubProxy(input)
+        if (!proxy) throw new Error('GitHub 代理地址无效。')
+        return testGithubProxy(proxy)
+    }, 'renderer')
+    handle('set-github-proxy', input => {
+        const proxy = normalizeGithubProxy(input)
+        if (!proxy) throw new Error('GitHub 代理地址无效。')
+        if (proxy === registry.proxy) return
+        if (activeDownload) throw new Error('请等待插件下载完成后再切换代理。')
+        options.db.setGithubProxy(proxy)
+        registry = new PluginRegistry(store, {proxy})
+    }, 'renderer')
     handle('check-updates', force => registry.checkUpdates(force === true), 'renderer')
     handle('update', (input, event) => {
         if (!input || typeof input !== 'object' || !('id' in input) || !('version' in input)) throw new Error('更新参数无效。')
@@ -494,18 +510,21 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('install-url', async (input, event) => {
         if (typeof input !== 'string') throw new Error('插件地址无效。')
         const url = pluginUrl(input)
+        const repo = repositoryForArchive(url)
+        const downloadUrl = repo && !url.search && !url.hash ? githubUrl(url.href, registry.proxy) : url.href
         return remoteInstall(event, 'url', undefined, async (signal, onProgress) => {
             const downloaded = await downloadPluginArchive({
-                url: url.href,
+                url: downloadUrl,
                 source: 'url',
+                omitCredentials: downloadUrl !== url.href || githubProxies.includes(url.origin),
                 signal,
                 onProgress,
                 validateFinalUrl: final => {
-                    if (!finalUrlAllowed(final)) throw new Error('插件地址必须使用 HTTPS。')
+                    if (downloadUrl !== url.href) validateGithubDownload(final, downloadUrl)
+                    else if (!finalUrlAllowed(final)) throw new Error('插件地址必须使用 HTTPS。')
                 }
             })
             try {
-                const repo = repositoryForArchive(url)
                 const readme = repo ? await registry.installReadme(repo, signal) : undefined
                 return await store.installArchive(downloaded.file, undefined, signal, readme)
             } finally {

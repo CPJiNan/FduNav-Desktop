@@ -12,6 +12,7 @@ import {
 } from '../../../shared/plugins'
 import {ConfirmDialog} from '../ConfirmDialog'
 import {Icon} from '../Icon'
+import {GithubProxyDialog} from './GithubProxyDialog'
 import {emptyPluginState} from './runtime'
 import {PluginDocsButton} from './PluginReadme'
 import '../styles/plugins.css'
@@ -156,7 +157,8 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
     const [installer, setInstaller] = useState<'menu' | 'url' | null>(null)
     const [url, setUrl] = useState('')
-    const marketRequested = useRef(false)
+    const [showProxy, setShowProxy] = useState(false)
+    const marketRequest = useRef<Promise<Result<MarketState>> | null>(null)
     const [market, setMarket] = useState<MarketState | null>(null)
     const [marketError, setMarketError] = useState('')
     const [marketLoading, setMarketLoading] = useState(!!api)
@@ -405,28 +407,39 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             setMarketLoading(false)
             return
         }
-        marketRequested.current = true
+        const request = api.market(force)
+        marketRequest.current = request
         setMarketLoading(true)
         setMarketError('')
         try {
-            const result = await api.market(force)
+            const result = await request
+            if (marketRequest.current !== request) return
             if (result.ok) setMarket(result.data)
-            else {
-                marketRequested.current = false
-                setMarketError(result.error)
-            }
+            else setMarketError(result.error)
         } catch {
-            marketRequested.current = false
-            setMarketError('无法读取插件市场，请检查网络。')
+            if (marketRequest.current === request) setMarketError('无法读取插件市场，请检查网络。')
         } finally {
-            setMarketLoading(false)
+            if (marketRequest.current === request) {
+                marketRequest.current = null
+                setMarketLoading(false)
+            }
         }
     }
 
     useEffect(() => {
-        if (tab !== 'market' || marketRequested.current) return
+        if (tab !== 'market' || market || marketRequest.current) return
         void loadMarket(true)
     }, [tab])
+
+    function closeProxy(changed = false) {
+        setShowProxy(false)
+        if (!changed) return
+        marketRequest.current = null
+        setMarket(null)
+        setMarketError('')
+        setUpdates([])
+        if (tab === 'market') void loadMarket(true)
+    }
 
     function installMarket(id: string) {
         if (!api) return
@@ -509,6 +522,10 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                 <button type="button" className="secondary-button"
                         disabled={blocked || !updateApi || !installedReady || !state.installed.length}
                         onClick={checkUpdates}>{checking ? '检查中…' : '检查更新'}</button>
+                <button type="button" className="secondary-button" disabled={blocked || !updateApi}
+                        aria-haspopup="dialog" onClick={() => setShowProxy(true)}>
+                    <Icon name="settings"/>Github 代理
+                </button>
                 <button type="button" className="secondary-button" disabled={blocked}
                         onClick={() => void refresh()}><Icon
                     name="refresh"/>{working && !downloading && !loading && !checking ? '刷新中…' : '刷新'}
@@ -771,6 +788,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                 </>)}
             </div>
         </div>
+        {showProxy && updateApi && <GithubProxyDialog api={updateApi} onClose={closeProxy}/>}
         {installer === 'url' && <div className="plugins-install-backdrop" onMouseDown={event => {
             if (event.target === event.currentTarget) cancelUrlInstall()
         }}>

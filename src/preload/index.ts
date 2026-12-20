@@ -399,6 +399,9 @@ if (widgetPermissions.has('tasks')) widgetServices.tasks = {
 } satisfies Pick<PluginTasksAPI, 'start' | 'list' | 'get' | 'cancel'>
 if (!widgetRenderer) {
     const pluginUpdates: PluginUpdatesAPI = {
+        getGithubProxy: () => ipcRenderer.invoke('plugins:get-github-proxy'),
+        testGithubProxy: proxy => ipcRenderer.invoke('plugins:test-github-proxy', proxy),
+        setGithubProxy: proxy => ipcRenderer.invoke('plugins:set-github-proxy', proxy),
         checkUpdates: force => ipcRenderer.invoke('plugins:check-updates', force === true),
         updatePlugin: (id, version) => ipcRenderer.invoke('plugins:update', {id, version})
     }

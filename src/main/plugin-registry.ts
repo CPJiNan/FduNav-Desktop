@@ -2,7 +2,10 @@ import {parseRelease, PluginUpdates} from './plugin-update'
 import {rm} from 'node:fs/promises'
 import {net} from 'electron'
 import {awaitWithAbort} from './abortable'
-import type {MarketEntry, MarketState, PluginDownloadProgress, PluginReadme} from '../shared/plugins'
+import {
+    githubProxies, type MarketEntry, type MarketState, type PluginDownloadProgress, type PluginReadme
+} from '../shared/plugins'
+import {repository} from './app-update'
 import {downloadPluginArchive} from './plugin-download'
 import {isPluginId} from './plugin-manifest'
 import {repositoryReadme} from './plugin-readme'
@@ -18,6 +21,32 @@ const starFailureCacheMs = 2 * 60 * 1000
 const githubRequestsPerHour = 60
 
 type Request = (url: string, init?: RequestInit) => Promise<Response>
+
+export function githubUrl(url: string, proxy: string) {
+    return proxy === githubProxies[0] ? url : `${proxy}/${url}`
+}
+
+export function validateGithubDownload(url: URL, downloadUrl: string) {
+    if (url.protocol !== 'https:' || url.username || url.password) throw new Error('插件下载地址无效。')
+    if (url.href === downloadUrl) return
+    if (url.port || !['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(url.hostname)) {
+        throw new Error('插件包下载来源无效。')
+    }
+}
+
+export async function testGithubProxy(proxy: string) {
+    const url = githubUrl(`${repository}.git/info/refs?service=git-upload-pack`, proxy)
+    const start = performance.now()
+    const response = await net.fetch(url, {
+        credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000)
+    })
+    const elapsed = Math.round(performance.now() - start)
+    await response.body?.cancel().catch(() => undefined)
+    if (!response.ok || !response.headers.get('content-type')?.startsWith('application/x-git-upload-pack-advertisement')) {
+        throw new Error('无法连接 GitHub 仓库。')
+    }
+    return elapsed
+}
 
 async function readLimited(response: Response, limit: number, message: string): Promise<string> {
     const length = Number(response.headers.get('content-length') ?? 0)
@@ -97,11 +126,16 @@ export class PluginRegistry {
     private githubWindow = {start: 0, count: 0}
 
     constructor(private store: PluginStore,
-                private options: { url?: string, request?: Request } = {}) {
+                private options: { url?: string, request?: Request, proxy?: string } = {}) {
+    }
+
+    get proxy() {
+        return this.options.proxy ?? githubProxies[0]
     }
 
     private get request(): Request {
-        return this.options.request ?? ((url, init) => net.fetch(url, init))
+        const request = this.options.request ?? ((url, init) => net.fetch(url, init))
+        return (url, init) => request(githubUrl(url, this.proxy), {...init, credentials: 'omit'})
     }
 
     private get url() {
@@ -232,17 +266,15 @@ export class PluginRegistry {
             version: string
         }) {
         signal.throwIfAborted()
+        const downloadUrl = githubUrl(assetUrl, this.proxy)
         const downloaded = await downloadPluginArchive({
-            url: assetUrl,
+            url: downloadUrl,
             source: 'market',
             signal,
             onProgress,
             validateFinalUrl: url => {
-                if (url.protocol !== 'https:') throw new Error('插件下载地址必须使用 HTTPS。')
-                if (update && (url.port || url.username || url.password ||
-                    !['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(url.hostname))) {
-                    throw new Error('更新包下载来源无效。')
-                }
+                if (update || downloadUrl !== assetUrl) validateGithubDownload(url, downloadUrl)
+                else if (url.protocol !== 'https:') throw new Error('插件下载地址必须使用 HTTPS。')
             }
         })
         try {

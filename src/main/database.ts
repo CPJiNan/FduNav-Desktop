@@ -8,6 +8,7 @@ import type {Compaction} from './chat-context'
 import {type AdditionalLlmPrompts, readAdditionalLlmPrompts} from '../shared/llm-prompts'
 import {defaultLlmResponseLimitMiB, isLlmResponseLimitMiB} from '../shared/llm'
 import type {Theme} from '../shared/accounts'
+import {githubProxies, normalizeGithubProxy} from '../shared/plugins'
 import {validWidgetBounds, type WidgetPreferences} from '../shared/plugin-widgets'
 import {type CloseAction, isCloseAction, normalizeSidebarItems, type SidebarItem} from '../shared/general-settings'
 import {
@@ -915,6 +916,16 @@ export class AppDatabase {
     getCloseAction(): CloseAction {
         const value = this.db.prepare("SELECT value FROM preferences WHERE key = 'close_action'").get()?.value
         return isCloseAction(value) ? value : 'tray'
+    }
+
+    getGithubProxy() {
+        const value = this.db.prepare("SELECT value FROM preferences WHERE key = 'github_proxy'").get()?.value
+        return normalizeGithubProxy(value) ?? githubProxies[0]
+    }
+
+    setGithubProxy(proxy: string) {
+        this.db.prepare("INSERT INTO preferences (key, value) VALUES ('github_proxy', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+            .run(proxy)
     }
 
     getPluginWidgetPreferences(pluginId: string, id: string): WidgetPreferences | null {

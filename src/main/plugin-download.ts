@@ -13,6 +13,7 @@ const progressIntervalMs = 120
 
 export interface PluginDownloadOptions {
     url: string
+    omitCredentials?: boolean
     source: PluginDownloadProgress['source']
     signal?: AbortSignal
     onProgress?: (progress: PluginDownloadProgress) => void
@@ -130,7 +131,10 @@ async function downloadOnce(options: PluginDownloadOptions, attempt: number): Pr
     try {
         resetIdle()
         emit(true)
-        response = await net.fetch(options.url, {redirect: 'follow', signal})
+        response = await net.fetch(options.url, {
+            redirect: 'follow', signal,
+            ...(options.source === 'market' || options.omitCredentials ? {credentials: 'omit'} : {})
+        })
         resetIdle()
         const validated = validateDownload(response, options)
         total = validated.total
