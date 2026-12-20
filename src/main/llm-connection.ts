@@ -9,6 +9,13 @@ export interface Connection {
     responseLimitMiB: number
 }
 
+export interface LlmUsage {
+    promptTokens: number | null;
+    completionTokens: number | null;
+    cacheHitTokens: number | null;
+    cacheMissTokens: number | null
+}
+
 export type ChatContentPart = {type: 'text'; text: string} | {type: 'image_url'; image_url: {url: string}}
 
 export interface ChatMessage {
@@ -35,15 +42,31 @@ export interface ChatTool {
     function: { name: string; description: string; parameters: Record<string, unknown> }
 }
 
+export function readUsage(value: unknown): LlmUsage {
+    const v = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+    const count = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null
+    return {
+        promptTokens: count(v.prompt_tokens), completionTokens: count(v.completion_tokens),
+        cacheHitTokens: count(v.prompt_cache_hit_tokens), cacheMissTokens: count(v.prompt_cache_miss_tokens)
+    }
+}
+
 export async function completeLlm(connection: Connection, messages: ChatMessage[], signal: AbortSignal,
-                                  request: typeof fetch = fetch): Promise<string> {
-    const data = await requestLlmJson(connection, '/chat/completions', {
-        method: 'POST', body: JSON.stringify({model: connection.model, messages, stream: false}),
-    }, request, 60_000, signal)
-    const payload = data as { error?: unknown; choices?: { message?: { content?: unknown } }[] } | null
-    const content = Array.isArray(payload?.choices) ? payload.choices[0]?.message?.content : undefined
-    if (payload?.error || typeof content !== 'string' || !content.trim()) throw new Error('模型未返回有效内容。')
-    return content
+                                  request: typeof fetch = fetch, onUsage?: (usage: LlmUsage, elapsedMs: number) => void): Promise<string> {
+    const started = performance.now()
+    let usage: unknown
+    try {
+        const data = await requestLlmJson(connection, '/chat/completions', {
+            method: 'POST', body: JSON.stringify({model: connection.model, messages, stream: false}),
+        }, request, 60_000, signal)
+        const payload = data as { error?: unknown; usage?: unknown; choices?: { message?: { content?: unknown } }[] } | null
+        usage = payload?.usage
+        const content = Array.isArray(payload?.choices) ? payload.choices[0]?.message?.content : undefined
+        if (payload?.error || typeof content !== 'string' || !content.trim()) throw new Error('模型未返回有效内容。')
+        return content
+    } finally {
+        onUsage?.(readUsage(usage), performance.now() - started)
+    }
 }
 
 function statusError(status: number): string {

@@ -12,7 +12,7 @@ import type {registerNoticeHandlers} from './notices'
 import type {registerCalendarHandlers} from './calendar'
 import type {registerTodoHandlers} from './todos'
 import type {MailService} from './mail-service'
-import {type Connection, type ToolChatMessage} from './llm-connection'
+import {type Connection, type LlmUsage, type ToolChatMessage} from './llm-connection'
 import {abortError, awaitWithAbort} from './abortable'
 import {streamLlmWithTools} from './llm-stream'
 import {
@@ -411,7 +411,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
                     patchDetails(event, {rawResponseRefs: [...current.rawResponseRefs ?? [], db.saveChatPayload(scope(user), redactTrace(response, secrets))]})
                 },
             })
-            const onUsage = (usage: import('./llm-stream').LlmUsage, elapsedMs: number) => {
+            const onUsage = (usage: LlmUsage, elapsedMs: number) => {
                 if (usage.promptTokens && usage.promptTokens > 0) lastPromptTokens = usage.promptTokens
                 const event = record('usage', '模型用量与耗时', {
                     ...usage,
@@ -1468,7 +1468,7 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
             db.clearChatContextUpdates(scope(user));
             db.clearResearchSources(scope(user));
             memoryCarry.delete(scope(user));
-            db.clearLlmUsage(scope(user))
+            db.archiveChatUsage(user, scope(user))
         });
         publish(user);
         return snapshot(user)

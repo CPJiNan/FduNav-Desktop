@@ -14,7 +14,7 @@ import type {registerWeatherHandlers} from './weather'
 import type {LlmSettingsService} from './llm-settings'
 import {awaitWithAbort} from './abortable'
 import {selectMemories} from '../shared/memory'
-import {completeLlm} from './llm-connection'
+import {completeLlm, type LlmUsage} from './llm-connection'
 import type {Result} from '../shared/accounts'
 import {calendarOccurrences, localToday, timeLabel} from '../shared/calendar'
 import {dateAfter, validDate} from '../shared/timetable'
@@ -555,6 +555,13 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                 const connection = await awaitWithAbort(llm.getConnection(), signal)
                 try {
                     const requestSignal = AbortSignal.any([signal, llm.getRequestSignal()])
+                    const onUsage = (usage: LlmUsage, elapsedMs: number) => {
+                        try {
+                            db.recordLlmUsage(user, null, connection.model, usage, elapsedMs)
+                        } catch {
+                            statuses.push('日报模型用量记录失败。')
+                        }
+                    }
 
                     const ask = async (prompt: string, data: unknown) => {
                         check()
@@ -562,7 +569,7 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                         const raw = await awaitWithAbort(complete(connection, [{role: 'system', content: prompt}, {
                             role: 'user',
                             content: JSON.stringify({profile, data})
-                        }], requestSignal), requestSignal)
+                        }], requestSignal, fetch, onUsage), requestSignal)
                         check()
                         return JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')) as unknown
                     }

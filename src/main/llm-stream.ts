@@ -1,14 +1,7 @@
-import {type ChatTool, type Connection, llmUrl, type ToolCall, type ToolChatMessage} from './llm-connection.ts'
+import {type ChatTool, type Connection, type LlmUsage, llmUrl, readUsage, type ToolCall, type ToolChatMessage} from './llm-connection.ts'
 import {abortError} from './abortable.ts'
 
 const maxStoredRawChars = 1024 * 1024
-
-export interface LlmUsage {
-    promptTokens: number | null;
-    completionTokens: number | null;
-    cacheHitTokens: number | null;
-    cacheMissTokens: number | null
-}
 
 export interface StreamOptions {
     request?: typeof fetch
@@ -33,15 +26,6 @@ function finishMessage(reason: string | null): string {
     if (reason === 'length') return '回答达到长度上限，已截断，可以让我分段继续。'
     if (reason === 'content_filter') return '模型因内容策略中断了回答。'
     return '模型输出未正常结束，已保留前半段回答，可以重试。'
-}
-
-export function readUsage(value: unknown): LlmUsage {
-    const v = value && typeof value === 'object' ? value as Record<string, unknown> : {}
-    const count = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null
-    return {
-        promptTokens: count(v.prompt_tokens), completionTokens: count(v.completion_tokens),
-        cacheHitTokens: count(v.prompt_cache_hit_tokens), cacheMissTokens: count(v.prompt_cache_miss_tokens)
-    }
 }
 
 export function validateAssistant(content: unknown, calls: unknown, reasoning?: unknown): Extract<ToolChatMessage, {
@@ -81,7 +65,7 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 export async function streamLlmWithTools(connection: Connection, messages: ToolChatMessage[], tools: ChatTool[],
                                          enabledSignal: AbortSignal, options: StreamOptions = {}) {
     const started = performance.now()
-    let usage: LlmUsage = {promptTokens: null, completionTokens: null, cacheHitTokens: null, cacheMissTokens: null}
+    let usage = readUsage(null)
     let idle: ReturnType<typeof setTimeout> | undefined
     let controller = new AbortController()
     const resetIdle = () => {
