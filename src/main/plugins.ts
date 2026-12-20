@@ -169,9 +169,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         try {
             const url = new URL(request.url)
             if (isPluginId(url.hostname) && !url.port && !url.username && !url.password && url.pathname.startsWith('/__media/')) {
-                const active = store.snapshot(false).installed.some(item => item.manifest.id === url.hostname && item.enabled)
-                if (!active) return new Response(null, {status: 404})
-                return await serveMedia(request, url, accounts)
+                const plugin = store.snapshot(false).installed.find(item => item.manifest.id === url.hostname && item.enabled)
+                if (!plugin) return new Response(null, {status: 404})
+                return await serveMedia(request, url, accounts, plugin.manifest.hostPermissions ?? [])
             }
             const file = isPluginId(url.hostname) && !url.port && !url.username && !url.password
                 ? await store.asset(url.hostname, decodeURIComponent(url.pathname.slice(1))) : null
