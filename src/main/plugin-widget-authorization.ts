@@ -53,35 +53,53 @@ export function asRecord(input: unknown): Record<string, unknown> | undefined {
     return input !== null && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : undefined
 }
 
+const ownedChannels = new Set(['plugins:native-helper', 'plugins:widgets', 'plugins:llm-generate', 'plugins:access'])
+const llmDraftChannels = new Set(['llm:save', 'llm:test', 'llm:models'])
+const taskChannels = new Set(['plugins:tasks.list', 'plugins:tasks.get', 'plugins:tasks.cancel', 'plugins:tasks.start'])
+
+function authorizeService(manifest: PluginManifest, locked: boolean, channel: string, input: unknown): boolean {
+    if (llmDraftChannels.has(channel) && input !== null && typeof input === 'object' &&
+        ('profileId' in input || 'profileName' in input)) return false
+    if (channel === 'plugins:get' && input === true) return false
+    const permission = permissions.get(channel)
+    return permission !== undefined && manifest.permissions.includes(permission) && (!locked || readChannels.has(channel))
+}
+
+function authorizeOwnedAction(manifest: PluginManifest, locked: boolean, channel: string, action: string): boolean {
+    if (channel === 'plugins:native-helper') {
+        return !locked && manifest.permissions.includes('widgets') && (action === 'status' || action === 'wake')
+    }
+    if (channel === 'plugins:widgets') {
+        return manifest.permissions.includes('widgets') &&
+            (widgetReads.has(action) || !locked && widgetWrites.has(action))
+    }
+    if (channel === 'plugins:llm-generate') {
+        return manifest.permissions.includes('llmGenerate') && llmActions.has(action) &&
+            (!locked || action === 'status' || action === 'cancel')
+    }
+    if (channel === 'plugins:access') {
+        return accessActions.has(action) &&
+            (!locked || action === 'net.abort' || action === 'browser.close' || action === 'auth.status')
+    }
+    return false
+}
+
 export function authorizeWidgetChannel(manifest: PluginManifest, locked: boolean, channel: string, input: unknown): boolean {
     if (channel === 'plugins:widget-context') return true
     const value = asRecord(input)
     const owned = value?.pluginId === manifest.id
     const action = value?.action
-    if (channel === 'plugins:native-helper') {
-        return !locked && owned && manifest.permissions.includes('widgets') &&
-            (action === 'status' || action === 'wake') && Object.keys(value).length === 2
-    }
-    if (channel === 'plugins:widgets') {
-        return owned && manifest.permissions.includes('widgets') && typeof action === 'string' &&
-            (widgetReads.has(action) || !locked && widgetWrites.has(action))
-    }
-    if (channel === 'plugins:llm-generate') {
-        return owned && manifest.permissions.includes('llmGenerate') && typeof action === 'string' && llmActions.has(action) &&
-            (!locked || action === 'status' || action === 'cancel')
-    }
-    if (channel === 'plugins:access') {
-        return owned && typeof action === 'string' && accessActions.has(action) &&
-            (!locked || action === 'net.abort' || action === 'browser.close' || action === 'auth.status')
-    }
     if (storageReads.has(channel) || storageWrites.has(channel)) {
         return value?.id === manifest.id && (!locked || storageReads.has(channel))
     }
-    if (channel === 'plugins:tasks.list' || channel === 'plugins:tasks.get' || channel === 'plugins:tasks.cancel' || channel === 'plugins:tasks.start') {
+    if (taskChannels.has(channel)) {
         return manifest.permissions.includes('tasks') && (channel === 'plugins:tasks.list' ? input === manifest.id : owned) &&
             (!locked || channel !== 'plugins:tasks.start')
     }
-    if (channel === 'plugins:get' && input === true) return false
-    const permission = permissions.get(channel)
-    return permission !== undefined && manifest.permissions.includes(permission) && (!locked || readChannels.has(channel))
+    if (ownedChannels.has(channel)) {
+        if (!owned || typeof action !== 'string') return false
+        if (channel === 'plugins:native-helper' && Object.keys(value).length !== 2) return false
+        return authorizeOwnedAction(manifest, locked, channel, action)
+    }
+    return authorizeService(manifest, locked, channel, input)
 }

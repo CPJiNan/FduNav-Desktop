@@ -6,7 +6,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {createHash, randomUUID} from 'node:crypto'
 import type {Compaction} from './chat-context'
 import {type AdditionalLlmPrompts, readAdditionalLlmPrompts} from '../shared/llm-prompts'
-import {defaultLlmResponseLimitMiB, isLlmResponseLimitMiB} from '../shared/llm'
+import {defaultLlmResponseLimitMiB, isLlmResponseLimitMiB, type LlmProfiles, validLlmProfileId} from '../shared/llm'
 import type {Theme} from '../shared/accounts'
 import {githubProxies, normalizeGithubProxy} from '../shared/plugins'
 import {validWidgetBounds, type WidgetPreferences} from '../shared/plugin-widgets'
@@ -185,10 +185,10 @@ export class AppDatabase {
                 PRIMARY KEY (username, source_id, url),
                 FOREIGN KEY (source_id, url) REFERENCES notices (source_id, url) ON DELETE CASCADE
             );
-            CREATE TABLE IF NOT EXISTS llm_settings (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
+            CREATE TABLE IF NOT EXISTS llm_profiles (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE,
                 base_url TEXT NOT NULL, model TEXT NOT NULL, api_key BLOB,
-                summary_prompt TEXT NOT NULL DEFAULT ''
+                response_limit_mib INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS notice_summary_cache (
                 source_id TEXT NOT NULL,
@@ -233,6 +233,20 @@ export class AppDatabase {
             );
         `)
         this.db.exec('PRAGMA foreign_keys = ON;')
+        if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='llm_settings'").get()) {
+            this.transaction(() => {
+                const id = randomUUID()
+                const limit = Number(this.db.prepare("SELECT value FROM preferences WHERE key='llm_response_limit_mib'").get()?.value)
+                const inserted = this.db.prepare(`INSERT INTO llm_profiles (id, name, base_url, model, api_key, response_limit_mib)
+                    SELECT ?, '默认配置', base_url, model, api_key, ? FROM llm_settings WHERE id = 1`)
+                    .run(id, isLlmResponseLimitMiB(limit) ? limit : defaultLlmResponseLimitMiB)
+                if (inserted.changes) {
+                    this.activateLlmProfile(id)
+                    this.db.exec("INSERT OR REPLACE INTO preferences SELECT 'llm_summary_prompt', summary_prompt FROM llm_settings WHERE id = 1")
+                }
+                this.db.exec("DELETE FROM preferences WHERE key='llm_response_limit_mib'; DROP TABLE llm_settings")
+            })
+        }
         this.initializeSources()
     }
 
@@ -665,21 +679,52 @@ export class AppDatabase {
             .run(username, id, remindAt)
     }
 
-    getLlmSettings(): SavedLlmSettings | null {
-        const saved = this.db.prepare('SELECT base_url AS baseUrl, model, api_key AS encryptedApiKey, summary_prompt AS summaryPrompt FROM llm_settings WHERE id = 1')
-            .get() as unknown as SavedLlmSettings | undefined
-        if (!saved) return null
+    activeLlmProfileId(): string | null {
+        const id = this.db.prepare("SELECT value FROM preferences WHERE key='llm_active_profile_id'").get()?.value
+        if (id === undefined) return null
+        if (!validLlmProfileId(id)) throw new Error('当前配置标识无效。')
+        return id
+    }
+
+    listLlmProfiles(): LlmProfiles {
+        const rows = this.db.prepare(`SELECT id, name, base_url, model, response_limit_mib,
+            length(api_key) > 0 AS has_key FROM llm_profiles ORDER BY rowid`).all()
+        const profiles = rows.map(row => {
+            const {id, name, base_url: baseUrl, model, response_limit_mib: responseLimitMiB} = row
+            if (!validLlmProfileId(id) || typeof name !== 'string' || typeof baseUrl !== 'string' ||
+                typeof model !== 'string' || !isLlmResponseLimitMiB(responseLimitMiB)) throw new Error('配置数据无效。')
+            return {id, name, baseUrl, model, responseLimitMiB, hasApiKey: row.has_key === 1}
+        })
+        return {profiles, activeProfileId: this.activeLlmProfileId()}
+    }
+
+    activateLlmProfile(id: string) {
+        if (!this.db.prepare('SELECT 1 FROM llm_profiles WHERE id = ?').get(id)) throw new Error('配置不存在。')
+        this.db.prepare("INSERT OR REPLACE INTO preferences (key, value) VALUES ('llm_active_profile_id', ?)").run(id)
+    }
+
+    removeLlmProfile(id: string) {
+        if (id === this.activeLlmProfileId()) throw new Error('请先启用另一套配置。')
+        if (!this.db.prepare('DELETE FROM llm_profiles WHERE id = ?').run(id).changes) throw new Error('配置不存在。')
+    }
+
+    getLlmSettings(id = this.activeLlmProfileId()): SavedLlmSettings | null {
+        if (id === null) return null
+        const row = this.db.prepare('SELECT base_url, model, api_key, response_limit_mib FROM llm_profiles WHERE id = ?').get(id)
+        if (!row) throw new Error('配置不存在，请重新选择。')
+        const {base_url: baseUrl, model, api_key: encryptedApiKey, response_limit_mib: responseLimitMiB} = row
+        const summaryPrompt = this.db.prepare("SELECT value FROM preferences WHERE key='llm_summary_prompt'").get()?.value
+        if (typeof baseUrl !== 'string' || typeof model !== 'string' || typeof summaryPrompt !== 'string' ||
+            !isLlmResponseLimitMiB(responseLimitMiB) || (encryptedApiKey !== null && !(encryptedApiKey instanceof Uint8Array))) {
+            throw new Error('配置数据无效。')
+        }
         let prompts: unknown
         try {
             prompts = JSON.parse(String(this.db.prepare("SELECT value FROM preferences WHERE key = 'llm_prompts'").get()?.value ?? 'null'))
         } catch {
+            throw new Error('提示词数据无效。')
         }
-        const stored = Number(this.db.prepare("SELECT value FROM preferences WHERE key = 'llm_response_limit_mib'").get()?.value)
-        return {
-            ...saved,
-            ...readAdditionalLlmPrompts(prompts),
-            responseLimitMiB: isLlmResponseLimitMiB(stored) ? stored : defaultLlmResponseLimitMiB
-        }
+        return {baseUrl, model, encryptedApiKey, responseLimitMiB, summaryPrompt, ...readAdditionalLlmPrompts(prompts)}
     }
 
     getLlmEnabled(): boolean {
@@ -691,14 +736,19 @@ export class AppDatabase {
             .run(JSON.stringify(enabled))
     }
 
-    saveLlmSettings(value: SavedLlmSettings) {
-        this.db.exec('SAVEPOINT save_llm_settings')
-        try {
-            this.db.prepare(`INSERT INTO llm_settings (id, base_url, model, api_key, summary_prompt)
-                             VALUES (1, ?, ?, ?, ?) ON CONFLICT(id) DO
-            UPDATE SET base_url = excluded.base_url, model = excluded.model, api_key = excluded.api_key,
-                summary_prompt = excluded.summary_prompt`)
-                .run(value.baseUrl, value.model, value.encryptedApiKey, value.summaryPrompt)
+    saveLlmSettings(value: SavedLlmSettings, id: string | null, name: string) {
+        this.transaction(() => {
+            const target = id ?? randomUUID()
+            if (this.db.prepare('SELECT 1 FROM llm_profiles WHERE name = ? AND id <> ?').get(name, target)) {
+                throw new Error('配置名称已存在，请更换名称。')
+            }
+            this.db.prepare(`INSERT INTO llm_profiles (id, name, base_url, model, api_key, response_limit_mib)
+                VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name,
+                base_url = excluded.base_url, model = excluded.model, api_key = excluded.api_key,
+                response_limit_mib = excluded.response_limit_mib`)
+                .run(target, name, value.baseUrl, value.model, value.encryptedApiKey, value.responseLimitMiB)
+            if (this.activeLlmProfileId() === null) this.activateLlmProfile(target)
+            this.db.prepare("INSERT OR REPLACE INTO preferences (key, value) VALUES ('llm_summary_prompt', ?)").run(value.summaryPrompt)
             const {
                 chatPrompt,
                 connectionTestPrompt,
@@ -716,14 +766,7 @@ export class AppDatabase {
                     dailyInstructions,
                     toolDescriptions
                 }))
-            this.db.prepare("INSERT INTO preferences (key, value) VALUES ('llm_response_limit_mib', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-                .run(String(value.responseLimitMiB))
-            this.db.exec('RELEASE save_llm_settings')
-        } catch (error) {
-            this.db.exec('ROLLBACK TO save_llm_settings')
-            this.db.exec('RELEASE save_llm_settings')
-            throw error
-        }
+        })
     }
 
     getAccount(): SavedAccount | null {

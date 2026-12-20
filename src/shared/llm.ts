@@ -2,7 +2,6 @@ import {asciiControl} from './control-characters.ts'
 import type {Result} from './accounts'
 import {
     type AdditionalLlmPrompts,
-    type ChatToolName,
     dailyExtractPromptMaxLength,
     dailyGenerationPromptMaxLength,
     dailyInstructionsMaxLength,
@@ -38,7 +37,33 @@ export interface LlmSettings extends AdditionalLlmPrompts {
     summaryPrompt: string
 }
 
+export interface LlmProfile {
+    id: string
+    name: string
+    baseUrl: string
+    model: string
+    responseLimitMiB: number
+    hasApiKey: boolean
+}
+
+export interface LlmProfiles {
+    profiles: LlmProfile[]
+    activeProfileId: string | null
+}
+
+export interface LlmProfilesAPI extends Pick<LlmAPI, 'save' | 'test' | 'models'> {
+    listProfiles(): Promise<Result<LlmProfiles>>
+    activateProfile(id: string): Promise<Result<LlmSettings>>
+    removeProfile(id: string): Promise<Result<void>>
+}
+
+export function validLlmProfileId(id: unknown): id is string {
+    return typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id)
+}
+
 export interface LlmSettingsInput extends AdditionalLlmPrompts {
+    profileId?: string | null
+    profileName?: string
     baseUrl: string;
     model: string;
     responseLimitMiB?: number
@@ -73,44 +98,70 @@ export const emptyLlmSettings = (): LlmSettings => ({
     summaryPrompt: defaultSummaryPrompt
 })
 
-export function validateLlmSettings(input: unknown, requireModel = true): Result<LlmSettingsInput> {
-    if (!input || typeof input !== 'object' || Array.isArray(input)) return {ok: false, error: 'LLM 设置格式无效。'}
-    const value = input as Record<string, unknown>
-    for (const [prompt, label, max] of [
-        [value.chatPrompt, '聊天提示词', 8000],
-        [value.connectionTestPrompt, '测试连接提示词', 8000],
-        [value.dailyExtractPrompt, '日报提取提示词', dailyExtractPromptMaxLength],
-        [value.dailyGenerationPrompt, '日报生成提示词', dailyGenerationPromptMaxLength],
+function isSettingsRecord(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function parseProfileTarget(value: Record<string, unknown>): Result<Pick<LlmSettingsInput, 'profileId' | 'profileName'>> {
+    const {profileId, profileName} = value
+    if (profileId !== undefined && profileId !== null && !validLlmProfileId(profileId)) {
+        return {ok: false, error: '配置标识无效。'}
+    }
+    if (profileName !== undefined && (typeof profileName !== 'string' || profileName.length > 64 ||
+        asciiControl.test(profileName))) return {ok: false, error: '配置名称无效，最多 64 个字符。'}
+    return {
+        ok: true, data: {
+            ...(profileId === undefined ? {} : {profileId}),
+            ...(profileName === undefined ? {} : {profileName: profileName.trim()})
+        }
+    }
+}
+
+function parseLlmPrompts(value: Record<string, unknown>): Result<AdditionalLlmPrompts & {summaryPrompt: string}> {
+    const prompts = defaultAdditionalLlmPrompts()
+    for (const [key, label, max] of [
+        ['chatPrompt', '聊天提示词', 8000],
+        ['connectionTestPrompt', '测试连接提示词', 8000],
+        ['dailyExtractPrompt', '日报提取提示词', dailyExtractPromptMaxLength],
+        ['dailyGenerationPrompt', '日报生成提示词', dailyGenerationPromptMaxLength],
     ] as const) {
+        const prompt: unknown = Object.getOwnPropertyDescriptor(value, key)?.value
         if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > max) {
             return {ok: false, error: `请输入${label}（最多 ${max} 个字符）。`}
         }
+        Object.assign(prompts, {[key]: prompt.trim()})
     }
     if (typeof value.dailyInstructions !== 'string' || value.dailyInstructions.length > dailyInstructionsMaxLength) {
         return {ok: false, error: `日报生成要求最多 ${dailyInstructionsMaxLength} 个字符。`}
     }
-    if (!value.toolDescriptions || typeof value.toolDescriptions !== 'object' || Array.isArray(value.toolDescriptions)) {
+    if (!isSettingsRecord(value.toolDescriptions)) {
         return {ok: false, error: '工具提示词格式无效。'}
     }
-    const descriptions = value.toolDescriptions as Record<string, unknown>
-    const toolDescriptions = {} as Record<ChatToolName, string>
-    for (const key of Object.keys(defaultToolDescriptions) as ChatToolName[]) {
-        const description: unknown = Object.getOwnPropertyDescriptor(descriptions, key)?.value
+    for (const key of Object.keys(defaultToolDescriptions)) {
+        const description: unknown = Object.getOwnPropertyDescriptor(value.toolDescriptions, key)?.value
         if (typeof description !== 'string' || !description.trim() || description.length > 2000) {
             return {ok: false, error: `请输入 ${key} 的工具提示词（最多 2000 个字符）。`}
         }
-        toolDescriptions[key] = description.trim()
+        Object.assign(prompts.toolDescriptions, {[key]: description.trim()})
     }
     if (typeof value.summaryPrompt !== 'string' || !value.summaryPrompt.trim() ||
         value.summaryPrompt.length > summaryPromptMaxLength) {
         return {ok: false, error: `请输入摘要提示词（最多 ${summaryPromptMaxLength} 个字符）。`}
     }
-    if (typeof value.baseUrl !== 'string' || !value.baseUrl.trim() || value.baseUrl.length > 2048) {
+    return {
+        ok: true, data: {
+            ...prompts, summaryPrompt: value.summaryPrompt.trim(), dailyInstructions: value.dailyInstructions.trim()
+        }
+    }
+}
+
+function parseLlmBaseUrl(baseUrl: unknown): Result<string> {
+    if (typeof baseUrl !== 'string' || !baseUrl.trim() || baseUrl.length > 2048) {
         return {ok: false, error: '请输入有效的接口地址。'}
     }
     let url: URL
     try {
-        url = new URL(value.baseUrl.trim())
+        url = new URL(baseUrl.trim())
     } catch {
         return {ok: false, error: '请输入有效的接口地址。'}
     }
@@ -121,6 +172,26 @@ export function validateLlmSettings(input: unknown, requireModel = true): Result
     if (/\/(chat\/completions|responses)\/?$/i.test(url.pathname)) {
         return {ok: false, error: '填写的地址不应该带有 /chat/completions 或 /responses。'}
     }
+    return {ok: true, data: url.href.replace(/\/+$/, '')}
+}
+
+function parseApiKey(value: Record<string, unknown>): Result<Pick<LlmSettingsInput, 'apiKey' | 'clearApiKey'>> {
+    if (typeof value.apiKey !== 'string' || value.apiKey.length > 4096 || asciiControl.test(value.apiKey) ||
+        typeof value.clearApiKey !== 'boolean' || (value.clearApiKey && value.apiKey.trim())) {
+        return {ok: false, error: 'API Key 设置无效。'}
+    }
+    return {ok: true, data: {apiKey: value.apiKey.trim(), clearApiKey: value.clearApiKey}}
+}
+
+export function validateLlmSettings(input: unknown, requireModel = true): Result<LlmSettingsInput> {
+    if (!isSettingsRecord(input)) return {ok: false, error: 'LLM 设置格式无效。'}
+    const value = input
+    const target = parseProfileTarget(value)
+    if (!target.ok) return target
+    const prompts = parseLlmPrompts(value)
+    if (!prompts.ok) return prompts
+    const url = parseLlmBaseUrl(value.baseUrl)
+    if (!url.ok) return url
     if (typeof value.model !== 'string' || (requireModel && !value.model.trim()) || value.model.length > 200 || asciiControl.test(value.model)) {
         return {ok: false, error: '请输入有效的模型名称（最多 200 个字符）。'}
     }
@@ -134,20 +205,14 @@ export function validateLlmSettings(input: unknown, requireModel = true): Result
         }
         responseLimitMiB = value.responseLimitMiB
     }
-    if (typeof value.apiKey !== 'string' || value.apiKey.length > 4096 || asciiControl.test(value.apiKey) ||
-        typeof value.clearApiKey !== 'boolean' || (value.clearApiKey && value.apiKey.trim())) {
-        return {ok: false, error: 'API Key 设置无效。'}
-    }
+    const key = parseApiKey(value)
+    if (!key.ok) return key
     return {
         ok: true, data: {
-            baseUrl: url.href.replace(/\/+$/, ''), model: value.model.trim(),
+            ...target.data, ...prompts.data,
+            baseUrl: url.data, model: value.model.trim(),
             ...(responseLimitMiB === undefined ? {} : {responseLimitMiB}),
-            apiKey: value.apiKey.trim(), clearApiKey: value.clearApiKey,
-            summaryPrompt: value.summaryPrompt.trim(), chatPrompt: (value.chatPrompt as string).trim(),
-            dailyExtractPrompt: (value.dailyExtractPrompt as string).trim(),
-            dailyGenerationPrompt: (value.dailyGenerationPrompt as string).trim(),
-            dailyInstructions: (value.dailyInstructions as string).trim(),
-            connectionTestPrompt: (value.connectionTestPrompt as string).trim(), toolDescriptions,
+            ...key.data
         }
     }
 }

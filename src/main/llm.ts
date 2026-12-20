@@ -1,13 +1,35 @@
 import type {RegisterBusinessHandler} from './business-handlers'
 import type {AppDatabase} from './database'
 import type {Result} from '../shared/accounts'
-import {type LlmConnectionTest, type LlmSettings, validateLlmSettings} from '../shared/llm'
+import {type LlmConnectionTest, type LlmSettings, type LlmProfiles, validateLlmSettings} from '../shared/llm'
 import {LlmSettingsService} from './llm-settings'
 import {fetchLlmModels, testLlmConnection} from './llm-connection'
 import {secureStorage} from './secure-storage'
 
 export function registerLlmHandlers(db: AppDatabase, register: RegisterBusinessHandler) {
     const service = new LlmSettingsService(db, secureStorage)
+    register('llm:list-profiles', (): Result<LlmProfiles> => {
+        try {
+            return {ok: true, data: service.listProfiles()}
+        } catch {
+            return {ok: false, error: '无法读取 LLM 配置列表。'}
+        }
+    }, 'renderer')
+    register('llm:activate-profile', (_event, id): Result<LlmSettings> => {
+        try {
+            return {ok: true, data: service.activateProfile(id)}
+        } catch {
+            return {ok: false, error: '无法启用配置，请刷新列表后重试。'}
+        }
+    }, 'renderer')
+    register('llm:remove-profile', (_event, id): Result<void> => {
+        try {
+            service.removeProfile(id)
+            return {ok: true, data: undefined}
+        } catch {
+            return {ok: false, error: '无法删除配置，请确认已启用其他配置。'}
+        }
+    }, 'renderer')
     register('llm:get', (_event): Result<LlmSettings> => {
         try {
             return {ok: true, data: service.get()}

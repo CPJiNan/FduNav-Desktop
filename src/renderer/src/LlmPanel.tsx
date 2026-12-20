@@ -1,14 +1,16 @@
-import {type FormEvent, type ReactNode, useEffect, useRef, useState} from 'react'
+import {type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState} from 'react'
 import {
     emptyLlmSettings,
     type LlmSettings,
+    type LlmProfiles,
+    type LlmProfile,
+    defaultLlmResponseLimitMiB,
     maxLlmResponseLimitMiB,
     minLlmResponseLimitMiB,
     summaryPromptMaxLength,
     validateLlmSettings
 } from '../../shared/llm'
 import {
-    type ChatToolName,
     dailyExtractPromptMaxLength,
     dailyGenerationPromptMaxLength,
     dailyInstructionsMaxLength,
@@ -21,9 +23,9 @@ import {WebSearchPanel} from './WebSearchPanel'
 import './styles/llm.css'
 
 const promptFields = [
-    {key: 'chatPrompt', label: '聊天提示词'},
-    {key: 'summaryPrompt', label: '通知摘要提示词'},
-    {key: 'connectionTestPrompt', label: '测试连接提示词'},
+    {key: 'chatPrompt', read: (value: LlmSettings) => value.chatPrompt, label: '聊天提示词'},
+    {key: 'summaryPrompt', read: (value: LlmSettings) => value.summaryPrompt, label: '通知摘要提示词'},
+    {key: 'connectionTestPrompt', read: (value: LlmSettings) => value.connectionTestPrompt, label: '测试连接提示词'},
 ] as const
 
 
@@ -53,6 +55,82 @@ function PromptSection({id, label, onReset, children}: {
     </section>
 }
 
+function profileChanged(selected: LlmProfile | undefined, profileName: string, settings: LlmSettings,
+                        apiKey: string, clearApiKey: boolean): boolean {
+    return profileName !== (selected?.name ?? '') || settings.baseUrl !== (selected?.baseUrl ?? '') ||
+        settings.model !== (selected?.model ?? '') || apiKey !== '' || clearApiKey ||
+        settings.responseLimitMiB !== (selected?.responseLimitMiB ?? defaultLlmResponseLimitMiB)
+}
+
+interface ProfileFieldsProps {
+    catalog: LlmProfiles
+    selected?: LlmProfile
+    profileName: string
+    changed: boolean
+    onSelect: (profile?: LlmProfile) => void
+    onRename: (name: string) => void
+    onManage: (action: 'activate' | 'remove') => Promise<void>
+}
+
+function ProfileFields({catalog, selected, profileName, changed, onSelect, onRename, onManage}: ProfileFieldsProps) {
+    return <>
+        <div className="llm-field">
+            <label htmlFor="llm-profile">API 配置</label>
+            <div className="llm-model-control">
+                <select id="llm-profile" value={selected?.id ?? ''} onChange={event => {
+                    if (changed && !window.confirm('放弃尚未保存的连接修改？')) return
+                    onSelect(catalog.profiles.find(item => item.id === event.target.value))
+                }}>
+                    {catalog.profiles.map(item => <option key={item.id} value={item.id}>
+                        {item.id === catalog.activeProfileId ? '使用中 · ' : ''}{item.name}
+                    </option>)}
+                    <option value="">＋ 新增配置</option>
+                </select>
+                {selected && selected.id !== catalog.activeProfileId && <>
+                    <button type="button" className="secondary-button" onClick={() => {
+                        void onManage('activate')
+                    }}>设为当前</button>
+                    <button type="button" className="secondary-button" onClick={() => {
+                        void onManage('remove')
+                    }}>删除</button>
+                </>}
+            </div>
+        </div>
+        <div className="llm-field">
+            <label htmlFor="llm-profile-name">配置名称</label>
+            <input id="llm-profile-name" required maxLength={64} value={profileName}
+                   placeholder="例如 DeepSeek 官方" onChange={event => {
+                       onRename(event.target.value)
+                   }}/>
+        </div>
+    </>
+}
+
+interface LlmStatusProps {
+    available: boolean
+    loaded: boolean
+    busy: boolean
+    testing: boolean
+    fetchingModels: boolean
+    testResult: string
+    error: string
+    onRetry: () => void
+}
+
+function LlmStatus({available, loaded, busy, testing, fetchingModels, testResult, error, onRetry}: LlmStatusProps) {
+    return <>
+        {!available && <p className="account-error" role="alert">LLM 设置服务不可用。</p>}
+        {busy && !loaded && <p className="llm-status" role="status">读取中…</p>}
+        {testing && <p className="llm-status" role="status">正在测试连接…</p>}
+        {fetchingModels && <p className="llm-status" role="status">正在获取模型…</p>}
+        {testResult && <p className="llm-status" role="status">{testResult}</p>}
+        {error && <div><p className="account-error" role="alert">{error}</p>
+            {!loaded && available && <button type="button" className="secondary-button" disabled={busy}
+                                       onClick={onRetry}>重试</button>}
+        </div>}
+    </>
+}
+
 export function LlmPanel({active}: { active: boolean }) {
     const [settings, setSettings] = useState<LlmSettings>(emptyLlmSettings)
     const [apiKey, setApiKey] = useState('')
@@ -69,17 +147,101 @@ export function LlmPanel({active}: { active: boolean }) {
     const requestVersion = useRef(0)
     const [retry, setRetry] = useState(0)
     const api = window.llm
+    const manager = window.llmProfiles
+    const [catalog, setCatalog] = useState<LlmProfiles>({profiles: [], activeProfileId: null})
+    const [profileId, setProfileId] = useState<string | null>(null)
+    const [profileName, setProfileName] = useState('')
+    const selected = catalog.profiles.find(item => item.id === profileId)
+    const current = catalog.profiles.find(item => item.id === catalog.activeProfileId)
+    const descriptions = new Map(Object.entries(settings.toolDescriptions))
+    const modelOptions = new Set(models)
+    if (settings.model) modelOptions.add(settings.model)
+    const changed = profileChanged(selected, profileName, settings, apiKey, clearApiKey)
+
+    const edited = useCallback(() => {
+        setError('')
+        setTestResult('')
+    }, [])
+
+    const selectProfile = useCallback((profile?: LlmProfile) => {
+        setProfileId(profile?.id ?? null)
+        setProfileName(profile?.name ?? '')
+        setSettings(value => ({
+            ...value, baseUrl: profile?.baseUrl ?? '', model: profile?.model ?? '',
+            responseLimitMiB: profile?.responseLimitMiB ?? defaultLlmResponseLimitMiB,
+            hasApiKey: profile?.hasApiKey ?? false
+        }))
+        setModels(null)
+        setApiKey('')
+        setClearApiKey(false)
+        edited()
+    }, [edited])
+
+    const draft = useCallback(() => {
+        const target = manager ? {profileId, profileName} : {}
+        return {...settings, apiKey, clearApiKey, ...target}
+    }, [manager, profileId, profileName, settings, apiKey, clearApiKey])
+
+    function confirmDestination(name: string, baseUrl: string) {
+        const destination = new URL(baseUrl).origin
+        return !current || new URL(current.baseUrl).origin === destination ||
+            window.confirm(`启用「${name}」后，后续聊天上下文、日报和摘要将发送至 ${destination}。确认切换？`)
+    }
+
+    async function manageProfile(action: 'activate' | 'remove') {
+        if (!manager || !selected || busy || toggling) return
+        const activating = action === 'activate'
+        if (activating && changed) {
+            setError('请先保存配置修改。')
+            return
+        }
+        if (activating && !confirmDestination(selected.name, selected.baseUrl)) return
+        if (!activating && !window.confirm(`删除「${selected.name}」及其已保存的密钥？`)) return
+        setBusy(true)
+        edited()
+        try {
+            if (activating) {
+                const result = await manager.activateProfile(selected.id)
+                if (!result.ok) {
+                    setError(result.error)
+                    return
+                }
+                setCatalog({...catalog, activeProfileId: selected.id})
+                setTestResult('已切换到「' + selected.name + '」。')
+            } else {
+                const result = await manager.removeProfile(selected.id)
+                if (!result.ok) {
+                    setError(result.error)
+                    return
+                }
+                setCatalog({...catalog, profiles: catalog.profiles.filter(item => item.id !== selected.id)})
+                selectProfile(current)
+            }
+        } catch {
+            setError('配置操作失败，请重新打开设置。')
+        } finally {
+            setBusy(false)
+        }
+    }
 
     useEffect(() => {
         if (!active || loaded || !api) return
         let cancelled = false
         setBusy(true)
         setError('')
-        void api.get().then(result => {
+        void Promise.all([api.get(), manager?.listProfiles()]).then(([result, list]) => {
             if (cancelled) return
             setBusy(false)
+            if (list && !list.ok) {
+                setError(list.error)
+                return
+            }
             if (result.ok) {
-                setSettings({...emptyLlmSettings(), ...result.data});
+                setSettings({...emptyLlmSettings(), ...result.data})
+                if (list) {
+                    setCatalog(list.data)
+                    selectProfile(list.data.profiles.find(item => item.id === list.data.activeProfileId))
+                }
                 setLoaded(true)
             } else setError(result.error)
         }).catch(() => {
@@ -91,18 +253,7 @@ export function LlmPanel({active}: { active: boolean }) {
         return () => {
             cancelled = true
         }
-    }, [active, loaded, api, retry])
-
-    useEffect(() => {
-        if (!active || !loaded || !settings.enabled || busy || toggling || initialModelsRequested.current) return
-        initialModelsRequested.current = true
-        if (settings.baseUrl) void loadModels()
-    }, [active, loaded, settings.enabled, busy, toggling])
-
-    function edited() {
-        setError('');
-        setTestResult('')
-    }
+    }, [active, loaded, api, manager, retry, selectProfile])
 
     async function toggleEnabled() {
         if (!api || !loaded || toggling) return
@@ -130,10 +281,10 @@ export function LlmPanel({active}: { active: boolean }) {
         }
     }
 
-    async function loadModels() {
+    const loadModels = useCallback(async () => {
         if (!api || busy || toggling || !loaded || !settings.enabled) return
         edited()
-        const result = validateLlmSettings({...settings, apiKey, clearApiKey}, false)
+        const result = validateLlmSettings(draft(), false)
         if (!result.ok) {
             setError(result.error);
             return
@@ -142,11 +293,10 @@ export function LlmPanel({active}: { active: boolean }) {
         setFetchingModels(true)
         const version = ++requestVersion.current
         try {
-            const response = await api.models(result.data)
+            const response = await (manager ?? api).models(result.data)
             if (version !== requestVersion.current) return
             if (response.ok) {
                 setModels(response.data)
-                setSettings(value => ({...value, model: response.data.includes(value.model) ? value.model : ''}))
             } else setError(response.error)
         } catch {
             if (version === requestVersion.current) setError('获取模型失败，请重试。')
@@ -157,25 +307,46 @@ export function LlmPanel({active}: { active: boolean }) {
                 setFetchingModels(false)
             }
         }
-    }
+    }, [api, manager, busy, toggling, loaded, settings.enabled, edited, draft])
+
+    useEffect(() => {
+        if (!active || !loaded || !settings.enabled || busy || toggling || initialModelsRequested.current) return
+        initialModelsRequested.current = true
+        if (settings.baseUrl) void loadModels()
+    }, [active, loaded, settings.enabled, settings.baseUrl, busy, toggling, loadModels])
 
     async function save(event: FormEvent) {
         event.preventDefault()
         if (!api || busy || toggling || !loaded || !settings.enabled) return
         setTestResult('')
-        const result = validateLlmSettings({...settings, apiKey, clearApiKey})
+        const result = validateLlmSettings(draft())
         if (!result.ok) {
             setError(result.error);
+            return
+        }
+        if (profileId === current?.id && !confirmDestination(profileName, result.data.baseUrl)) {
+            result.data.apiKey = ''
             return
         }
         setBusy(true)
         setError('')
         try {
-            const response = await api.save(result.data)
+            const response = await (manager ?? api).save(result.data)
             if (response.ok) {
-                setSettings(value => ({...response.data, enabled: value.enabled}))
                 setApiKey('')
                 setClearApiKey(false)
+                setSettings(value => ({...response.data, enabled: value.enabled}))
+                if (manager) {
+                    const list = await manager.listProfiles()
+                    if (!list.ok) {
+                        setLoaded(false)
+                        setError('配置已保存，无法刷新配置列表。')
+                        return
+                    }
+                    setCatalog(list.data)
+                    selectProfile(list.data.profiles.find(item => item.name === profileName.trim()))
+                }
+                setTestResult('配置已保存。')
             } else setError(response.error)
         } catch {
             setError('无法保存 LLM 设置，请重试。')
@@ -188,7 +359,7 @@ export function LlmPanel({active}: { active: boolean }) {
     async function testConnection() {
         if (!api || busy || toggling || !loaded || !settings.enabled) return
         setTestResult('')
-        const result = validateLlmSettings({...settings, apiKey, clearApiKey})
+        const result = validateLlmSettings(draft())
         if (!result.ok) {
             setError(result.error);
             return
@@ -198,7 +369,7 @@ export function LlmPanel({active}: { active: boolean }) {
         setError('')
         const version = ++requestVersion.current
         try {
-            const response = await api.test(result.data)
+            const response = await (manager ?? api).test(result.data)
             if (version !== requestVersion.current) return
             if (response.ok) setTestResult(`连接成功 · ${response.data.elapsedMs} ms`)
             else setError(response.error)
@@ -213,17 +384,17 @@ export function LlmPanel({active}: { active: boolean }) {
         }
     }
 
-    function promptField({key, label}: typeof promptFields[number]) {
+    function promptField({key, label, read}: typeof promptFields[number]) {
         return <PromptSection key={key} id={`llm-${key}`} label={label}
                               onReset={() => {
                                   setSettings(value => ({
                                       ...value,
-                                      [key]: emptyLlmSettings()[key]
+                                      [key]: read(emptyLlmSettings())
                                   }));
                                   edited()
                               }}>
             <div className="llm-prompt-control">
-                <textarea aria-labelledby={`llm-${key}-label`} value={settings[key]}
+                <textarea aria-labelledby={`llm-${key}-label`} value={read(settings)}
                           maxLength={summaryPromptMaxLength} spellCheck={false}
                           onChange={event => {
                               setSettings({...settings, [key]: event.target.value});
@@ -233,18 +404,26 @@ export function LlmPanel({active}: { active: boolean }) {
         </PromptSection>
     }
 
+    const saving = busy && loaded && !testing && !fetchingModels
+    const disabled = !api || !loaded || toggling
     return <div className="llm-settings">
-        <form className="llm-panel" onSubmit={event => void save(event)} aria-busy={busy || toggling}>
+        <form className="llm-panel" onSubmit={event => { void save(event) }} aria-busy={busy || toggling}>
             <h3 className="llm-section-heading">常规</h3>
             <div className="llm-field llm-enable-field">
                 <label id="llm-enable-label" htmlFor="llm-enable">启用</label>
                 <button id="llm-enable" type="button" role="switch" className="llm-switch"
                         aria-labelledby="llm-enable-label" aria-checked={settings.enabled}
-                        disabled={!api || !loaded || toggling} onClick={() => void toggleEnabled()}>
+                        disabled={disabled || saving} onClick={() => { void toggleEnabled() }}>
                     <span className="llm-switch-track" aria-hidden="true"><span/></span>
                 </button>
             </div>
-            <fieldset disabled={!api || !loaded || busy || toggling || !settings.enabled}>
+            <fieldset disabled={disabled || busy || !settings.enabled}>
+                {manager && <ProfileFields catalog={catalog} selected={selected} profileName={profileName}
+                                           changed={changed}
+                                           onSelect={selectProfile} onManage={manageProfile} onRename={name => {
+                                               setProfileName(name)
+                                               edited()
+                                           }}/>}
                 <div className="llm-field">
                     <label htmlFor="llm-base-url">接口地址</label>
                     <input id="llm-base-url" type="url" value={settings.baseUrl} required maxLength={2048}
@@ -286,11 +465,10 @@ export function LlmPanel({active}: { active: boolean }) {
                                     edited()
                                 }}>
                             <option value="">请选择模型</option>
-                            {(models ?? (settings.model ? [settings.model] : [])).map(model => <option key={model}
-                                                                                                       value={model}>{model}</option>)}
+                            {Array.from(modelOptions).map(model => <option key={model} value={model}>{model}</option>)}
                         </select>
                         <button type="button" className="secondary-button"
-                                onClick={() => void loadModels()}>{fetchingModels ? '获取中…' : '获取模型'}</button>
+                                onClick={() => { void loadModels() }}>{fetchingModels ? '获取中…' : '获取模型'}</button>
                     </div>
                 </div>
                 <div className="llm-field">
@@ -307,7 +485,7 @@ export function LlmPanel({active}: { active: boolean }) {
                     </div>
                 </div>
                 <section className="llm-prompts" aria-labelledby="llm-prompts-heading">
-                    <h3 id="llm-prompts-heading">提示词</h3>
+                    <h3 id="llm-prompts-heading">全局提示词</h3>
                     {promptField(promptFields[0])}
                     <PromptSection id="llm-daily" label="日报提示词">
                         <div className="llm-tool-prompts">
@@ -370,20 +548,20 @@ export function LlmPanel({active}: { active: boolean }) {
                     {promptFields.slice(1).map(field => promptField(field))}
                     <PromptSection id="llm-tools" label="工具提示词">
                         <div className="llm-tool-prompts">
-                            {(Object.keys(defaultToolDescriptions) as ChatToolName[]).map(name => <div
+                            {Object.entries(defaultToolDescriptions).map(([name, fallback]) => <div
                                 className="llm-prompt-control llm-tool-prompt" key={name}>
                                 <div className="llm-prompt-toolbar">
                                     <label htmlFor={`llm-tool-${name}`}>{name}</label>
                                     <ResetPromptButton label={`${name} 提示词`} onReset={() => {
                                         setSettings(value => ({
                                             ...value, toolDescriptions: {
-                                                ...value.toolDescriptions, [name]: defaultToolDescriptions[name],
+                                                ...value.toolDescriptions, [name]: fallback,
                                             }
                                         }));
                                         edited()
                                     }}/>
                                 </div>
-                                <textarea id={`llm-tool-${name}`} value={settings.toolDescriptions[name]}
+                                <textarea id={`llm-tool-${name}`} value={descriptions.get(name) ?? fallback}
                                           maxLength={2000} spellCheck={false}
                                           onChange={event => {
                                               setSettings({
@@ -399,22 +577,13 @@ export function LlmPanel({active}: { active: boolean }) {
                 </section>
                 <div className="llm-actions">
                     <button type="submit"
-                            className="primary-button">{busy && loaded && !testing && !fetchingModels ? '保存中…' : '保存'}</button>
+                            className="primary-button">{saving ? '保存中…' : '保存'}</button>
                     <button type="button" className="secondary-button"
-                            onClick={() => void testConnection()}>{testing ? '测试中…' : '测试连接'}</button>
+                            onClick={() => { void testConnection() }}>{testing ? '测试中…' : '测试连接'}</button>
                 </div>
             </fieldset>
-            {!api && <p className="account-error" role="alert">LLM 设置服务不可用。</p>}
-            {busy && !loaded && <p className="llm-status" role="status">读取中…</p>}
-            {testing && <p className="llm-status" role="status">正在测试连接…</p>}
-            {fetchingModels && <p className="llm-status" role="status">正在获取模型…</p>}
-            {testResult && <p className="llm-status" role="status">{testResult}</p>}
-            {error && <div><p className="account-error" role="alert">{error}</p>
-                {!loaded && api && <button type="button" className="secondary-button" disabled={busy}
-                                           onClick={() => {
-                                               setRetry(value => value + 1);
-                                           }}>重试</button>}
-            </div>}
+            <LlmStatus available={!!api} loaded={loaded} busy={busy} testing={testing} fetchingModels={fetchingModels}
+                       testResult={testResult} error={error} onRetry={() => { setRetry(value => value + 1) }}/>
         </form>
         <WebSearchPanel active={active}/>
         <UsagePanel active={active}/><MemoryPanel active={active}/></div>
