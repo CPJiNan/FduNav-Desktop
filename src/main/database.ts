@@ -233,21 +233,30 @@ export class AppDatabase {
             );
         `)
         this.db.exec('PRAGMA foreign_keys = ON;')
-        if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='llm_settings'").get()) {
-            this.transaction(() => {
-                const id = randomUUID()
-                const limit = Number(this.db.prepare("SELECT value FROM preferences WHERE key='llm_response_limit_mib'").get()?.value)
-                const inserted = this.db.prepare(`INSERT INTO llm_profiles (id, name, base_url, model, api_key, response_limit_mib)
-                    SELECT ?, '默认配置', base_url, model, api_key, ? FROM llm_settings WHERE id = 1`)
-                    .run(id, isLlmResponseLimitMiB(limit) ? limit : defaultLlmResponseLimitMiB)
-                if (inserted.changes) {
-                    this.activateLlmProfile(id)
-                    this.db.exec("INSERT OR REPLACE INTO preferences SELECT 'llm_summary_prompt', summary_prompt FROM llm_settings WHERE id = 1")
-                }
-                this.db.exec("DELETE FROM preferences WHERE key='llm_response_limit_mib'; DROP TABLE llm_settings")
-            })
-        }
+        this.migrateLlmSettings()
         this.initializeSources()
+    }
+
+    private migrateLlmSettings() {
+        if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='llm_settings'").get()) return
+        this.transaction(() => {
+            const limit = Number(this.db.prepare("SELECT value FROM preferences WHERE key='llm_response_limit_mib'").get()?.value)
+            const responseLimit = isLlmResponseLimitMiB(limit) ? limit : defaultLlmResponseLimitMiB
+            const {profiles, activeProfileId} = this.listLlmProfiles()
+            const names = new Set(profiles.map(profile => profile.name))
+            let name = '默认配置'
+            for (let index = 2; names.has(name); index++) name = '默认配置 ' + String(index)
+            const id = randomUUID()
+            const inserted = this.db.prepare(`INSERT INTO llm_profiles (id, name, base_url, model, api_key, response_limit_mib)
+                SELECT ?, ?, legacy.base_url, legacy.model, legacy.api_key, ? FROM llm_settings AS legacy
+                WHERE legacy.id = 1 AND NOT EXISTS (
+                    SELECT 1 FROM llm_profiles WHERE base_url = legacy.base_url AND model = legacy.model
+                    AND api_key IS legacy.api_key AND response_limit_mib = ?
+                )`).run(id, name, responseLimit, responseLimit)
+            if (inserted.changes && activeProfileId === null) this.activateLlmProfile(id)
+            this.db.exec("INSERT OR IGNORE INTO preferences SELECT 'llm_summary_prompt', summary_prompt FROM llm_settings WHERE id = 1")
+            this.db.exec("DELETE FROM preferences WHERE key='llm_response_limit_mib'; DROP TABLE llm_settings")
+        })
     }
 
     getChatSessions(username: string): Array<Omit<ChatSession, 'busy'> & { storageKey: string }> {

@@ -59,15 +59,14 @@ export function registerLlmHandlers(db: AppDatabase, register: RegisterBusinessH
         testing = true
         let connection: Awaited<ReturnType<LlmSettingsService['getDraftConnection']>> | undefined
         try {
-            const signal = service.getRequestSignal()
             const checked = validateLlmSettings(input)
             if (!checked.ok) throw new Error(checked.error)
             connection = await service.getDraftConnection(input)
-            return {
-                ok: true,
-                data: await testLlmConnection(connection, undefined, undefined, signal, checked.data.connectionTestPrompt)
-            }
+            const data = await testLlmConnection(connection, undefined, undefined, connection.signal, checked.data.connectionTestPrompt)
+            connection.signal.throwIfAborted()
+            return {ok: true, data}
         } catch (error) {
+            if (connection?.signal.aborted) return {ok: false, error: 'LLM 配置已变更，请重新测试连接。'}
             return {ok: false, error: error instanceof Error ? error.message : '连接测试失败，请重试。'}
         } finally {
             testing = false
@@ -81,10 +80,12 @@ export function registerLlmHandlers(db: AppDatabase, register: RegisterBusinessH
         fetchingModels = true
         let connection: Awaited<ReturnType<LlmSettingsService['getDraftConnection']>> | undefined
         try {
-            const signal = service.getRequestSignal()
             connection = await service.getDraftConnection(input, false)
-            return {ok: true, data: await fetchLlmModels(connection, undefined, undefined, signal)}
+            const data = await fetchLlmModels(connection, undefined, undefined, connection.signal)
+            connection.signal.throwIfAborted()
+            return {ok: true, data}
         } catch (error) {
+            if (connection?.signal.aborted) return {ok: false, error: 'LLM 配置已变更，请重新获取模型。'}
             return {ok: false, error: error instanceof Error ? error.message : '获取模型失败，请重试。'}
         } finally {
             fetchingModels = false
