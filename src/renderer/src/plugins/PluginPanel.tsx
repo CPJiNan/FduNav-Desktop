@@ -22,6 +22,8 @@ type Confirmation = { action: 'enable' | 'remove'; plugin: InstalledPlugin }
 type Filter = 'all' | 'enabled' | 'disabled'
 type PanelTab = 'local' | 'market'
 
+const checkUpdatesAfterRefreshKey = 'plugins.checkUpdatesAfterRefresh'
+
 const filters: { id: Filter; label: string }[] = [
     {id: 'all', label: '全部'},
     {id: 'enabled', label: '已启用'},
@@ -332,8 +334,10 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             }
             setState(result.data)
             setInstalledReady(true)
+            if (updateApi && result.data.installed.length) sessionStorage.setItem(checkUpdatesAfterRefreshKey, '1')
             await reloadManager(tab)
         } catch (cause) {
+            sessionStorage.removeItem(checkUpdatesAfterRefreshKey)
             setError(cause instanceof Error ? cause.message : '无法读取已安装的插件。')
         } finally {
             setBusy(false)
@@ -357,7 +361,12 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     const updateApi = window.pluginUpdates
     const [updates, setUpdates] = useState<PluginUpdateInfo[]>([])
     const [pendingUpdate, setPendingUpdate] = useState<PluginUpdateInfo | null>(null)
-    const [checking, setChecking] = useState(false)
+
+    useEffect(() => {
+        if (!sessionStorage.getItem(checkUpdatesAfterRefreshKey)) return
+        sessionStorage.removeItem(checkUpdatesAfterRefreshKey)
+        if (updateApi) void run(() => updateApi.checkUpdates(true), setUpdates)
+    }, [updateApi])
 
     async function openPluginLink(url: string) {
         if (!api) return
@@ -376,17 +385,6 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             {releaseUrl && <button type="button" className="update-pill" aria-label={`打开 ${info?.id} 的最新发布页`}
                                    onClick={() => void openPluginLink(releaseUrl)}>New</button>}
         </p>
-    }
-
-    function checkUpdates() {
-        if (!updateApi) return
-        setChecking(true)
-        setUpdates([])
-        void run(() => updateApi.checkUpdates(true), results => {
-            setUpdates(results)
-        }).finally(() => {
-            setChecking(false)
-        })
     }
 
     function confirmUpdate() {
@@ -519,16 +517,13 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                 </div>
             </div>
             <div className="plugins-header-actions">
-                <button type="button" className="secondary-button"
-                        disabled={blocked || !updateApi || !installedReady || !state.installed.length}
-                        onClick={checkUpdates}>{checking ? '检查中…' : '检查更新'}</button>
                 <button type="button" className="secondary-button" disabled={blocked || !updateApi}
                         aria-haspopup="dialog" onClick={() => setShowProxy(true)}>
                     <Icon name="settings"/>Github 代理
                 </button>
                 <button type="button" className="secondary-button" disabled={blocked}
                         onClick={() => void refresh()}><Icon
-                    name="refresh"/>{working && !downloading && !loading && !checking ? '刷新中…' : '刷新'}
+                    name="refresh"/>{working && !downloading && !loading ? '刷新中…' : '刷新'}
                 </button>
                 <div className="plugins-install">
                     <button type="button" className="primary-button" disabled={blocked}
