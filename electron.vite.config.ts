@@ -12,7 +12,7 @@ function appBuild(): AppBuild {
     if (git('rev-parse', '--show-prefix') !== '') return {}
     const revision = git('rev-parse', 'HEAD')
     if (!revision) return {}
-    const modified = git('--no-optional-locks', 'status', '--porcelain', '--', 'src', 'bin', 'resources', 'package.json',
+    const modified = git('--no-optional-locks', 'status', '--porcelain', '--', 'src', 'bin', 'docs/cli.md', 'resources', 'package.json',
         'package-lock.json', 'tsconfig*.json', 'electron.vite.config.ts', 'electron-builder.yml') !== ''
     const {
         GITHUB_REPOSITORY,
