@@ -22,7 +22,8 @@ function validName(name: string, allowed: readonly string[]) {
         allowed.includes(extname(name).slice(1).toLowerCase())
 }
 
-class EncryptedPdfError extends Error {}
+class EncryptedPdfError extends Error {
+}
 
 async function validatePdf(data: Buffer, check: () => void) {
     if (detectFileType(data) !== 'application/pdf' || !data.subarray(-1024).includes('%%EOF')) {
@@ -93,7 +94,8 @@ async function verifyOutput(path: string, file: FileHandle, folder: BigIntStats,
     }
 }
 
-class IncompleteSave extends Error {}
+class IncompleteSave extends Error {
+}
 
 async function writeNewFile(path: string, data: Buffer, check: () => void) {
     const folder = await outputEntry(dirname(path), 'directory')

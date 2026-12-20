@@ -3,7 +3,11 @@ import {rm} from 'node:fs/promises'
 import {net} from 'electron'
 import {awaitWithAbort} from './abortable'
 import {
-    githubProxies, type MarketEntry, type MarketState, type PluginDownloadProgress, type PluginReadme
+    githubProxies,
+    type MarketEntry,
+    type MarketState,
+    type PluginDownloadProgress,
+    type PluginReadme
 } from '../shared/plugins'
 import {repository} from './app-update'
 import {downloadPluginArchive} from './plugin-download'

@@ -161,7 +161,15 @@ export async function extractArchive(archive: string, directory: string, signal?
         let files = 0
         for (let index = 0; index < entries; index++) {
             signal?.throwIfAborted()
-            const {name, next, method, checksum, compressedBytes, plainBytes, localOffset} = archiveEntry(central, offset)
+            const {
+                name,
+                next,
+                method,
+                checksum,
+                compressedBytes,
+                plainBytes,
+                localOffset
+            } = archiveEntry(central, offset)
             offset = next
             const path = target(directory, name)
             if (name.endsWith('/')) {

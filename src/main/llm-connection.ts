@@ -16,7 +16,7 @@ export interface LlmUsage {
     cacheMissTokens: number | null
 }
 
-export type ChatContentPart = {type: 'text'; text: string} | {type: 'image_url'; image_url: {url: string}}
+export type ChatContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
 
 export interface ChatMessage {
     role: 'system' | 'user';
@@ -59,7 +59,11 @@ export async function completeLlm(connection: Connection, messages: ChatMessage[
         const data = await requestLlmJson(connection, '/chat/completions', {
             method: 'POST', body: JSON.stringify({model: connection.model, messages, stream: false}),
         }, request, 60_000, signal)
-        const payload = data as { error?: unknown; usage?: unknown; choices?: { message?: { content?: unknown } }[] } | null
+        const payload = data as {
+            error?: unknown;
+            usage?: unknown;
+            choices?: { message?: { content?: unknown } }[]
+        } | null
         usage = payload?.usage
         const content = Array.isArray(payload?.choices) ? payload.choices[0]?.message?.content : undefined
         if (payload?.error || typeof content !== 'string' || !content.trim()) throw new Error('模型未返回有效内容。')

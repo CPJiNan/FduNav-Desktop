@@ -123,7 +123,12 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
                                              }) {
     const store = new PluginStore(join(app.getPath('userData'), 'plugins'))
     await store.load()
-    let activeDownload: {controller: AbortController; sender?: WebContents; requestedId?: string; detached: boolean} | null = null
+    let activeDownload: {
+        controller: AbortController;
+        sender?: WebContents;
+        requestedId?: string;
+        detached: boolean
+    } | null = null
     const downloads = new WeakMap<WebContents, PluginDownloadProgress>()
     let downloadRevision = 0
     const pendingReadmes = new WeakMap<WebContents, Set<string>>()

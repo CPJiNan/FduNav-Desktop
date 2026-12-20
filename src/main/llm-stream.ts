@@ -1,4 +1,12 @@
-import {type ChatTool, type Connection, type LlmUsage, llmUrl, readUsage, type ToolCall, type ToolChatMessage} from './llm-connection.ts'
+import {
+    type ChatTool,
+    type Connection,
+    llmUrl,
+    type LlmUsage,
+    readUsage,
+    type ToolCall,
+    type ToolChatMessage
+} from './llm-connection.ts'
 import {abortError} from './abortable.ts'
 
 const maxStoredRawChars = 1024 * 1024
