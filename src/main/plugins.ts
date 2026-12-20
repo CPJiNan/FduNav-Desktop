@@ -37,6 +37,7 @@ import {
 import type {AccountService} from './accounts'
 import type {CampusAuthService} from './campus-auth'
 import {createPluginAccess} from './plugin-access'
+import {serveMedia} from './plugin-media'
 import {PluginWidgetManager} from './plugin-widgets'
 import {restrictPluginNavigation} from './plugin-navigation'
 import {PluginLlmManager} from './plugin-llm'
@@ -160,6 +161,11 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, {status: 405})
         try {
             const url = new URL(request.url)
+            if (isPluginId(url.hostname) && !url.port && !url.username && !url.password && url.pathname.startsWith('/__media/')) {
+                const active = store.snapshot(false).installed.some(item => item.manifest.id === url.hostname && item.enabled)
+                if (!active) return new Response(null, {status: 404})
+                return await serveMedia(request, url, accounts)
+            }
             const file = isPluginId(url.hostname) && !url.port && !url.username && !url.password
                 ? await store.asset(url.hostname, decodeURIComponent(url.pathname.slice(1))) : null
             if (!file || accessRevoked(revision)) return new Response(null, {status: 404})

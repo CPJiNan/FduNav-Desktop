@@ -4,7 +4,7 @@ import {resolveService} from './plugin-services'
 import {randomUUID} from 'node:crypto'
 import {Readable} from 'node:stream'
 import type {BrowserWindow} from 'electron'
-import type {AccessPermission, BrowserOptions, CaptureOptions, ExternalRequest} from '../shared/plugin-access'
+import type {AccessPermission, BrowserOptions, CaptureOptions, ExternalRequest, MediaOpenOptions} from '../shared/plugin-access'
 import type {PluginManifest} from '../shared/plugins'
 import type {AppDatabase} from './database'
 import type {AccountService} from './accounts'
@@ -14,6 +14,8 @@ import {checkedTarget, isFduholeHost, isFudanHost} from './plugin-hosts'
 import {pickResponseHeaders, responseHeaderNames} from './plugin-headers'
 import {openBrowser} from './plugin-browser'
 import {limitedBody, network, timeout, withinDeadline} from './plugin-network'
+import {createMediaGrant} from './plugin-media'
+import {pluginOrigin} from '../shared/plugins'
 
 function requireAccess(manifest: PluginManifest, permission: AccessPermission) {
     if (!manifest.accessPermissions?.includes(permission)) throw new Error('插件缺少所需权限')
@@ -117,6 +119,21 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 const state = await forum.state(account.username)
                 check()
                 return {signedIn: state.loggedIn, status: state.status, account: state.email}
+            }
+            if (action === 'media.open') {
+                requireAccess(manifest, 'net')
+                const options = input as Partial<MediaOpenOptions> | null
+                const target = options && typeof options.url === 'string' ? checkedTarget(options.url, hosts) : null
+                if (!target) throw new Error('媒体地址无效')
+                let auth: 'fudan-uis' | undefined
+                if (options?.auth !== undefined) {
+                    if (options.auth !== 'fudan-uis') throw new Error('媒体身份源无效')
+                    requireAccess(manifest, 'fudan-uis')
+                    if (!account.username || account.status !== 'signed-in') throw new Error('请先登录')
+                    auth = 'fudan-uis'
+                }
+                const grant = createMediaGrant(id, target.href, auth)
+                return {src: pluginOrigin(id) + '/__media/' + grant.token, expiresAt: grant.expires}
             }
             if (action === 'browser.open') {
                 requireAccess(manifest, 'browser')
