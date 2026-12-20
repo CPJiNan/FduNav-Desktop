@@ -58,7 +58,9 @@ export function serveMedia(request: Request, url: URL, accounts: AccountService)
     const range = clampRange(request.headers.get('range'))
     if (range === null) return Promise.resolve(new Response(null, {status: 416}))
     return new Promise(resolve => {
-        const done = (response: Response) => resolve(response)
+        const done = (response: Response) => {
+            resolve(response)
+        }
         const fetchMedia = (target: URL, redirects: number) => {
             const headers: Record<string, string> = {}
             if (range) headers.range = range
@@ -83,14 +85,17 @@ export function serveMedia(request: Request, url: URL, accounts: AccountService)
                     return
                 }
                 const out = new Headers()
+                const incoming = new Map(Object.entries(response.headers))
                 for (const name of forwarded) {
-                    const value = response.headers[name]
+                    const value = incoming.get(name)
                     if (typeof value === 'string') out.set(name, value)
                 }
                 out.set('accept-ranges', 'bytes')
                 done(new Response(Readable.toWeb(response) as unknown as ReadableStream, {status, headers: out}))
             })
-            upstream.on('error', () => done(new Response(null, {status: 502})))
+            upstream.on('error', () => {
+                done(new Response(null, {status: 502}))
+            })
             upstream.setTimeout(30000, () => upstream.destroy(new Error('媒体请求超时')))
             upstream.end()
         }
