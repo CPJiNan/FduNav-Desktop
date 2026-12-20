@@ -106,7 +106,20 @@ function validFileContent(content: unknown): content is FileContent {
     return bytes.buffer instanceof ArrayBuffer && bytes.byteLength > 0 && bytes.buffer.byteLength <= 32 * 1024 * 1024
 }
 
+export interface MediaOpenOptions {
+    url: string
+    auth?: IdentityProvider
+}
+
+export interface MediaOpenResult {
+    src: string
+    expiresAt: number
+}
+
 export interface PluginAccess {
+    media: {
+        open(options: MediaOpenOptions): Promise<MediaOpenResult>
+    }
     transfer: {
         upload<T = unknown>(request: ServiceRequest): Promise<T | null>
         download(request: ServiceRequest): Promise<FileContent>

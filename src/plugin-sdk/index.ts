@@ -51,7 +51,8 @@ type EventCallback<T extends PluginEvent> = Extract<PluginArguments<T>[0], (...a
 
 export type {
     ExternalRequest, BrowserOptions, CaptureOptions, CaptureRule, CaptureMethod, CaptureResult, CapturedResponse,
-    IdentityProvider, PluginAccess, ServiceRequest, RemoteFile, FileContent, FileSaveRequest, FileSaveResult
+    IdentityProvider, PluginAccess, ServiceRequest, RemoteFile, FileContent, FileSaveRequest, FileSaveResult,
+    MediaOpenOptions, MediaOpenResult
 } from '../shared/plugin-access'
 
 export interface PluginClient extends PluginAccess {
@@ -224,6 +225,9 @@ export function connectPlugin(options: {
                         }
                     },
                     cancel: id => llmAction('cancel', id)
+                },
+                media: {
+                    open: input => access('media.open', input)
                 },
                 transfer: {
                     upload: <T, >(input: ServiceRequest) => access<T | null>('transfer.upload', input),
