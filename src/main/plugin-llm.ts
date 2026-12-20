@@ -52,6 +52,17 @@ function parseRequest(input: unknown): PluginLlmRequest {
         !value.messages.length || value.messages.length > 20) throw new Error('模型消息或请求编号无效。')
     const messages = Array.from(value.messages as unknown[], parseMessage)
     if (messages.reduce((sum, message) => sum + messageText(message).length, 0) > 48000) throw new Error('模型消息过长。')
+    let imageCount = 0
+    let imageChars = 0
+    for (const message of messages) {
+        if (typeof message.content === 'string') continue
+        for (const part of message.content) {
+            if (part.type !== 'image_url') continue
+            imageCount++
+            imageChars += part.image_url.url.length
+        }
+    }
+    if (imageCount > 8 || imageChars > 12 * 1024 * 1024) throw new Error('模型消息过长。')
     return {requestId: value.requestId, messages}
 }
 
