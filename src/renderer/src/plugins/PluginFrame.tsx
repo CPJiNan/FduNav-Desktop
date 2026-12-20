@@ -1,8 +1,9 @@
-import {type ReactNode, useEffect, useLayoutEffect, useRef, useState} from 'react'
+import {type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {PluginConnection} from '../../../plugin-sdk/connection'
 import type {PluginHandshake} from '../../../plugin-sdk'
 import {PluginLlmConnection} from './llm-connection'
 import type {NativeHelperResult} from '../../../shared/plugin-native-helper'
+import {validFileSaveRequest} from '../../../shared/plugin-access'
 import {validDragRegion} from '../../../shared/plugin-widgets'
 import {
     isPluginSettingRoute,
@@ -109,19 +110,19 @@ export function PluginFrame(props: Props) {
         peer.current?.signal('state', frameState(state, spec, runtime))
     }, [runtime, spec, state])
 
-    function disconnect() {
+    const disconnect = useCallback(() => {
         const connection = peer.current
         peer.current = null
         connection?.close()
-    }
+    }, [])
 
-    function fail(message: string) {
+    const fail = useCallback((message: string) => {
         clearTimeout(timer.current)
         disconnect()
         latest.current.onError?.(message)
         if (background) runtime.providerStatus(manifest.id, undefined, message)
         setError(message)
-    }
+    }, [background, disconnect, manifest.id, runtime])
 
     useEffect(() => {
         timer.current = setTimeout(() => {
@@ -131,7 +132,7 @@ export function PluginFrame(props: Props) {
             clearTimeout(timer.current)
             disconnect()
         }
-    }, [spec, runtime])
+    }, [disconnect, fail, spec])
 
     function connect() {
         const child = frame.current?.contentWindow
@@ -147,12 +148,49 @@ export function PluginFrame(props: Props) {
         const subscriptions = new Map<number, () => void>()
         let started = false
         let closed = false
+        let saveId: string | undefined
         const claims = new Set<string>()
         const llm = manifest.permissions.includes('llmGenerate') && window.pluginLlm
             ? new PluginLlmConnection(window.pluginLlm, manifest.id) : undefined
         const release = (taskId: string) => {
             void runtime.tasks(manifest, 'finish', {taskId, error: '插件工作页已关闭。'}).catch(() => undefined)
         }
+
+        async function access(name: unknown, input: unknown) {
+            if (!window.pluginAccess || typeof name !== 'string') throw new Error('插件访问接口不可用')
+            if (name === 'transfer.cancelSave') throw new Error('访问操作无效')
+            if (name === 'transfer.save') {
+                if (!started || closed || background || widgetSurface || runtime.state.safeMode ||
+                    !visibleFrame(frame.current) || !manifest.accessPermissions?.includes('file-save')) {
+                    throw new Error('当前插件页面无法保存文件。')
+                }
+                if (saveId) throw new Error('请先完成当前文件保存。')
+                if (!validFileSaveRequest(input)) throw new Error('保存参数无效，文件须非空且不超过 32 MiB。')
+                saveId = crypto.randomUUID()
+                try {
+                    const result = await window.pluginAccess.access(manifest.id, name, {
+                        requestId: saveId, suggestedName: input.suggestedName,
+                        content: {type: input.content.type, bytes: input.content.bytes}
+                    })
+                    if (!result.ok) throw new Error(result.error)
+                    return result.data
+                } finally {
+                    saveId = undefined
+                }
+            }
+            const result = await window.pluginAccess.access(manifest.id, name, input)
+            if (!result.ok) throw new Error(result.error)
+            return result.data
+        }
+
+        function cancelSave() {
+            if (saveId && window.pluginAccess) {
+                void window.pluginAccess.access(manifest.id, 'transfer.cancelSave', saveId).catch(() => {
+                    console.error('取消插件文件保存失败。')
+                })
+            }
+        }
+
         const connection = new PluginConnection(port1, async (request, args) => {
             const [name, input] = args
             switch (request) {
@@ -220,10 +258,7 @@ export function PluginFrame(props: Props) {
                     return llm.invoke(name, input)
                 }
                 case 'access': {
-                    if (!window.pluginAccess || typeof name !== 'string') throw new Error('插件访问接口不可用')
-                    const result = await window.pluginAccess.access(manifest.id, name, input)
-                    if (!result.ok) throw new Error(result.error)
-                    return result.data
+                    return access(name, input)
                 }
                 case 'tasks': {
                     const workerAction = name === 'take' || name === 'progress' || name === 'finish'
@@ -398,6 +433,7 @@ export function PluginFrame(props: Props) {
             setReady(true)
         }, () => {
             closed = true
+            cancelSave()
             llm?.close()
             for (const id of claims) release(id)
             claims.clear()
