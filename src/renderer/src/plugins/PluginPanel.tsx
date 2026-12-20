@@ -555,8 +555,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                 </div>
             </div>
         </header>
-        {download?.expiresAt && !error && <p className="plugins-status" role="status">
-            {download.status === 'completed' ? '插件安装完成' : download.status === 'cancelled' ? '安装已取消' : '插件安装失败'} {download.pluginId}
+        {download?.expiresAt && download.status !== 'completed' && !error &&
+            <p className="plugins-status" role="status">
+                {download.status === 'cancelled' ? '安装已取消' : '插件安装失败'} {download.pluginId}
         </p>}
         {downloading && (installer !== 'url' || !working) && <>
             <DownloadStatus progress={download}/>
