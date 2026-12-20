@@ -209,7 +209,9 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         const timer = setTimeout(() => {
             setDownload(value => value === download ? undefined : value)
         }, Math.max(0, download.expiresAt - Date.now()))
-        return () => clearTimeout(timer)
+        return () => {
+            clearTimeout(timer)
+        }
     }, [download])
 
     useEffect(() => {
@@ -269,7 +271,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         const resume = () => {
             if (!document.hidden) sync()
         }
-        const unsubscribe = api.onDownloadProgress?.(value => {
+        const unsubscribe = api.onDownloadProgress(value => {
             receive(value)
             if (active && value.status === 'completed' && !pendingDownload) sync()
         })
@@ -286,7 +288,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         return () => {
             active = false
             mounted.current = false
-            unsubscribe?.()
+            unsubscribe()
             document.removeEventListener('visibilitychange', resume)
         }
     }, [api])
