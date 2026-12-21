@@ -807,7 +807,6 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             </div>
         </div>}
         {pendingUpdate && <ConfirmDialog title="更新插件"
-                                         message={`${pendingUpdate.id} · ${pendingUpdate.currentVersion} → ${pendingUpdate.latestVersion}。更新将中断该插件的任务，权限变化后需重新启用。`}
                                          details={<div style={{
                                              whiteSpace: 'pre-wrap',
                                              overflowWrap: 'anywhere',

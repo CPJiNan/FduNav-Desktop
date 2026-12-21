@@ -6,7 +6,7 @@ export function ConfirmDialog({
                                   onConfirm, onCancel
                               }: {
     title: string
-    message: string
+    message?: string
     details?: ReactNode
     confirmLabel?: string
     busy?: boolean
@@ -33,7 +33,7 @@ export function ConfirmDialog({
             <button type="button" className="icon-button" aria-label="关闭" disabled={busy}
                     onClick={onCancel}><Icon name="close"/></button>
         </div>
-        <p className="confirm-dialog-message">{message}</p>
+        {message && <p className="confirm-dialog-message">{message}</p>}
         {details && <div className="confirm-dialog-details">{details}</div>}
         <div className="calendar-dialog-actions">
             <button type="button" className="secondary-button" disabled={busy} onClick={onCancel}>取消</button>
