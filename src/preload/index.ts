@@ -3,7 +3,7 @@ import type {AccountAPI} from '../shared/accounts'
 import type {NoticesAPI, SummaryTask} from '../shared/notices'
 import type {MessagePreferences, MessagePreferencesAPI} from '../shared/message-preferences'
 import type {SourcesAPI} from '../shared/sources'
-import type {LlmAPI} from '../shared/llm'
+import type {LlmAPI, LlmProfilesAPI, LlmSettingsInput} from '../shared/llm'
 import type {TimetableAPI} from '../shared/timetable'
 import type {CalendarAPI} from '../shared/calendar'
 import type {PluginWidgetBridge, WidgetNavigateEvent, WidgetState} from '../shared/plugin-widgets'
@@ -198,12 +198,17 @@ const timetable: TimetableAPI = {
     openReplay: courseId => ipcRenderer.invoke('timetable:open-replay', courseId),
 }
 
+function activeLlmInput(input: LlmSettingsInput): LlmSettingsInput {
+    if ('profileId' in input || 'profileName' in input) throw new Error('该入口仅可访问当前配置。')
+    return input
+}
+
 const llm: LlmAPI = {
     get: () => ipcRenderer.invoke('llm:get'),
     setEnabled: enabled => ipcRenderer.invoke('llm:set-enabled', enabled),
-    save: input => ipcRenderer.invoke('llm:save', input),
-    test: input => ipcRenderer.invoke('llm:test', input),
-    models: input => ipcRenderer.invoke('llm:models', input),
+    save: input => ipcRenderer.invoke('llm:save', activeLlmInput(input)),
+    test: input => ipcRenderer.invoke('llm:test', activeLlmInput(input)),
+    models: input => ipcRenderer.invoke('llm:models', activeLlmInput(input)),
 }
 
 const research: ResearchAPI = {
@@ -398,6 +403,15 @@ if (widgetPermissions.has('tasks')) widgetServices.tasks = {
     cancel: input => tasks.cancel(input)
 } satisfies Pick<PluginTasksAPI, 'start' | 'list' | 'get' | 'cancel'>
 if (!widgetRenderer) {
+    const llmProfiles: LlmProfilesAPI = {
+        save: input => ipcRenderer.invoke('llm:save', input),
+        test: input => ipcRenderer.invoke('llm:test', input),
+        models: input => ipcRenderer.invoke('llm:models', input),
+        listProfiles: () => ipcRenderer.invoke('llm:list-profiles'),
+        activateProfile: id => ipcRenderer.invoke('llm:activate-profile', id),
+        removeProfile: id => ipcRenderer.invoke('llm:remove-profile', id)
+    }
+    contextBridge.exposeInMainWorld('llmProfiles', llmProfiles)
     const pluginUpdates: PluginUpdatesAPI = {
         getGithubProxy: () => ipcRenderer.invoke('plugins:get-github-proxy'),
         testGithubProxy: proxy => ipcRenderer.invoke('plugins:test-github-proxy', proxy),

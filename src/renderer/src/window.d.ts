@@ -1,3 +1,4 @@
+import type {LlmProfilesAPI} from '../../shared/llm'
 import type {
     PluginAccessBridge,
     PluginSecretsBridge,
@@ -13,6 +14,7 @@ import type {AppUpdatesAPI} from '../../shared/app-info'
 
 declare global {
     interface Window extends Partial<PluginServices> {
+        llmProfiles?: LlmProfilesAPI
         pluginUpdates?: PluginUpdatesAPI
         appUpdates?: AppUpdatesAPI
         fdunavServices?: Partial<PluginServices>

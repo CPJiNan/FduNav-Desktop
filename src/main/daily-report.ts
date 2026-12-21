@@ -552,9 +552,9 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
             let summaryItems: DailyItem[] | undefined
             let overview = '', advice: Advice[] = [], aiError = ''
             try {
-                const connection = await awaitWithAbort(llm.getConnection(), signal)
+                const requestSignal = AbortSignal.any([signal, llm.getRequestSignal()])
+                const connection = await awaitWithAbort(llm.getConnection(), requestSignal)
                 try {
-                    const requestSignal = AbortSignal.any([signal, llm.getRequestSignal()])
                     const onUsage = (usage: LlmUsage, elapsedMs: number) => {
                         try {
                             db.recordLlmUsage(user, null, connection.model, usage, elapsedMs)
