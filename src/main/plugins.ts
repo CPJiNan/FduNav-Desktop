@@ -525,7 +525,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
                 signal,
                 onProgress,
                 validateFinalUrl: final => {
-                    if (downloadUrl !== url.href) validateGithubDownload(final, downloadUrl)
+                    if (downloadUrl !== url.href) validateGithubDownload(final, downloadUrl, registry.proxy)
                     else if (!finalUrlAllowed(final)) throw new Error('插件地址必须使用 HTTPS。')
                 }
             })
