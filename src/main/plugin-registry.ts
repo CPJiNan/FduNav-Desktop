@@ -23,6 +23,11 @@ const manifestByteLimit = 64 * 1024
 const starCacheMs = 10 * 60 * 1000
 const starFailureCacheMs = 2 * 60 * 1000
 const githubRequestsPerHour = 60
+const githubDownloadSources = [
+    'https://github.com/',
+    'https://release-assets.githubusercontent.com/',
+    'https://objects.githubusercontent.com/'
+]
 
 type Request = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -30,10 +35,10 @@ export function githubUrl(url: string, proxy: string) {
     return proxy === githubProxies[0] ? url : `${proxy}/${url}`
 }
 
-export function validateGithubDownload(url: URL, downloadUrl: string) {
+export function validateGithubDownload(url: URL, downloadUrl: string, proxy: string) {
     if (url.protocol !== 'https:' || url.username || url.password) throw new Error('插件下载地址无效。')
     if (url.href === downloadUrl) return
-    if (url.port || !['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(url.hostname)) {
+    if (!githubDownloadSources.some(source => url.href.startsWith(source) || url.href.startsWith(githubUrl(source, proxy)))) {
         throw new Error('插件包下载来源无效。')
     }
 }
@@ -277,7 +282,7 @@ export class PluginRegistry {
             signal,
             onProgress,
             validateFinalUrl: url => {
-                if (update || downloadUrl !== assetUrl) validateGithubDownload(url, downloadUrl)
+                if (update || downloadUrl !== assetUrl) validateGithubDownload(url, downloadUrl, this.proxy)
                 else if (url.protocol !== 'https:') throw new Error('插件下载地址必须使用 HTTPS。')
             }
         })

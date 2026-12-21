@@ -555,10 +555,6 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                 </div>
             </div>
         </header>
-        {download?.expiresAt && download.status !== 'completed' && !error &&
-            <p className="plugins-status" role="status">
-                {download.status === 'cancelled' ? '安装已取消' : '插件安装失败'} {download.pluginId}
-        </p>}
         {downloading && (installer !== 'url' || !working) && <>
             <DownloadStatus progress={download}/>
             <button className="secondary-button" type="button" onClick={cancelDownload}>取消下载</button>
