@@ -55,9 +55,11 @@ function PromptSection({id, label, onReset, children}: {
     </section>
 }
 
+const newProfileName = '新建配置'
+
 function profileChanged(selected: LlmProfile | undefined, profileName: string, settings: LlmSettings,
                         apiKey: string, clearApiKey: boolean): boolean {
-    return profileName !== (selected?.name ?? '') || settings.baseUrl !== (selected?.baseUrl ?? '') ||
+    return profileName !== (selected?.name ?? newProfileName) || settings.baseUrl !== (selected?.baseUrl ?? '') ||
         settings.model !== (selected?.model ?? '') || apiKey !== '' || clearApiKey ||
         settings.responseLimitMiB !== (selected?.responseLimitMiB ?? defaultLlmResponseLimitMiB)
 }
@@ -82,9 +84,9 @@ function ProfileFields({catalog, selected, profileName, changed, onSelect, onRen
                     onSelect(catalog.profiles.find(item => item.id === event.target.value))
                 }}>
                     {catalog.profiles.map(item => <option key={item.id} value={item.id}>
-                        {item.id === catalog.activeProfileId ? '使用中 · ' : ''}{item.name}
+                        {item.name}
                     </option>)}
-                    <option value="">＋ 新增配置</option>
+                    <option value="">＋ {newProfileName}</option>
                 </select>
                 {selected && selected.id !== catalog.activeProfileId && <>
                     <button type="button" className="secondary-button" onClick={() => {
@@ -99,7 +101,7 @@ function ProfileFields({catalog, selected, profileName, changed, onSelect, onRen
         <div className="llm-field">
             <label htmlFor="llm-profile-name">配置名称</label>
             <input id="llm-profile-name" required maxLength={64} value={profileName}
-                   placeholder="例如 DeepSeek 官方" onChange={event => {
+                   placeholder="配置名称" onChange={event => {
                        onRename(event.target.value)
                    }}/>
         </div>
@@ -150,7 +152,7 @@ export function LlmPanel({active}: { active: boolean }) {
     const manager = window.llmProfiles
     const [catalog, setCatalog] = useState<LlmProfiles>({profiles: [], activeProfileId: null})
     const [profileId, setProfileId] = useState<string | null>(null)
-    const [profileName, setProfileName] = useState('')
+    const [profileName, setProfileName] = useState(newProfileName)
     const selected = catalog.profiles.find(item => item.id === profileId)
     const current = catalog.profiles.find(item => item.id === catalog.activeProfileId)
     const descriptions = new Map(Object.entries(settings.toolDescriptions))
@@ -165,7 +167,7 @@ export function LlmPanel({active}: { active: boolean }) {
 
     const selectProfile = useCallback((profile?: LlmProfile) => {
         setProfileId(profile?.id ?? null)
-        setProfileName(profile?.name ?? '')
+        setProfileName(profile?.name ?? newProfileName)
         setSettings(value => ({
             ...value, baseUrl: profile?.baseUrl ?? '', model: profile?.model ?? '',
             responseLimitMiB: profile?.responseLimitMiB ?? defaultLlmResponseLimitMiB,
