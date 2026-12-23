@@ -2,7 +2,7 @@ import {type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useStat
 import {PluginConnection} from '../../../plugin-sdk/connection'
 import type {PluginHandshake} from '../../../plugin-sdk'
 import {PluginLlmConnection} from './llm-connection'
-import type {NativeHelperResult} from '../../../shared/plugin-native-helper'
+import type {HelperLlmTarget, NativeHelperResult} from '../../../shared/plugin-native-helper'
 import {validFileSaveRequest} from '../../../shared/plugin-access'
 import {validDragRegion} from '../../../shared/plugin-widgets'
 import {
@@ -148,6 +148,8 @@ export function PluginFrame(props: Props) {
         const subscriptions = new Map<number, () => void>()
         let started = false
         let closed = false
+        const helperLlm = !!manifest.nativeHelper && manifest.permissions.includes('llm') &&
+            !!manifest.views?.['settings.llm'] && (surface === 'settings.llm' || widgetSurface)
         let saveId: string | undefined
         const claims = new Set<string>()
         const llm = manifest.permissions.includes('llmGenerate') && window.pluginLlm
@@ -194,6 +196,18 @@ export function PluginFrame(props: Props) {
         const connection = new PluginConnection(port1, async (request, args) => {
             const [name, input] = args
             switch (request) {
+                case 'helperLlm': {
+                    const bridge = window.pluginNativeHelper
+                    const widget = latest.current.state?.widget
+                    if (!helperLlm || !bridge || runtime.state.safeMode || !started || closed ||
+                        (widgetSurface && (!widget?.open || !widget.visible || widget.locked)) ||
+                        !visibleFrame(frame.current)) throw new Error('本机模型仅供前台设置界面使用。')
+                    if (name === 'activate' && args.length === 2) {
+                        return bridge.llm(manifest.id, name, input as HelperLlmTarget)
+                    }
+                    if ((name === 'restore' || name === 'status') && args.length === 1) return bridge.llm(manifest.id, name)
+                    throw new Error('本机模型请求无效。')
+                }
                 case 'nativeHelper': {
                     const bridge = window.pluginNativeHelper
                     const widget = latest.current.state?.widget
@@ -455,6 +469,7 @@ export function PluginFrame(props: Props) {
             if (window.pluginNativeHelper && !runtime.state.safeMode) {
                 handshake.capabilities.nativeHelper = true
                 if (manifest.nativeHelper) handshake.capabilities.nativeHelperPackage = true
+                if (helperLlm) handshake.capabilities.helperLlm = true
             }
         }
         child.postMessage(handshake, pluginOrigin(manifest.id), [port2])

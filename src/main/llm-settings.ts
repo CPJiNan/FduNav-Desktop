@@ -1,6 +1,6 @@
 import {isDeepStrictEqual} from 'node:util'
 import type {AppDatabase, SavedLlmSettings} from './database'
-import type {Connection} from './llm-connection'
+import {type Connection, testLlmConnection} from './llm-connection.ts'
 import {defaultLlmResponseLimitMiB, emptyLlmSettings, type LlmProfiles, type LlmSettings, validLlmProfileId, validateLlmSettings} from '../shared/llm.ts'
 
 export interface SecretStorage {
@@ -87,6 +87,35 @@ export class LlmSettingsService {
     private invalidateRequests() {
         this.requests.abort('settings_changed')
         if (this.db.getLlmEnabled()) this.requests = new AbortController()
+    }
+
+    ownsHelperLlm(pluginId: string) {
+        return this.db.helperLlmOwner() === pluginId
+    }
+
+    releaseHelperLlm(pluginId: string) {
+        if (!this.ownsHelperLlm(pluginId)) return
+        this.db.releaseHelperLlm(pluginId)
+        this.invalidateRequests()
+    }
+
+    prepareHelperLlm(pluginId: string, label: string) {
+        const original = this.get()
+        const active = this.db.activeLlmProfileId()
+        const owner = this.db.helperLlmOwner()
+        const unchanged = () => !this.saving && active === this.db.activeLlmProfileId() &&
+            this.db.helperLlmOwner() === owner && isDeepStrictEqual(original, this.get())
+        return async (baseUrl: string, model: string, current: () => boolean) => {
+            if (owner && owner !== pluginId) throw new Error('已有其他插件接管全局 LLM。')
+            if (!unchanged() || !current()) throw new Error('当前配置已变化，请重新启动连接。')
+            const responseLimitMiB = original.responseLimitMiB
+            const timeout = AbortSignal.timeout(80000)
+            await testLlmConnection({baseUrl, model, responseLimitMiB, apiKey: ''}, undefined, 75000, timeout)
+            timeout.throwIfAborted()
+            if (!current() || !unchanged()) throw new Error('连接或配置已变化，未切换全局 LLM。')
+            this.db.useHelperLlm(pluginId, label, {...original, baseUrl, model, encryptedApiKey: null})
+            this.invalidateRequests()
+        }
     }
 
     setEnabled(enabled: unknown): LlmSettings {

@@ -360,6 +360,11 @@ if (!widgetRenderer && process.isMainFrame) {
 }
 
 const pluginNativeHelper: PluginNativeHelperBridge = {
+    async llm(pluginId, action, target) {
+        const result = await ipcRenderer.invoke('plugins:helper-llm', {pluginId, action, target})
+        if (!result.ok) throw new Error(result.error)
+        return result.data
+    },
     onConsent(listener) {
         let active: MessagePort | undefined
         const receive = (event: IpcRendererEvent, details: NativeHelperDetails) => {

@@ -4,6 +4,7 @@ import type {NativeHelperDetails, NativeHelperResult} from '../shared/plugin-nat
 import {pluginOrigin} from '../shared/plugins.ts'
 import {readNativeHelper, startNativeHelper} from './native-helper-process.ts'
 import type {PluginStore} from './plugin-store'
+import type {LlmSettingsService} from './llm-settings'
 
 const gestures = new WeakMap<WebContents, { frame: WebFrameMain; time: number }>()
 
@@ -29,6 +30,7 @@ export function observeNativeHelperInput(contents: WebContents) {
 }
 
 interface Options {
+    llm: LlmSettingsService
     store: Pick<PluginStore, 'nativeHelperOwner' | 'setNativeHelper' | 'readBundledHelper'>
     dialog: Pick<typeof dialog, 'showOpenDialog'>
     confirm: (window: BrowserWindow, details: NativeHelperDetails, signal: AbortSignal) => Promise<boolean>
@@ -39,6 +41,25 @@ interface Options {
 
 type Owner = NonNullable<ReturnType<PluginStore['nativeHelperOwner']>>
 type Binding = NonNullable<Owner['nativeHelper']>
+
+interface LlmGrant {
+    owner: Owner
+    frame: WebFrameMain
+    expires: number
+    activate: ReturnType<LlmSettingsService['prepareHelperLlm']>
+}
+
+function localTarget(input: unknown) {
+    const target = input as {baseUrl?: unknown; model?: unknown} | null
+    if (!target || Object.keys(target).length !== 2 || typeof target.baseUrl !== 'string' ||
+        typeof target.model !== 'string' || !/^[a-zA-Z0-9._-]{1,128}$/.test(target.model) ||
+        target.baseUrl.length > 2048) throw new Error('本机模型参数无效。')
+    const url = new URL(target.baseUrl)
+    if (url.protocol !== 'http:' || !['127.0.0.1', '[::1]'].includes(url.hostname) ||
+        !url.port || Number(url.port) < 1024 || url.username || url.password || url.search || url.hash ||
+        url.href !== target.baseUrl) throw new Error('只允许使用本机助手的回环地址。')
+    return {baseUrl: target.baseUrl, model: target.model}
+}
 
 function matchFrame(contents: WebContents, owner: Owner, widget: string | null) {
     const {manifest} = owner
@@ -66,6 +87,7 @@ const changedPackage: NativeHelperResult = {ok: false, code: 'changed', error: '
 
 export class PluginNativeHelpers {
     private readonly options: Options
+    private readonly grants = new WeakMap<BrowserWindow, LlmGrant>()
     private pending?: { id: string; window: BrowserWindow; controller: AbortController }
     private readonly children = new Map<string, { directory: string; sha256: string; child: ChildProcess }>()
 
@@ -79,6 +101,7 @@ export class PluginNativeHelpers {
     }
 
     cancelWindow(window: BrowserWindow) {
+        this.grants.delete(window)
         if (this.pending?.window === window) this.cancelPending()
     }
 
@@ -86,6 +109,7 @@ export class PluginNativeHelpers {
         if (id === undefined || this.pending?.id === id) this.cancelPending()
         for (const [key, entry] of this.children) if (id === undefined || key === id) {
             this.children.delete(key)
+            this.options.llm.releaseHelperLlm(key)
             entry.child.kill()
         }
     }
@@ -170,13 +194,54 @@ export class PluginNativeHelpers {
         const {child, started} = startNativeHelper(bytes, profile, packaged, 'entry' in binding)
         this.children.set(id, {directory: owner.directory, sha256: binding.sha256, child})
         child.once('close', () => {
-            if (this.children.get(id)?.child === child) this.children.delete(id)
+            if (this.children.get(id)?.child === child) {
+                this.children.delete(id)
+                this.options.llm.releaseHelperLlm(id)
+            }
         })
         if (!await started || !current()) {
             if (this.children.get(id)?.child === child) this.stop(id)
             return failed
         }
         return {ok: true, status: 'started'}
+    }
+
+    async helperLlm(window: BrowserWindow, id: string, action: unknown, input: unknown) {
+        const {llm, store, surface} = this.options
+        const owner = store.nativeHelperOwner(id)
+        if (!owner?.manifest.nativeHelper || !owner.manifest.permissions.includes('llm') ||
+            !owner.manifest.views?.['settings.llm'] || surface(window, id) === false) {
+            throw new Error('当前插件没有本机模型权限。')
+        }
+        if (action === 'restore') {
+            this.grants.delete(window)
+            llm.releaseHelperLlm(id)
+        } else if (action === 'activate') {
+            await this.activateLlm(window, owner, input)
+        } else if (action !== 'status') throw new Error('本机模型操作无效。')
+        return llm.ownsHelperLlm(id)
+    }
+
+    private async activateLlm(window: BrowserWindow, owner: Owner, input: unknown) {
+        const grant = this.grants.get(window)
+        const {id} = owner.manifest
+        const entry = this.children.get(id)
+        if (!grant || grant.owner !== owner || !entry || performance.now() > grant.expires) {
+            throw new Error('请点击启动连接以切换本机模型。')
+        }
+        const target = localTarget(input)
+        grant.expires = 0
+        const current = () => {
+            if (window.isDestroyed() || !window.isVisible() || this.grants.get(window) !== grant ||
+                this.children.get(id) !== entry || this.options.store.nativeHelperOwner(id) !== owner) return false
+            const widget = this.options.surface(window, id)
+            return widget !== false && matchFrame(window.webContents, owner, widget)(grant.frame)
+        }
+        try {
+            await grant.activate(target.baseUrl, target.model, current)
+        } finally {
+            if (this.grants.get(window) === grant) this.grants.delete(window)
+        }
     }
 
     private status(owner: Owner): NativeHelperResult {
@@ -213,11 +278,23 @@ export class PluginNativeHelpers {
                 if (!current()) return denied
                 owner = await store.setNativeHelper(owner, binding)
             }
-            return await this.launch(owner, current)
+            const result = await this.launch(owner, current)
+            if (result.ok) this.allowLlm(window, owner, frame)
+            return result
         } catch {
             return failed
         } finally {
             if (this.pending === request) this.pending = undefined
         }
+    }
+
+    private allowLlm(window: BrowserWindow, owner: Owner, frame: WebFrameMain) {
+        this.grants.delete(window)
+        const {manifest} = owner
+        if (!manifest.nativeHelper || !manifest.permissions.includes('llm') || !manifest.views?.['settings.llm']) return
+        this.grants.set(window, {
+            owner, frame, expires: performance.now() + 120000,
+            activate: this.options.llm.prepareHelperLlm(manifest.id, manifest.name)
+        })
     }
 }

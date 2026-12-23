@@ -18,7 +18,7 @@ import {PluginConnection} from './connection'
 import type {PluginAccess, ServiceRequest} from '../shared/plugin-access'
 import type {PluginWidgetsAPI} from '../shared/plugin-widgets'
 import type {PluginLlmAPI, PluginLlmRequest} from '../shared/plugin-llm'
-import type {NativeHelperResult} from '../shared/plugin-native-helper'
+import type {HelperLlmTarget, NativeHelperResult} from '../shared/plugin-native-helper'
 
 export type {TaskSnapshot as PluginTaskSnapshot} from '../shared/plugin-tasks'
 
@@ -33,6 +33,7 @@ export interface PluginCapabilities {
     settings?: true
     nativeHelper?: true
     nativeHelperPackage?: true
+    helperLlm?: true
 }
 
 export interface PluginHandshake {
@@ -73,6 +74,11 @@ export interface PluginClient extends PluginAccess {
     nativeHelper: {
         status(): Promise<NativeHelperResult>
         wake(): Promise<NativeHelperResult>
+    }
+    helperLlm?: {
+        status(): Promise<boolean>
+        activate(target: HelperLlmTarget): Promise<boolean>
+        restore(): Promise<boolean>
     }
     window: {
         minimize(): Promise<void>
@@ -277,6 +283,11 @@ export function connectPlugin(options: {
                 nativeHelper: {
                     status: () => connection.request('nativeHelper', ['status']) as Promise<NativeHelperResult>,
                     wake: () => connection.request('nativeHelper', ['wake']) as Promise<NativeHelperResult>
+                },
+                helperLlm: {
+                    status: () => connection.request('helperLlm', ['status']) as Promise<boolean>,
+                    activate: target => connection.request('helperLlm', ['activate', target]) as Promise<boolean>,
+                    restore: () => connection.request('helperLlm', ['restore']) as Promise<boolean>
                 },
                 runCommand: <T, >(name: string, ...args: unknown[]) => connection.request('command', [name, args]) as Promise<T>,
                 window: {

@@ -64,6 +64,7 @@ export interface SavedResearchSettings {
 export class AppDatabase {
     onAgendaChanged?: (username: string) => void
     private db: DatabaseSync
+    private helperProfile?: {pluginId: string; id: string}
     private transactionDepth = 0
     private commitCallbacks: (() => void)[] = []
 
@@ -689,6 +690,10 @@ export class AppDatabase {
     }
 
     activeLlmProfileId(): string | null {
+        return this.helperProfile?.id ?? this.savedLlmProfileId()
+    }
+
+    private savedLlmProfileId(): string | null {
         const id = this.db.prepare("SELECT value FROM preferences WHERE key='llm_active_profile_id'").get()?.value
         if (id === undefined) return null
         if (!validLlmProfileId(id)) throw new Error('当前配置标识无效。')
@@ -710,10 +715,11 @@ export class AppDatabase {
     activateLlmProfile(id: string) {
         if (!this.db.prepare('SELECT 1 FROM llm_profiles WHERE id = ?').get(id)) throw new Error('配置不存在。')
         this.db.prepare("INSERT OR REPLACE INTO preferences (key, value) VALUES ('llm_active_profile_id', ?)").run(id)
+        this.helperProfile = undefined
     }
 
     removeLlmProfile(id: string) {
-        if (id === this.activeLlmProfileId()) throw new Error('请先启用另一套配置。')
+        if (id === this.activeLlmProfileId() || id === this.savedLlmProfileId()) throw new Error('请先启用另一套配置。')
         if (!this.db.prepare('DELETE FROM llm_profiles WHERE id = ?').run(id).changes) throw new Error('配置不存在。')
     }
 
@@ -737,15 +743,42 @@ export class AppDatabase {
     }
 
     getLlmEnabled(): boolean {
+        if (this.helperProfile) return true
         return this.db.prepare("SELECT value FROM preferences WHERE key = 'llm_enabled'").get()?.value === 'true'
     }
 
     setLlmEnabled(enabled: boolean) {
         this.db.prepare("INSERT INTO preferences (key, value) VALUES ('llm_enabled', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
             .run(JSON.stringify(enabled))
+        if (!enabled) this.helperProfile = undefined
     }
 
-    saveLlmSettings(value: SavedLlmSettings, id: string | null, name: string) {
+    helperLlmOwner() {
+        return this.helperProfile?.pluginId
+    }
+
+    releaseHelperLlm(pluginId: string) {
+        if (this.helperProfile?.pluginId === pluginId) this.helperProfile = undefined
+    }
+
+    useHelperLlm(pluginId: string, label: string, value: SavedLlmSettings) {
+        const key = 'llm_helper:' + pluginId
+        const stored = this.db.prepare('SELECT value FROM preferences WHERE key=?').get(key)?.value
+        const {profiles} = this.listLlmProfiles()
+        const saved = this.savedLlmProfileId()
+        const existing = profiles.find(item => item.id === stored && item.id !== saved && !item.hasApiKey && item.baseUrl === value.baseUrl)
+        const id = existing?.id ?? randomUUID()
+        const base = label.trim().slice(0, 52) || '本机模型'
+        let name = existing?.name ?? base
+        for (let n = 2; profiles.some(item => item.id !== id && item.name === name); n++) name = base + ' (' + n + ')'
+        this.transaction(() => {
+            this.saveLlmSettings({...value, encryptedApiKey: null}, id, name, true)
+            this.db.prepare('INSERT OR REPLACE INTO preferences (key, value) VALUES (?, ?)').run(key, id)
+        })
+        this.helperProfile = {pluginId, id}
+    }
+
+    saveLlmSettings(value: SavedLlmSettings, id: string | null, name: string, temporary = false) {
         this.transaction(() => {
             const target = id ?? randomUUID()
             if (this.db.prepare('SELECT 1 FROM llm_profiles WHERE name = ? AND id <> ?').get(name, target)) {
@@ -756,7 +789,8 @@ export class AppDatabase {
                 base_url = excluded.base_url, model = excluded.model, api_key = excluded.api_key,
                 response_limit_mib = excluded.response_limit_mib`)
                 .run(target, name, value.baseUrl, value.model, value.encryptedApiKey, value.responseLimitMiB)
-            if (this.activeLlmProfileId() === null) this.activateLlmProfile(target)
+            if (temporary && this.activeLlmProfileId() !== null) return
+            if (!temporary && this.activeLlmProfileId() === null) this.activateLlmProfile(target)
             this.db.prepare("INSERT OR REPLACE INTO preferences (key, value) VALUES ('llm_summary_prompt', ?)").run(value.summaryPrompt)
             const {
                 chatPrompt,

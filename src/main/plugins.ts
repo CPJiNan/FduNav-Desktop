@@ -43,6 +43,7 @@ import {serveMedia} from './plugin-media'
 import {PluginWidgetManager} from './plugin-widgets'
 import {restrictPluginNavigation} from './plugin-navigation'
 import {PluginLlmManager} from './plugin-llm'
+import {asRecord} from './plugin-widget-authorization'
 import {observeNativeHelperInput, PluginNativeHelpers} from './plugin-native-helper'
 import {confirmNativeHelper} from './plugin-helper-consent'
 import type {AppDatabase} from './database'
@@ -225,6 +226,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             helpers.cancelWindow(window)
         }, navigateMain)
     const helpers = new PluginNativeHelpers({
+        llm: options.llm,
         store, dialog, confirm: confirmNativeHelper, profile: app.getPath('userData'), packaged: app.isPackaged,
         surface: (window, id) => {
             if (safeMode || helpersBlocked || window.isDestroyed()) return false
@@ -315,6 +317,11 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             throw new Error('助手请求无效。')
         }
         return helpers.invoke(event.window, request.pluginId, request.action)
+    }, 'renderer')
+    handle('helper-llm', (input, event) => {
+        const request = asRecord(input)
+        if (!event.window || !request || !isPluginId(request.pluginId)) throw new Error('本机模型请求无效。')
+        return helpers.helperLlm(event.window, request.pluginId, request.action, request.target)
     }, 'renderer')
     handle('native-helper-list', (_, event) => {
         if (!event.window || event.window !== options.mainWindow()) throw new Error('仅主窗口可管理本机助手。')

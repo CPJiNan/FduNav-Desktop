@@ -53,7 +53,7 @@ export function asRecord(input: unknown): Record<string, unknown> | undefined {
     return input !== null && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : undefined
 }
 
-const ownedChannels = new Set(['plugins:native-helper', 'plugins:widgets', 'plugins:llm-generate', 'plugins:access'])
+const ownedChannels = new Set(['plugins:native-helper', 'plugins:helper-llm', 'plugins:widgets', 'plugins:llm-generate', 'plugins:access'])
 const llmDraftChannels = new Set(['llm:save', 'llm:test', 'llm:models'])
 const taskChannels = new Set(['plugins:tasks.list', 'plugins:tasks.get', 'plugins:tasks.cancel', 'plugins:tasks.start'])
 
@@ -66,6 +66,10 @@ function authorizeService(manifest: PluginManifest, locked: boolean, channel: st
 }
 
 function authorizeOwnedAction(manifest: PluginManifest, locked: boolean, channel: string, action: string): boolean {
+    if (channel === 'plugins:helper-llm') {
+        return !locked && !!manifest.nativeHelper && manifest.permissions.includes('llm') &&
+            manifest.permissions.includes('widgets') && ['status', 'activate', 'restore'].includes(action)
+    }
     if (channel === 'plugins:native-helper') {
         return !locked && manifest.permissions.includes('widgets') && (action === 'status' || action === 'wake')
     }
