@@ -9,16 +9,16 @@ const plain = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')
 export function NativeHelperDialog() {
     const [request, setRequest] = useState<NativeHelperPrompt | null>(null)
     const modal = useRef<HTMLDialogElement>(null)
-    useLayoutEffect(() => window.pluginNativeHelper?.onConsent?.(setRequest), [])
+    useLayoutEffect(() => window.pluginNativeHelper?.onConsent(setRequest), [])
     useLayoutEffect(() => {
         const node = modal.current
         if (!node || !request) return
         node.showModal()
         node.querySelector<HTMLButtonElement>('.secondary-button')?.focus()
-        return () => node.close()
+        return () => { node.close() }
     }, [request])
     if (!request) return null
-    const dismiss = () => request.decide(false)
+    const dismiss = () => { request.decide(false) }
     return <dialog ref={modal} className="calendar-dialog helper-consent" aria-labelledby="helper-title"
                    aria-describedby="helper-permission" onCancel={dismiss}
                    onClick={event => { if (event.target === modal.current) dismiss() }}>

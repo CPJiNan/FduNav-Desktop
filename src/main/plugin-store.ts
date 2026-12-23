@@ -128,7 +128,7 @@ function createEntry(incoming: IncomingPackage, origin: MarketInstall | string, 
     if (!helperHash) return entry
     entry.helperSource = typeof origin === 'string' ? origin : '插件市场 · ' + origin.repo
     const binding = existing?.nativeHelper
-    if (enabled && existing?.helperSource === entry.helperSource && binding && 'entry' in binding &&
+    if (enabled && existing.helperSource === entry.helperSource && binding && 'entry' in binding &&
         binding.entry === manifest.nativeHelper?.entry && binding.sha256 === helperHash) entry.nativeHelper = binding
     return entry
 }

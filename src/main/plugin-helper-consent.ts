@@ -7,7 +7,7 @@ export function confirmNativeHelper(window: BrowserWindow, details: NativeHelper
         const {port1, port2} = new MessageChannelMain()
         let settled = false
         let ready = false
-        const cancel = () => finish(false)
+        const cancel = () => { finish(false) }
         const timer = setTimeout(cancel, 5000)
         function finish(allowed: boolean) {
             if (settled) return

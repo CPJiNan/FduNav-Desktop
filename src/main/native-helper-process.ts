@@ -7,36 +7,49 @@ import {basename, dirname, extname, isAbsolute, join, relative, sep} from 'node:
 const maxBytes = 16 * 1024 * 1024
 const unsafeText = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
 
-export async function readNativeHelper(path: string, profile: string) {
-    if (!isAbsolute(path) || extname(path).toLowerCase() !== '.cjs' || unsafeText.test(path) ||
+async function resolveHelperPath(path: string) {
+    if (!isAbsolute(path) || unsafeText.test(path) ||
         /\.asar[\\/]/i.test(path) || (process.platform === 'win32' && !/^[A-Za-z]:\\[^:]+$/.test(path))) {
         throw new Error('请选择本机的单文件 .cjs 助手。')
     }
     const file = await realpath(path)
+    if (relative(path, file)) throw new Error('助手不能通过链接访问。')
+    return file
+}
+
+export async function readNativeHelper(path: string, profile: string) {
+    if (extname(path).toLowerCase() !== '.cjs') throw new Error('请选择本机的单文件 .cjs 助手。')
+    const file = await resolveHelperPath(path)
     const plugins = await realpath(join(profile, 'plugins'))
     const child = relative(plugins, file)
-    if (relative(path, file) || !(isAbsolute(child) || child.startsWith(`..${sep}`))) {
-        throw new Error('助手不能位于插件目录或通过链接访问。')
+    if (!(isAbsolute(child) || child.startsWith(`..${sep}`))) {
+        throw new Error('助手不能位于插件目录。')
     }
     return readHelperFile(file)
+}
+
+async function helperStat(file: string, kind: 'file' | 'directory') {
+    const stat = await lstat(file, {bigint: true})
+    if (kind === 'directory') {
+        if (!stat.isDirectory()) throw new Error('插件目录无效。')
+    } else if (!stat.isFile() || stat.nlink !== 1n || stat.size < 1n || stat.size > maxBytes) {
+        throw new Error('请选择独立的常规文件。')
+    }
+    return stat
 }
 
 export async function readPackagedHelper(root: string, entry: string) {
-    if (basename(entry) !== entry || extname(entry) !== '.cjs' || !(await lstat(root)).isDirectory()) {
+    if (basename(entry) !== entry || extname(entry) !== '.cjs') {
         throw new Error('插件助手入口无效。')
     }
+    await helperStat(await resolveHelperPath(root), 'directory')
     const file = join(root, entry)
-    if (dirname(file) !== root || relative(file, await realpath(file)) || /\.asar[\\/]/i.test(file)) {
-        throw new Error('插件助手路径不能越界或经过链接。')
-    }
-    return readHelperFile(file)
+    if (dirname(file) !== root) throw new Error('插件助手路径不能越界。')
+    return readHelperFile(await resolveHelperPath(file))
 }
 
 async function readHelperFile(file: string) {
-    const stat = await lstat(file, {bigint: true})
-    if (!stat.isFile() || stat.nlink !== 1n || stat.size < 1n || stat.size > maxBytes) {
-        throw new Error('请选择独立的常规文件。')
-    }
+    const stat = await helperStat(file, 'file')
     const flags = Object.hasOwn(constants, 'O_NOFOLLOW') ? constants.O_RDONLY | constants.O_NOFOLLOW : constants.O_RDONLY
     const handle = await open(file, flags)
     try {
@@ -51,9 +64,9 @@ async function readHelperFile(file: string) {
             offset += bytesRead
         }
         const after = await handle.stat({bigint: true})
-        const last = await lstat(file, {bigint: true})
+        const last = await helperStat(await resolveHelperPath(file), 'file')
         if (after.size !== stat.size || after.mtimeNs !== stat.mtimeNs || after.nlink !== 1n ||
-            !last.isFile() || last.dev !== after.dev || last.ino !== after.ino || relative(file, await realpath(file))) {
+            last.dev !== after.dev || last.ino !== after.ino || last.mtimeNs !== after.mtimeNs || last.size !== after.size) {
             throw new Error('助手文件已变化。')
         }
         const sha256 = createHash('sha256').update(bytes).digest('hex')
