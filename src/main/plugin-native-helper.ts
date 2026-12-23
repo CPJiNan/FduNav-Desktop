@@ -1,6 +1,6 @@
 import type {BrowserWindow, dialog, WebContents, WebFrameMain} from 'electron'
 import type {ChildProcess} from 'node:child_process'
-import type {NativeHelperResult} from '../shared/plugin-native-helper'
+import type {NativeHelperDetails, NativeHelperResult} from '../shared/plugin-native-helper'
 import {pluginOrigin} from '../shared/plugins.ts'
 import {readNativeHelper, startNativeHelper} from './native-helper-process.ts'
 import type {PluginStore} from './plugin-store'
@@ -30,7 +30,8 @@ export function observeNativeHelperInput(contents: WebContents) {
 
 interface Options {
     store: Pick<PluginStore, 'nativeHelperOwner' | 'setNativeHelper' | 'readBundledHelper'>
-    dialog: Pick<typeof dialog, 'showOpenDialog' | 'showMessageBox'>
+    dialog: Pick<typeof dialog, 'showOpenDialog'>
+    confirm: (window: BrowserWindow, details: NativeHelperDetails, signal: AbortSignal) => Promise<boolean>
     profile: string
     packaged: boolean
     surface: (window: BrowserWindow, id: string) => string | null | false
@@ -65,19 +66,24 @@ const changedPackage: NativeHelperResult = {ok: false, code: 'changed', error: '
 
 export class PluginNativeHelpers {
     private readonly options: Options
-    private pending?: { id: string; window: BrowserWindow }
+    private pending?: { id: string; window: BrowserWindow; controller: AbortController }
     private readonly children = new Map<string, { directory: string; sha256: string; child: ChildProcess }>()
 
     constructor(options: Options) {
         this.options = options
     }
 
+    private cancelPending() {
+        this.pending?.controller.abort()
+        this.pending = undefined
+    }
+
     cancelWindow(window: BrowserWindow) {
-        if (this.pending?.window === window) this.pending = undefined
+        if (this.pending?.window === window) this.cancelPending()
     }
 
     stop(id?: string) {
-        if (id === undefined || this.pending?.id === id) this.pending = undefined
+        if (id === undefined || this.pending?.id === id) this.cancelPending()
         for (const [key, entry] of this.children) if (id === undefined || key === id) {
             this.children.delete(key)
             entry.child.kill()
@@ -97,7 +103,8 @@ export class PluginNativeHelpers {
         if (owner?.nativeHelper) await this.options.store.setNativeHelper(owner)
     }
 
-    private async authorize(window: BrowserWindow, owner: Owner, current: () => boolean): Promise<Binding | NativeHelperResult> {
+    private async authorize(window: BrowserWindow, owner: Owner, current: () => boolean,
+                            signal: AbortSignal): Promise<Binding | NativeHelperResult> {
         const {dialog, store, profile} = this.options
         const {manifest} = owner
         const {id, nativeHelper: bundled} = manifest
@@ -108,7 +115,7 @@ export class PluginNativeHelpers {
             if (!current()) return denied
             if (!file) return changedPackage
             binding = {entry: bundled.entry, sha256: file.sha256}
-            source = `来源 ${owner.helperSource ?? '已安装的插件包（原始来源未记录）'}\n随附文件 ${bundled.entry}`
+            source = owner.helperSource ?? '已安装的插件包（原始来源未记录）'
         } else {
             const choice = await dialog.showOpenDialog(window, {
                 title: '选择本机助手', properties: ['openFile', 'noResolveAliases'],
@@ -125,17 +132,14 @@ export class PluginNativeHelpers {
                 error: '请选择插件目录外的独立 .cjs 文件，不能使用链接，文件上限为 16 MiB。'
             }
             binding = {path: file.path, sha256: file.sha256}
-            source = `外部文件 ${file.path}`
+            source = '手动选择的外部文件'
         }
-        const response = await dialog.showMessageBox(window, {
-            type: 'warning', title: '授权本机助手', buttons: ['拒绝', '授权并启动'], defaultId: 0, cancelId: 0,
-            message: `允许插件 ${id} 唤醒此助手吗？`,
-            detail: '助手在插件沙箱外运行，具有当前用户的完整本机权限，可读写文件、联网和运行其他程序。仅在信任来源和文件时授权。\n\n' +
-                `插件版本 ${manifest.version.replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, '')}\n${source}\nSHA-256 ${binding.sha256}\n\n` +
-                '授权后，点击该插件的界面即可唤醒此助手。可在宿主的插件管理中解除绑定。'
-        })
+        const approved = await this.options.confirm(window, {
+            id, name: manifest.name, version: manifest.version, source,
+            file: 'entry' in binding ? binding.entry : binding.path, sha256: binding.sha256
+        }, signal)
         if (!current()) return denied
-        if (response.response !== 1) return {ok: false, code: 'denied', error: '未授权此插件唤醒本机助手。'}
+        if (!approved) return {ok: false, code: 'denied', error: '未授权此插件唤醒本机助手。'}
         return binding
     }
 
@@ -198,13 +202,13 @@ export class PluginNativeHelpers {
         const frame = takeGesture(window, matches)
         if (action !== 'wake' || !frame) return denied
         if (this.pending) return {ok: false, code: 'busy', error: '正在处理助手启动请求，请稍后再试。'}
-        const request = this.pending = {id, window}
+        const request = this.pending = {id, window, controller: new AbortController()}
         const current = () => this.pending === request && !window.isDestroyed() && window.isVisible() &&
             !contents.isDestroyed() && surface(window, id) === widget && matches(frame) &&
             store.nativeHelperOwner(id) === owner
         try {
             if (!owner.nativeHelper) {
-                const binding = await this.authorize(window, owner, current)
+                const binding = await this.authorize(window, owner, current, request.controller.signal)
                 if ('ok' in binding) return binding
                 if (!current()) return denied
                 owner = await store.setNativeHelper(owner, binding)

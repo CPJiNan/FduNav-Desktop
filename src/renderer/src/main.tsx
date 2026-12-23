@@ -11,6 +11,7 @@ import {emptyPluginState, PluginRuntime} from './plugins/runtime'
 import './styles/base.css'
 import {initializeTheme} from './theme'
 import {WidgetFrame} from './plugins/WidgetFrame'
+import {NativeHelperDialog} from './plugins/NativeHelperDialog'
 
 type ManagerRequest = OpenPluginManagerEvent & { seq: number }
 type NavigateRequest = WidgetNavigateEvent & { seq: number }
@@ -74,7 +75,7 @@ async function start() {
     if (window.pluginWidgets?.widget) {
         document.documentElement.classList.add('plugin-widget-root')
         const result = await window.pluginWidgets.context()
-        root.render(result.ok ? <StrictMode><WidgetFrame context={result.data}/></StrictMode>
+        root.render(result.ok ? <StrictMode><WidgetFrame context={result.data}/><NativeHelperDialog/></StrictMode>
             : <div className="plugin-widget-error" role="alert">{result.error}</div>)
         return
     }
@@ -115,6 +116,7 @@ async function start() {
             <Root runtime={runtime} managerRequest={managerRequest} navigateRequest={navigateRequest}
                   navigate={navigate}
                   startupError={result?.ok === false ? result.error : undefined}/>
+            <NativeHelperDialog/>
         </StrictMode>)
     }
     render()

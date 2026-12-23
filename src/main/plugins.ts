@@ -44,6 +44,7 @@ import {PluginWidgetManager} from './plugin-widgets'
 import {restrictPluginNavigation} from './plugin-navigation'
 import {PluginLlmManager} from './plugin-llm'
 import {observeNativeHelperInput, PluginNativeHelpers} from './plugin-native-helper'
+import {confirmNativeHelper} from './plugin-helper-consent'
 import type {AppDatabase} from './database'
 import type {LlmSettingsService} from './llm-settings'
 
@@ -224,7 +225,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             helpers.cancelWindow(window)
         }, navigateMain)
     const helpers = new PluginNativeHelpers({
-        store, dialog, profile: app.getPath('userData'), packaged: app.isPackaged,
+        store, dialog, confirm: confirmNativeHelper, profile: app.getPath('userData'), packaged: app.isPackaged,
         surface: (window, id) => {
             if (safeMode || helpersBlocked || window.isDestroyed()) return false
             if (window === options.mainWindow()) return null

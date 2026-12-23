@@ -7,7 +7,7 @@ import type {LlmAPI, LlmProfilesAPI, LlmSettingsInput} from '../shared/llm'
 import type {TimetableAPI} from '../shared/timetable'
 import type {CalendarAPI} from '../shared/calendar'
 import type {PluginWidgetBridge, WidgetNavigateEvent, WidgetState} from '../shared/plugin-widgets'
-import type {PluginNativeHelperBridge} from '../shared/plugin-native-helper'
+import type {NativeHelperDetails, PluginNativeHelperBridge} from '../shared/plugin-native-helper'
 import type {PluginLlmBridge, PluginLlmDelta} from '../shared/plugin-llm'
 import type {PluginTasksAPI} from '../shared/plugin-tasks'
 import type {TodosAPI} from '../shared/todos'
@@ -360,6 +360,36 @@ if (!widgetRenderer && process.isMainFrame) {
 }
 
 const pluginNativeHelper: PluginNativeHelperBridge = {
+    onConsent(listener) {
+        let active: MessagePort | undefined
+        const receive = (event: IpcRendererEvent, details: NativeHelperDetails) => {
+            const port = event.ports[0]
+            if (!port) return
+            active?.close()
+            active = port
+            port.addEventListener('close', () => {
+                if (active !== port) return
+                active = undefined
+                listener(null)
+            }, {once: true})
+            port.start()
+            port.postMessage('ready')
+            listener({...details, decide(allowed) {
+                if (active !== port) return
+                active = undefined
+                port.postMessage(allowed === true)
+                port.close()
+                listener(null)
+            }})
+        }
+        ipcRenderer.on('plugins:helper-consent', receive)
+        return () => {
+            ipcRenderer.removeListener('plugins:helper-consent', receive)
+            const port = active
+            active = undefined
+            port?.close()
+        }
+    },
     async invoke(pluginId, action) {
         const result = await ipcRenderer.invoke('plugins:native-helper', {pluginId, action})
         return result.ok ? result.data : {ok: false, code: 'denied', error: result.error}
