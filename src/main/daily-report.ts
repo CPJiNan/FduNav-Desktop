@@ -1,18 +1,23 @@
 import {createHash} from 'node:crypto'
 import type {AppDatabase} from './database'
-import type {RegisterBusinessHandler} from './business-handlers'
+import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
 import type {AccountService} from './accounts'
+import type {registerCalendarHandlers} from './calendar'
+import type {registerCampusCardHandlers} from './campus-card'
+import type {registerLibraryHandlers} from './library'
 import type {MailService} from './mail-service'
+import type {registerNoticeHandlers} from './notices'
+import type {registerPluginHandlers} from './plugins'
+import type {registerTimetableHandlers} from './timetable'
+import type {registerTodoHandlers} from './todos'
+import type {registerWeatherHandlers} from './weather'
 import type {LlmSettingsService} from './llm-settings'
 import {awaitWithAbort} from './abortable'
 import {selectMemories} from '../shared/memory'
-import {completeLlm} from './llm-connection'
+import {completeLlm, type LlmUsage} from './llm-connection'
 import type {Result} from '../shared/accounts'
 import {calendarOccurrences, localToday, timeLabel} from '../shared/calendar'
 import {dateAfter, validDate} from '../shared/timetable'
-import type {MailAccount} from '../shared/mail'
-import type {NoticeDetail, NoticeList} from '../shared/notices'
-import type {PluginState} from '../shared/plugins'
 import {
     type Advice,
     type Citation,
@@ -29,7 +34,17 @@ import {
     parseExtraction
 } from '../shared/daily-report'
 
-type Call = (name: string, input: unknown) => Promise<Result<unknown>>
+interface DailyServices {
+    timetable: ReturnType<typeof registerTimetableHandlers>
+    calendar: Pick<ReturnType<typeof registerCalendarHandlers>, 'save' | 'syncExams'>
+    todos: Pick<ReturnType<typeof registerTodoHandlers>, 'save' | 'refresh'>
+    notices: Pick<ReturnType<typeof registerNoticeHandlers>, 'refresh' | 'detail'>
+    mail: Pick<MailService, 'settingsRevision' | 'authorizedAccounts' | 'refreshInbox' | 'readForReport'>
+    weather: ReturnType<typeof registerWeatherHandlers>
+    card: ReturnType<typeof registerCampusCardHandlers>
+    library: ReturnType<typeof registerLibraryHandlers>
+    plugins: Pick<Awaited<ReturnType<typeof registerPluginHandlers>>, 'dailySources' | 'readDailyReport'>
+}
 
 interface Document {
     id: string;
@@ -57,13 +72,31 @@ interface Catalog {
 type SourceGroups = Map<DailySource, Map<string, string>>
 
 interface Entry {
-    state: 'ignored' | 'confirmed' | 'pending';
+    state: 'ignored' | 'confirmed' | 'pending' | 'matched';
     target?: string
 }
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const sourceLabels = new Map<string, string>(Object.entries(dailySources))
 const problem = (e: unknown) => e instanceof Error ? e.message : '操作失败，请重试。'
+
+function normalizedTitle(value: string) {
+    return value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+function matchMailTodo(item: DailyItem, todos: DailyItem[]) {
+    const title = normalizedTitle(item.title)
+    const evidence = item.citations.map(c => normalizedTitle(c.evidence ?? ''))
+    const compatible = todos.filter(row => (!item.date || row.date === item.date) &&
+        (!item.time || !row.time || row.time === item.time))
+    const exact = compatible.filter(row => normalizedTitle(row.title) === title)
+    if (exact.length) return exact.length === 1 ? exact[0] : undefined
+    const matches = compatible.filter(row => {
+        const name = normalizedTitle(row.title)
+        return title.endsWith(name) && evidence.some(text => text.includes(name))
+    })
+    return matches.length === 1 ? matches[0] : undefined
+}
 
 function publicationDay(value: string) {
     if (validDate(value)) return value
@@ -72,11 +105,9 @@ function publicationDay(value: string) {
 }
 
 export function registerDailyReport(db: AppDatabase, accounts: AccountService, llm: LlmSettingsService,
-                                    mail: MailService, call: Call, register: RegisterBusinessHandler,
-                                    saveEvent: (owner: string, input: unknown) => {
-                                        id: string
-                                    }, saveTodo: (owner: string, input: unknown) => { id: string },
+                                    register: RegisterBusinessHandler, services: DailyServices,
                                     complete: typeof completeLlm = completeLlm) {
+    const {timetable, calendar, todos, notices, mail, plugins} = services
     const jobs = new Map<string, { controller: AbortController; progress: string }>()
     const settingsRevisions = new Map<string, number>()
     const owner = () => {
@@ -88,10 +119,9 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
     const catalog = (user: string) => db.dailyRead<Catalog[]>(user, 'catalog', 'current') ?? []
     const state = (user: string, id: string) => db.dailyRead<Entry>(user, 'decision', id)?.state ?? 'pending'
 
-    async function read<T>(channel: string, input?: unknown) {
-        const result = await call(channel, input)
+    function unwrap(result: Result<unknown>) {
         if (!result.ok) throw new Error(result.error)
-        return result.data as T
+        return result.data
     }
 
     function sessionCheck(user: string, options: DailySettings) {
@@ -114,12 +144,10 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                 if (source === 'notices') {
                     groups.set(source, new Map(db.getSources().filter(s => s.enabled).map(s => [s.id, s.name])))
                 } else if (source === 'mail') {
-                    const list = await read<MailAccount[]>('mail:accounts')
-                    groups.set(source, new Map(list.filter(a => a.enabled).map(a => ['mail:' + a.id, a.address])))
+                    const list = await mail.authorizedAccounts(owner())
+                    groups.set(source, new Map(list.map(a => ['mail:' + a.id, a.address])))
                 } else if (source === 'plugins') {
-                    const list = await read<PluginState>('plugins:get')
-                    groups.set(source, new Map(list.safeMode ? [] : list.installed.filter(p => p.enabled)
-                        .map(p => [p.manifest.id, p.manifest.name])))
+                    groups.set(source, plugins.dailySources())
                 }
             } catch (error) {
                 errors?.push((sourceLabels.get(source) ?? source) + '  ' + problem(error))
@@ -208,26 +236,37 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
     }
 
     function live(user: string, date: string, opts: DailySettings, docs: Catalog[],
-                  decisions = new Map(db.dailyEntries<Entry>(user, 'decision'))) {
+                  decisions = new Map(db.dailyEntries<Entry>(user, 'decision')), matches?: Map<string, string>) {
         const rows = formal(user, date, opts)
+        const existingTodos = rows.filter(row => row.todo)
         const pending: DailyItem[] = []
         for (const doc of docs.filter(d => opts.sources.includes(d.source))) {
             for (const item of doc.items) {
                 const decision = decisions.get(item.id)
-                if (!decision || decision.state === 'pending') pending.push(item)
-                else if (decision.state === 'confirmed') {
+                if (decision?.state === 'ignored') continue
+                if (decision?.state === 'confirmed' || decision?.state === 'matched') {
                     for (const row of rows.filter(r => (r.todo?.id ?? r.event?.id) === decision.target))
                         row.citations.push(...item.citations)
+                    continue
                 }
+                if (doc.source === 'mail' && item.kind === 'todo' && existingTodos.length) {
+                    const match = matchMailTodo(item, existingTodos)
+                    if (match) {
+                        match.citations.push(...item.citations)
+                        matches?.set(item.id, match.id)
+                        continue
+                    }
+                }
+                pending.push(item)
             }
         }
         return mergeItems([...rows, ...visible(pending, date)])
     }
 
-    function handle<T>(name: string, fn: (user: string, input: unknown) => T | Promise<T>) {
-        register('daily:' + name, async (_, input): Promise<Result<T>> => {
+    function handle<T>(name: string, fn: (user: string, input: unknown, context: BusinessContext) => T | Promise<T>) {
+        register('daily:' + name, async (context, input): Promise<Result<T>> => {
             try {
-                return {ok: true, data: await fn(owner(), input)}
+                return {ok: true, data: await fn(owner(), input, context)}
             } catch (e) {
                 return {ok: false, error: problem(e)}
             }
@@ -339,7 +378,7 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
             const selected = new Set(v.ids)
             if (!rows.some(row => row.kind === v.kind && row.candidateIds.length === selected.size &&
                 row.candidateIds.every(id => selected.has(id)))) throw new Error('事项已变化，请刷新。')
-            const target = (v.kind === 'todo' ? saveTodo : saveEvent)(user, draft)
+            const target = (v.kind === 'todo' ? todos.save : calendar.save)(user, draft)
             for (const i of items) db.dailyWrite(user, 'decision', i.id, {state: 'confirmed', target: target.id})
         })
         return null
@@ -348,7 +387,7 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
         jobs.get(user)?.controller.abort();
         return null
     })
-    handle('generate', async user => {
+    handle('generate', async (user, _, context) => {
         if (jobs.has(user)) throw new Error('日报正在生成。')
         const job = {controller: new AbortController(), progress: '正在刷新来源'}
         const date = localToday(), last = dateAfter(date, -6), signal = job.controller.signal
@@ -410,17 +449,17 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
 
             if (options.sources.includes('calendar')) {
                 if (db.getMessagePreferences().identity === 'student') await source('课表', async () => {
-                    await read('timetable:get', {refresh: true})
+                    unwrap(await timetable.refresh(context))
                 })
                 await source('考试安排', async () => {
-                    await read('calendar:sync-exams')
+                    unwrap(await calendar.syncExams())
                 })
             }
-            if (options.sources.includes('todos')) await source('eLearning', async () => {
-                await read('todos:sync-elearning', false)
+            if (options.sources.includes('todos')) await source(dailySources.todos, async () => {
+                unwrap(await todos.refresh(context))
             })
-            if (options.sources.includes('notices')) await source('校园通知', async () => {
-                const list = await read<NoticeList>('notices:list', true)
+            if (options.sources.includes('notices')) await source(dailySources.notices, async () => {
+                const list = await notices.refresh()
                 check()
                 const enabled = list.sources.filter(s => s.enabled && activeGroups.get('notices')?.has(s.id))
                 for (const s of enabled) {
@@ -439,7 +478,7 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                         published: n.published,
                         citation: {label: n.sourceName, notice: ref},
                         body: async () => {
-                            const d = await read<NoticeDetail>('notices:detail', ref)
+                            const d = await notices.detail(ref)
                             if (d.requiresLogin || !d.content.trim() || d.attachmentError) throw new Error(d.attachmentError || '原文暂不可读。')
                             return d.content
                         }
@@ -455,36 +494,22 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                         const seen = new Set<string>()
                         do {
                             check()
-                            const page = await mail.list(user, cursor ? {cursor, limit: 10} : {
+                            const page = await mail.refreshInbox(user, cursor ? {cursor, limit: 10} : {
                                 from, to: end < date ? end : date, account: group.slice(5), limit: 10
                             }, signal)
                             check()
                             for (const m of page.items) documents.push({
                                 id: hash(m.id), source: 'mail', group, title: m.subject,
-                                published: m.receivedAt ?? m.sentAt ?? date,
+                                published: m.receivedAt ?? date,
                                 citation: {label: address, mailId: m.id},
                                 body: async () => {
-                                    let body = '', offset: number | null = 0, partial = false
-                                    do {
-                                        check()
-                                        const part = await mail.read(user, {
-                                            id: m.id,
-                                            offset,
-                                            limit: Math.min(6000, 24000 - body.length)
-                                        }, signal)
-                                        check()
-                                        body += part.body
-                                        if (part.nextOffset !== null && (!Number.isSafeInteger(part.nextOffset) || part.nextOffset <= offset || !part.body.length)) {
-                                            throw new Error('邮件正文分页未前进。')
-                                        }
-                                        offset = part.nextOffset
-                                        partial ||= part.bodyTruncated || offset !== null && body.length >= 24000
-                                    } while (offset !== null && body.length < 24000)
+                                    const {body, partial} = await mail.readForReport(user, m.id, signal)
+                                    check()
                                     if (partial) statuses.push(m.subject + '  仅取得部分正文')
                                     return body
                                 }
                             })
-                            if (page.warnings?.length || (page.hasMore && !page.nextCursor) || (page.nextCursor && seen.has(page.nextCursor))) {
+                            if (page.errors.length || (page.hasMore && !page.nextCursor) || (page.nextCursor && seen.has(page.nextCursor))) {
                                 throw new Error('邮件列表不完整，稍后将重新同步。')
                             }
                             cursor = page.nextCursor
@@ -494,10 +519,10 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                     checkpoints.add(group)
                 })
             }
-            const plugins = activeGroups.get('plugins')
-            if (plugins) {
-                for (const [id, name] of plugins) await source(name, async () => {
-                    const value = await read<unknown>('plugins:storage-get', {id, key: 'daily-report:' + user})
+            const pluginGroups = activeGroups.get('plugins')
+            if (pluginGroups) {
+                for (const [id, name] of pluginGroups) await source(name, async () => {
+                    const value = await plugins.readDailyReport(id, user)
                     check()
                     const documentId = hash(['plugin', id])
                     if (typeof value !== 'string' || !value.trim()) {
@@ -510,9 +535,9 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                     })
                 })
             }
-            for (const [key, channel] of [['weather', 'weather:forecast'], ['card', 'campus-card:balance'], ['library', 'library:crowding']] as const)
+            for (const key of ['weather', 'card', 'library'] as const)
                 if (options.sources.includes(key)) await source(dailySources[key], async () => {
-                    life[dailySources[key]] = await read(channel, true)
+                    life[dailySources[key]] = unwrap(await services[key].refresh(context))
                 })
             check()
             const uniqueDocuments = [...new Map(documents.map(d => [d.id, d])).values()]
@@ -527,9 +552,16 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
             let summaryItems: DailyItem[] | undefined
             let overview = '', advice: Advice[] = [], aiError = ''
             try {
-                const connection = await awaitWithAbort(llm.getConnection(), signal)
+                const requestSignal = AbortSignal.any([signal, llm.getRequestSignal()])
+                const connection = await awaitWithAbort(llm.getConnection(), requestSignal)
                 try {
-                    const requestSignal = AbortSignal.any([signal, llm.getRequestSignal()])
+                    const onUsage = (usage: LlmUsage, elapsedMs: number) => {
+                        try {
+                            db.recordLlmUsage(user, null, connection.model, usage, elapsedMs)
+                        } catch {
+                            statuses.push('日报模型用量记录失败。')
+                        }
+                    }
 
                     const ask = async (prompt: string, data: unknown) => {
                         check()
@@ -537,7 +569,7 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                         const raw = await awaitWithAbort(complete(connection, [{role: 'system', content: prompt}, {
                             role: 'user',
                             content: JSON.stringify({profile, data})
-                        }], requestSignal), requestSignal)
+                        }], requestSignal, fetch, onUsage), requestSignal)
                         check()
                         return JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')) as unknown
                     }
@@ -635,7 +667,8 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
             check()
             checkProfile()
             const entries = [...docs.values()]
-            const finalItems = live(user, date, options, permitted(entries, activeGroups))
+            const matches = new Map<string, string>()
+            const finalItems = live(user, date, options, permitted(entries, activeGroups), undefined, matches)
             if (summaryItems && JSON.stringify(summaryItems) !== JSON.stringify(finalItems)) {
                 overview = ''
                 advice = []
@@ -657,6 +690,7 @@ export function registerDailyReport(db: AppDatabase, accounts: AccountService, l
                     if (allowed && !allowed.has(group)) db.dailyDelete(user, 'cursor', group)
                 }
                 for (const [id, value] of extracts) db.dailyWrite(user, 'extract', id, value)
+                for (const [id, target] of matches) db.dailyWrite(user, 'decision', id, {state: 'matched', target})
                 db.dailyWrite(user, 'scope', date, hash([scopeKey(options, activeGroups), inputs]))
                 db.dailyWrite(user, 'snapshot', date, report)
                 db.dailyWrite(user, 'catalog', 'current', entries)

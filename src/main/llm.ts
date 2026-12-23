@@ -1,13 +1,35 @@
 import type {RegisterBusinessHandler} from './business-handlers'
 import type {AppDatabase} from './database'
 import type {Result} from '../shared/accounts'
-import {type LlmConnectionTest, type LlmSettings, validateLlmSettings} from '../shared/llm'
+import {type LlmConnectionTest, type LlmSettings, type LlmProfiles, validateLlmSettings} from '../shared/llm'
 import {LlmSettingsService} from './llm-settings'
 import {fetchLlmModels, testLlmConnection} from './llm-connection'
 import {secureStorage} from './secure-storage'
 
 export function registerLlmHandlers(db: AppDatabase, register: RegisterBusinessHandler) {
     const service = new LlmSettingsService(db, secureStorage)
+    register('llm:list-profiles', (): Result<LlmProfiles> => {
+        try {
+            return {ok: true, data: service.listProfiles()}
+        } catch {
+            return {ok: false, error: '无法读取 LLM 配置列表。'}
+        }
+    }, 'renderer')
+    register('llm:activate-profile', (_event, id): Result<LlmSettings> => {
+        try {
+            return {ok: true, data: service.activateProfile(id)}
+        } catch {
+            return {ok: false, error: '无法启用配置，请刷新列表后重试。'}
+        }
+    }, 'renderer')
+    register('llm:remove-profile', (_event, id): Result<void> => {
+        try {
+            service.removeProfile(id)
+            return {ok: true, data: undefined}
+        } catch {
+            return {ok: false, error: '无法删除配置，请确认已启用其他配置。'}
+        }
+    }, 'renderer')
     register('llm:get', (_event): Result<LlmSettings> => {
         try {
             return {ok: true, data: service.get()}
@@ -37,15 +59,14 @@ export function registerLlmHandlers(db: AppDatabase, register: RegisterBusinessH
         testing = true
         let connection: Awaited<ReturnType<LlmSettingsService['getDraftConnection']>> | undefined
         try {
-            const signal = service.getRequestSignal()
             const checked = validateLlmSettings(input)
             if (!checked.ok) throw new Error(checked.error)
             connection = await service.getDraftConnection(input)
-            return {
-                ok: true,
-                data: await testLlmConnection(connection, undefined, undefined, signal, checked.data.connectionTestPrompt)
-            }
+            const data = await testLlmConnection(connection, undefined, undefined, connection.signal, checked.data.connectionTestPrompt)
+            connection.signal.throwIfAborted()
+            return {ok: true, data}
         } catch (error) {
+            if (connection?.signal.aborted) return {ok: false, error: 'LLM 配置已变更，请重新测试连接。'}
             return {ok: false, error: error instanceof Error ? error.message : '连接测试失败，请重试。'}
         } finally {
             testing = false
@@ -59,10 +80,12 @@ export function registerLlmHandlers(db: AppDatabase, register: RegisterBusinessH
         fetchingModels = true
         let connection: Awaited<ReturnType<LlmSettingsService['getDraftConnection']>> | undefined
         try {
-            const signal = service.getRequestSignal()
             connection = await service.getDraftConnection(input, false)
-            return {ok: true, data: await fetchLlmModels(connection, undefined, undefined, signal)}
+            const data = await fetchLlmModels(connection, undefined, undefined, connection.signal)
+            connection.signal.throwIfAborted()
+            return {ok: true, data}
         } catch (error) {
+            if (connection?.signal.aborted) return {ok: false, error: 'LLM 配置已变更，请重新获取模型。'}
             return {ok: false, error: error instanceof Error ? error.message : '获取模型失败，请重试。'}
         } finally {
             fetchingModels = false

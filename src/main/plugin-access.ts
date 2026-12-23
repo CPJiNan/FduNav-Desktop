@@ -1,9 +1,18 @@
+import type {
+    AccessPermission,
+    BrowserOptions,
+    CaptureOptions,
+    ExternalRequest,
+    MediaOpenOptions
+} from '../shared/plugin-access'
+import {validFileSaveRequest} from '../shared/plugin-access'
+import {savePluginFile} from './plugin-file-save'
 import {resolveService} from './plugin-services'
 import {randomUUID} from 'node:crypto'
 import {Readable} from 'node:stream'
 import type {BrowserWindow} from 'electron'
-import type {AccessPermission, BrowserOptions, CaptureOptions, ExternalRequest} from '../shared/plugin-access'
 import type {PluginManifest} from '../shared/plugins'
+import {pluginOrigin} from '../shared/plugins'
 import type {AppDatabase} from './database'
 import type {AccountService} from './accounts'
 import type {CampusAuthService} from './campus-auth'
@@ -12,6 +21,7 @@ import {checkedTarget, isFduholeHost, isFudanHost} from './plugin-hosts'
 import {pickResponseHeaders, responseHeaderNames} from './plugin-headers'
 import {openBrowser} from './plugin-browser'
 import {limitedBody, network, timeout, withinDeadline} from './plugin-network'
+import {createMediaGrant} from './plugin-media'
 
 function requireAccess(manifest: PluginManifest, permission: AccessPermission) {
     if (!manifest.accessPermissions?.includes(permission)) throw new Error('插件缺少所需权限')
@@ -20,6 +30,7 @@ function requireAccess(manifest: PluginManifest, permission: AccessPermission) {
 export function createPluginAccess(accounts: AccountService, forum: CampusAuthService,
                                    db: AppDatabase, current: (id: string) => PluginManifest) {
     const active = new Map<string, { controller: AbortController; check: () => void; parent: BrowserWindow }>()
+    const saving = new Set<BrowserWindow>()
     const windows = new Map<string, Awaited<ReturnType<typeof openBrowser>>>()
     const invalidate = () => {
         for (const item of active.values()) {
@@ -58,6 +69,46 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 active.set(key, {controller, check, parent})
             }
 
+            function cancelRequest(kind: 'save' | 'net') {
+                if (typeof input !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(input)) throw new Error('请求标识无效')
+                const request = active.get(id + ':' + kind + ':' + input)
+                if (request?.parent === parent) request.controller.abort()
+            }
+
+            async function save() {
+                if (!validFileSaveRequest(input)) throw new Error('保存参数无效，文件须非空且不超过 32 MiB。')
+                if (saving.has(parent)) throw new Error('请先完成当前文件保存。')
+                const key = id + ':save:' + input.requestId
+                const cancel = () => {
+                    controller.abort()
+                }
+                const checkSave = () => {
+                    if (controller.signal.aborted) throw new Error('保存请求已取消或超时，请重新保存。')
+                    check()
+                    if (!parent.isVisible() || parent.webContents.isDestroyed()) throw new Error('保存窗口已不可用。')
+                }
+                checkSave()
+                reserve(key)
+                saving.add(parent)
+                parent.once('closed', cancel)
+                parent.once('hide', cancel)
+                const contents = parent.webContents
+                contents.once('render-process-gone', cancel)
+                contents.once('did-navigate', cancel)
+                const timer = setTimeout(cancel, 240_000)
+                try {
+                    return await savePluginFile(parent, id, input, checkSave)
+                } finally {
+                    clearTimeout(timer)
+                    parent.removeListener('closed', cancel)
+                    parent.removeListener('hide', cancel)
+                    contents.removeListener('render-process-gone', cancel)
+                    contents.removeListener('did-navigate', cancel)
+                    saving.delete(parent)
+                    active.delete(key)
+                }
+            }
+
             if (action === 'auth.status') {
                 if (input !== 'fudan-uis' && input !== 'campus-forum') throw new Error('身份源无效')
                 requireAccess(manifest, input)
@@ -74,6 +125,21 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 const state = await forum.state(account.username)
                 check()
                 return {signedIn: state.loggedIn, status: state.status, account: state.email}
+            }
+            if (action === 'media.open') {
+                requireAccess(manifest, 'net')
+                const options = input as Partial<MediaOpenOptions> | null
+                const target = options && typeof options.url === 'string' ? checkedTarget(options.url, hosts) : null
+                if (!target) throw new Error('媒体地址无效')
+                let auth: 'fudan-uis' | undefined
+                if (options?.auth !== undefined) {
+                    if (options.auth !== 'fudan-uis') throw new Error('媒体身份源无效')
+                    requireAccess(manifest, 'fudan-uis')
+                    if (!account.username || account.status !== 'signed-in') throw new Error('请先登录')
+                    auth = 'fudan-uis'
+                }
+                const grant = createMediaGrant(id, target.href, auth)
+                return {src: pluginOrigin(id) + '/__media/' + grant.token, expiresAt: grant.expires}
             }
             if (action === 'browser.open') {
                 requireAccess(manifest, 'browser')
@@ -110,11 +176,15 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 if (!payload?.options) throw new Error('网页捕获参数无效')
                 return win.capture(payload.options)
             }
+            if (action === 'transfer.save' || action === 'transfer.cancelSave') {
+                requireAccess(manifest, 'file-save')
+                if (action === 'transfer.save') return save()
+                cancelRequest('save')
+                return
+            }
             requireAccess(manifest, 'net')
             if (action === 'net.abort') {
-                if (typeof input !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(input)) throw new Error('请求标识无效')
-                const request = active.get(id + ':net:' + input)
-                if (request?.parent === parent) request.controller.abort()
+                cancelRequest('net')
                 return
             }
             const service = resolveService(action, input, manifest)

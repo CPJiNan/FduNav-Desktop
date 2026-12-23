@@ -27,6 +27,11 @@ interface Props {
 
 const clamp = (value: number, max: number) => Math.min(Math.max(0, value), Math.max(0, max))
 
+function applicationRoute(route: PluginRoute, pluginId: string): PluginRoute {
+    if (!pluginId || !route.startsWith('plugin.') || route.includes('/')) return route
+    return `plugin.${pluginId}/${route.slice(7)}`
+}
+
 function viewportRegion(region: PluginDragRegion): PluginDragRegion {
     const x = clamp(region.x, window.innerWidth)
     const y = clamp(region.y, window.innerHeight)
@@ -57,14 +62,22 @@ export function ApplicationFrame({
                                  }: Props) {
     const [page, setPage] = useState<{ route: string; region: PluginDragRegion } | null>(null)
     const listeners = useRef(new Set<(route: PluginRoute) => void>())
+    const pendingRoute = useRef<PluginRoute | null>(null)
     const navigation = useMemo<PluginPageNavigation>(() => ({
         subscribe(callback) {
             listeners.current.add(callback)
+            const route = pendingRoute.current
+            if (route) {
+                pendingRoute.current = null
+                callback(route)
+            }
             return () => {
                 listeners.current.delete(callback)
             }
         },
         publish(route) {
+            setPage(current => current?.route === route ? current : null)
+            pendingRoute.current = listeners.current.size ? null : route
             for (const callback of [...listeners.current]) callback(route)
         }
     }), [])
@@ -102,24 +115,17 @@ export function ApplicationFrame({
     }, [page, available])
 
     useEffect(() => {
-        if (!managerRequest || managerRequest.seq === 0) return
-        setPage(null)
-        navigation.publish('settings.plugins')
-    }, [managerRequest, navigation])
-
-    useEffect(() => {
-        if (!navigateRequest || navigateRequest.seq === 0) return
-        setPage(null)
-        navigation.publish(navigateRequest.route)
-    }, [navigateRequest, navigation])
+        if (navigateRequest?.seq) navigation.publish(applicationRoute(navigateRequest.route, navigateRequest.pluginId))
+        else if (managerRequest?.seq) navigation.publish('settings.plugins')
+        else pendingRoute.current = null
+    }, [managerRequest, navigateRequest, navigation])
 
     function navigate(route: PluginRoute, pluginId: string) {
         if (isPluginSettingRoute(route)) {
             onOpenSettings(route, pluginId)
             return
         }
-        setPage(null)
-        navigation.publish(route)
+        navigation.publish(applicationRoute(route, pluginId))
     }
 
     return <>

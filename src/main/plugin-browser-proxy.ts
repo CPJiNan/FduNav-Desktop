@@ -1,10 +1,9 @@
 import {createServer} from 'node:http'
 import {connect, type Socket} from 'node:net'
-import {lookup} from 'node:dns/promises'
 import type {Session} from 'electron'
-import {publicIPv4} from './plugin-network'
+import {type NetworkPolicy, resolveTarget} from './network/service'
 
-export async function bindBrowserNetwork(session: Session, origins: Set<string>, check: () => void) {
+export async function bindBrowserNetwork(session: Session, targets: ReadonlyMap<string, NetworkPolicy>, check: () => void) {
     const sockets = new Set<Socket>()
     let closed = false
     const server = createServer((_request, response) => {
@@ -29,13 +28,14 @@ export async function bindBrowserNetwork(session: Session, origins: Set<string>,
         const openTunnel = async () => {
             check()
             const authority = request.url ?? ''
-            if (!/^[a-z0-9.-]+:[0-9]{1,5}$/.test(authority)) throw new Error()
+            if (!/^[a-z0-9.-]+:[0-9]{1,5}$/.test(authority)) throw new Error('Invalid CONNECT authority')
             const url = new URL('https://' + authority)
-            if (!origins.has(url.origin)) throw new Error()
-            const addresses = await lookup(url.hostname, {all: true, family: 4})
-            if (closed || client.destroyed || !addresses.length || !addresses.every(item => publicIPv4(item.address))) throw new Error()
+            const policy = targets.get(url.origin)
+            if (!policy) throw new Error('Origin not authorized')
+            const target = await resolveTarget(url, AbortSignal.timeout(15000), policy)
+            if (closed || client.destroyed) return
             check()
-            const remote = connect(Number(url.port || 443), addresses[0].address)
+            const remote = connect(Number(url.port || 443), target)
             client.once('close', () => remote.destroy())
             remote.once('close', () => client.destroy())
             remote.once('error', () => client.destroy())
@@ -49,7 +49,11 @@ export async function bindBrowserNetwork(session: Session, origins: Set<string>,
                 client.pipe(remote).pipe(client)
             })
         }
-        void openTunnel().catch(() => client.destroy())
+        void openTunnel().catch((error: unknown) => {
+            if (closed || client.destroyed) return
+            console.warn('Plugin CONNECT failed', error instanceof Error ? error.message : 'Connection rejected')
+            client.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+        })
     })
     try {
         await new Promise<void>((resolve, reject) => {

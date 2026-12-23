@@ -30,6 +30,7 @@
     --color-on-accent: light-dark(var(--palette-white), #192334);
     --color-info: light-dark(#2d5cb9, #9ebdff);
     --color-dot: var(--color-accent);
+    --color-dot-warning: light-dark(#d4a000, #f4c542);
     --color-focus: var(--color-border-control);
     --color-selection: light-dark(#dcdde0, #505155);
     --color-on-selection: var(--color-text-primary);
@@ -90,6 +91,7 @@
 
     --size-icon-sm: 1rem;
     --size-icon-md: 1.25rem;
+    --size-update-pill: 1.375rem;
     --size-control-sm: 2rem;
     --size-control-md: 2.5rem;
     --size-touch-target: 2.75rem;

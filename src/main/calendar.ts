@@ -55,12 +55,12 @@ export function registerCalendarHandlers(db: AppDatabase, accounts: AccountServi
     })
     handle('calendar:remove', remove)
 
-    register('calendar:sync-exams', async (_event): Promise<Result<{
+    async function syncExams(): Promise<Result<{
         added: number;
         updated: number;
         removed: number;
         total: number
-    }>> => {
+    }>> {
         try {
             const account = accounts.getState()
             if (account.status !== 'signed-in' || !account.username) throw new AuthError('请先登录账号。')
@@ -96,7 +96,9 @@ export function registerCalendarHandlers(db: AppDatabase, accounts: AccountServi
                 error: error instanceof Error ? error.message : '同步考试安排失败，请稍后重试。'
             }
         }
-    })
+    }
+
+    register('calendar:sync-exams', syncExams)
 
     function restore(username: string, event: CalendarEvent) {
         if (db.hasCalendarEvent(username, event.id)) throw new AuthError('日程已存在，无法恢复。')
@@ -106,5 +108,5 @@ export function registerCalendarHandlers(db: AppDatabase, accounts: AccountServi
         })
     }
 
-    return {save, remove, restore}
+    return {save, remove, restore, syncExams}
 }

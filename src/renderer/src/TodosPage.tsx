@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {type Todo, type TodoInput, validateTodo} from '../../shared/todos'
+import {defaultTodoDueTime, type Todo, type TodoInput, validateTodo} from '../../shared/todos'
 import {localToday} from '../../shared/calendar'
 import {Icon} from './Icon'
 import {TodoDialog} from './TodoDialog'
@@ -15,7 +15,7 @@ const emptyTodo = (): TodoInput => ({
     title: '',
     notes: '',
     dueDate: '',
-    dueTime: '23:59',
+    dueTime: defaultTodoDueTime,
     reminderMinutes: 120,
     completed: false
 })

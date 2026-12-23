@@ -27,7 +27,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
         port: account?.port ?? 993,
         security: account?.security ?? 'tls',
         password: '',
-        enabled: account?.enabled ?? false,
+        enabled: account?.enabled ?? true,
         smtp: account ? account.smtp ? {...account.smtp, password: ''} : null : {
             ...smtpPresets['fudan-cloud'], username: '', address: '', password: '', useImapCredentials: true,
         },

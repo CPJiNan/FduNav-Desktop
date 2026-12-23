@@ -210,6 +210,7 @@ export interface PluginState {
     safeMode: boolean
     issues: string[]
     installedReadmes?: string[]
+    download?: PluginDownloadProgress
     openManager?: OpenPluginManagerEvent
     navigateMain?: WidgetNavigateEvent
 }
@@ -222,6 +223,17 @@ export interface MarketEntry {
     author: string
 }
 
+export interface PluginUpdateInfo {
+    id: string
+    currentVersion: string
+    status: 'available' | 'latest' | 'ahead' | 'unknown' | 'unmanaged' | 'unavailable' | 'error'
+    latestVersion?: string
+    releaseUrl?: string
+    changelog?: string
+    publishedAt?: string
+    error?: string
+}
+
 export interface MarketState {
     configured: boolean
     updatedAt: string | null
@@ -230,6 +242,10 @@ export interface MarketState {
 }
 
 export interface PluginDownloadProgress {
+    status?: 'preparing' | 'downloading' | 'installing' | 'completed' | 'cancelled' | 'failed'
+    revision?: number
+    pluginId?: string
+    expiresAt?: number
     source: 'market' | 'url'
     received: number
     total: number | null
@@ -263,6 +279,39 @@ export interface PluginSecretsBridge {
 
 export interface PluginAccessBridge {
     access(pluginId: string, action: string, input: unknown): Promise<Result<unknown>>
+}
+
+export const githubProxies: readonly string[] = [
+    'https://github.com',
+    'https://gh-proxy.org',
+    'https://v4.gh-proxy.org',
+    'https://v6.gh-proxy.org',
+    'https://cdn.gh-proxy.org'
+]
+
+export function normalizeGithubProxy(value: unknown): string | null {
+    if (typeof value !== 'string' || value.length > 2048) return null
+    const text = value.trim()
+    if (!/^https:\/\/[^/]/i.test(text) || /[\s\\?#]/.test(text)) return null
+    try {
+        const url = new URL(text)
+        if (url.username || url.password || url.pathname.includes('://')) return null
+        return url.href.replace(/\/+$/, '')
+    } catch {
+        return null
+    }
+}
+
+export interface PluginUpdatesAPI {
+    getGithubProxy(): Promise<Result<string>>
+
+    testGithubProxy(proxy: string): Promise<Result<number>>
+
+    setGithubProxy(proxy: string): Promise<Result<void>>
+
+    checkUpdates(force?: boolean): Promise<Result<PluginUpdateInfo[]>>
+
+    updatePlugin(id: string, version: string): Promise<Result<PluginState>>
 }
 
 export interface PluginManagerAPI {

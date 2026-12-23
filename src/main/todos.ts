@@ -1,7 +1,8 @@
-import type {RegisterBusinessHandler} from './business-handlers'
+import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
 import type {AppDatabase} from './database'
 import type {AccountService} from './accounts'
 import type {Result} from '../shared/accounts'
+import type {Todo, TodosAPI} from '../shared/todos'
 import {TodoError, TodoService} from './todo-service'
 import {TodoReminderService} from './todo-reminders'
 import {assignmentTodo, fetchAssignments, isUnfinishedAssignment} from './elearning'
@@ -26,9 +27,10 @@ export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
 
     handle('todos:list', username => db.getTodos(username))
 
-    let syncing: Promise<{ todos: import('../shared/todos').Todo[]; total: number; syncedAt: string }> | null = null
+    let syncing: Promise<{ todos: Todo[]; total: number; syncedAt: string }> | null = null
     let syncingOwner = ''
-    register('todos:sync-elearning', async (event, interactive: unknown) => {
+
+    async function refresh(event: BusinessContext, interactive = event.source === 'renderer'): ReturnType<TodosAPI['syncElearning']> {
         try {
             const account = accounts.getState()
             if (account.status !== 'signed-in' || !account.username) throw new AuthError('请先登录账号。')
@@ -39,7 +41,7 @@ export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
                 syncingOwner = owner
                 syncing = (async () => {
                     const rows = await accounts.withServiceSession(fetchAssignments,
-                        event.window ?? undefined, interactive === true)
+                        event.window ?? undefined, interactive)
                     const current = accounts.getState()
                     if (current.status !== 'signed-in' || `${current.username}:${current.lastLogin}` !== owner) {
                         throw new AuthError('账号已变化，请重新同步。')
@@ -80,7 +82,9 @@ export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
                     '同步 eLearning 失败，已有待办已保留。请检查网络或重新认证后重试。'
             }
         }
-    })
+    }
+
+    register('todos:sync-elearning', (event, interactive) => refresh(event, interactive === true))
 
     register('todos:open-elearning', async (event, id: unknown) => {
         try {
@@ -115,7 +119,7 @@ export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
 
     handle('todos:remove', remove)
 
-    function restore(username: string, todo: import('../shared/todos').Todo) {
+    function restore(username: string, todo: Todo) {
         if (db.getTodo(username, todo.id)) throw new TodoError('待办已存在，无法恢复。')
         db.saveTodo(username, todo)
         db.afterCommit(() => {
@@ -123,5 +127,5 @@ export function registerTodoHandlers(db: AppDatabase, accounts: AccountService,
         })
     }
 
-    return {save, remove, restore}
+    return {save, remove, restore, refresh}
 }

@@ -225,12 +225,16 @@ export function CalendarAgenda({items, onOpen, onMore}: Pick<ViewProps, 'items' 
                                                                               onClick={() => {
                                                                                   onOpen(item);
                                                                               }}>
-                <span
-                    className="calendar-agenda-time">{item.allDay ? '全天' : timeLabel(item.startMinute)}{!item.allDay &&
-                    <small>{timeLabel(item.endMinute)}</small>}</span>
+                <span className="calendar-agenda-time">
+                    {item.todo?.dueTime ?? (item.allDay ? '全天' : timeLabel(item.startMinute))}
+                    {!item.allDay && <small>{timeLabel(item.endMinute)}</small>}
+                </span>
                 <span className="calendar-agenda-bar" style={{backgroundColor: occurrenceColor(item)}}/>
-                <span className="calendar-agenda-text"><strong>{item.title}</strong>{item.location &&
-                    <span>{item.location}</span>}</span>
+                <span className="calendar-agenda-text">
+                    <strong>{item.todo?.title ?? item.title}</strong>
+                    {item.todo?.completed && <span>已完成</span>}
+                    {item.location && <span>{item.location}</span>}
+                </span>
             </button>)}</div>
         </section>)}
         {onMore &&

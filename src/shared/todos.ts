@@ -2,6 +2,8 @@ import type {Result} from './accounts'
 import {validDate} from './timetable.ts'
 import {type CalendarReminderMinutes, calendarReminderSchedule, isCalendarReminderMinutes} from './calendar-reminders'
 
+export const defaultTodoDueTime = '23:59'
+
 export interface TodoInput {
     id?: string
     title: string

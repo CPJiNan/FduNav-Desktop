@@ -11,7 +11,7 @@ import {
 } from '../../shared/daily-report'
 import {type CalendarEventInput, localToday} from '../../shared/calendar'
 import type {MailItem} from '../../shared/mail'
-import type {TodoInput} from '../../shared/todos'
+import {defaultTodoDueTime, type TodoInput} from '../../shared/todos'
 import type {Result} from '../../shared/accounts'
 import {TodoDialog} from './TodoDialog'
 import {CalendarEventDialog} from './CalendarEventDialog'
@@ -309,7 +309,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         setDialogError('')
         if (i.kind === 'todo') setDraft(i.todo ?? {
             title: i.title, notes: i.citations.map(c => c.evidence).filter(Boolean).join('\n'),
-            dueDate: i.date, dueTime: i.time, completed: false, reminderMinutes: -1
+            dueDate: i.date, dueTime: i.time || defaultTodoDueTime, completed: false, reminderMinutes: -1
         })
         else setEvent(i.event ?? {
             title: i.title,

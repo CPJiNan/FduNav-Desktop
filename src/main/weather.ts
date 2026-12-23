@@ -9,7 +9,7 @@ export function registerWeatherHandlers(register: RegisterBusinessHandler) {
     let cached: WeatherForecast | null = null
     let pending: Promise<Result<WeatherForecast>> | null = null
 
-    register('weather:forecast', async (event, refresh: unknown): Promise<Result<WeatherForecast>> => {
+    async function forecast(refresh: unknown): Promise<Result<WeatherForecast>> {
         if (refresh !== undefined && typeof refresh !== 'boolean') return {ok: false, error: '天气查询参数无效。'}
         if (pending) return pending
         if (!refresh && cached && Date.now() - Date.parse(cached.updatedAt) < cacheDuration) return {
@@ -42,5 +42,8 @@ export function registerWeatherHandlers(register: RegisterBusinessHandler) {
             pending = null
         })
         return pending
-    })
+    }
+
+    register('weather:forecast', (_, refresh) => forecast(refresh))
+    return {refresh: () => forecast(true)}
 }

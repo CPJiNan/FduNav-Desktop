@@ -61,3 +61,4 @@ npm run build:win
 ```
 
 5. 修改 `plugins.json` 并提交 Pull Request。
+6. 使用[插件发布](https://github.com/CPJiNan/FduNav-Desktop/issues/new?template=plugin_publish.yml)模板提交 Issue 并等待审核。

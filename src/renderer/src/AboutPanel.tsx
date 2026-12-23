@@ -31,16 +31,20 @@ export function AboutPanel() {
 
     async function check() {
         if (!updates || checking) return
+        setError('')
         setChecking(true)
         const result = await updates.check().catch(() => undefined)
         setChecking(false)
-        if (!result?.ok) return
+        if (!result?.ok || !result.data.current) {
+            lastUpdate = undefined
+            setUpdate(undefined)
+            setError(!result?.ok ? result?.error || '无法检查更新，请稍后重试。' : '当前构建缺少版本信息。')
+            return
+        }
         lastUpdate = result.data
         setUpdate(result.data)
-        if (result.data.current) {
-            lastRevision = result.data.current
-            setRevision(result.data.current)
-        }
+        lastRevision = result.data.current
+        setRevision(result.data.current)
     }
 
     async function openBuilds() {
@@ -80,7 +84,7 @@ export function AboutPanel() {
                 {updates && <button type="button" className={`about-refresh${checking ? ' is-checking' : ''}`}
                                     aria-label="检查更新" aria-busy={checking} disabled={checking}
                                     onClick={() => void check()}><Icon name="refresh"/></button>}
-                {hasUpdate && <button type="button" className="about-update-pill" aria-label="打开最新官方构建"
+                {hasUpdate && <button type="button" className="update-pill" aria-label="打开最新官方构建"
                                       onClick={() => void openBuilds()}>New</button>}
             </dd>
             <dt>GitHub</dt>

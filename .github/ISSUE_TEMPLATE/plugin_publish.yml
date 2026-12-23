@@ -1,0 +1,74 @@
+name: 插件发布
+description: 申请将 FduNav 插件发布到插件市场
+title: "[Plugin] "
+labels: [ "plugin" ]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢你为 FduNav 提交插件！提交前请阅读[开发文档](https://github.com/CPJiNan/FduNav-Desktop/blob/main/docs/development.md)。
+
+  - type: input
+    id: plugin-id
+    attributes:
+      label: 插件 ID
+      placeholder: com.example.plugin
+    validations:
+      required: true
+
+  - type: input
+    id: plugin-name
+    attributes:
+      label: 插件名称
+      placeholder: 示例插件
+    validations:
+      required: true
+
+  - type: input
+    id: plugin-repo
+    attributes:
+      label: 插件仓库
+      placeholder: https://github.com/owner/repo
+    validations:
+      required: true
+
+  - type: textarea
+    id: plugin-description
+    attributes:
+      label: 插件简介
+      placeholder: 插件的主要功能和使用场景
+    validations:
+      required: true
+
+  - type: upload
+    id: plugin-screenshots
+    attributes:
+      label: 插件截图
+    validations:
+      required: true
+
+  - type: textarea
+    id: plugin-notes
+    attributes:
+      label: 补充说明
+      placeholder: 可选
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: plugin-checks
+    attributes:
+      label: 检查清单
+      options:
+        - label: 我的插件仓库是公开的 GitHub 仓库
+          required: true
+        - label: 我的仓库根目录包含 plugin.json
+          required: true
+        - label: 我已发布正式 Release，且最新 Release 包含名为 package.zip 的资产
+          required: true
+        - label: 我已在 FduNav 最新版本中对插件进行测试
+          required: true
+        - label: 我已修改 plugins.json 并提交 Pull Request
+          required: true
+        - label: 我理解并同意，FduNav 不对插件的功能、安全性或合法性作出担保，因使用或分发本插件引发的责任由插件作者自行承担
+          required: true

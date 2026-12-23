@@ -332,6 +332,27 @@ h2 {
     overflow-y: auto;
 }
 
+.update-pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--size-update-pill);
+    padding: 0 var(--space-2);
+    border: var(--border-width) solid var(--color-border-default);
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--line-height-tight);
+    cursor: pointer;
+}
+
+.update-pill:hover {
+    border-color: var(--color-border-control);
+    color: var(--color-text-primary);
+}
+
 .primary-button, .secondary-button {
     display: inline-flex;
     align-items: center;

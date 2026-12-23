@@ -6,6 +6,7 @@ directories:
 files:
   - out/**/*
   - bin/fdunav.cjs
+  - docs/cli.md
   - resources/icon.png
   - package.json
 asar: true

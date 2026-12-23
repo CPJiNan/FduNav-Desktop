@@ -1,8 +1,12 @@
 import type {Result} from './accounts'
 
+export type PluginLlmContentPart =
+    | { type: 'text'; text: string }
+    | { type: 'image_url'; image_url: { url: string } }
+
 export interface PluginLlmMessage {
     role: 'system' | 'user'
-    content: string
+    content: string | PluginLlmContentPart[]
 }
 
 export interface PluginLlmRequest {
