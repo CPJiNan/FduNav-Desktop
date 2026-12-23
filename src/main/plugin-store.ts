@@ -87,7 +87,7 @@ const text = (value: string) => value.replace(/^\uFEFF/, '')
 
 function validateInstalledHelper(savedHash: string | undefined, currentHash: string | undefined,
                                  saved: PluginManifest, current: PluginManifest) {
-    if (savedHash && (savedHash !== currentHash || saved.nativeHelper?.entry !== current.nativeHelper?.entry)) {
+    if (savedHash && (savedHash !== currentHash || (saved.nativeHelper && saved.nativeHelper.entry !== current.nativeHelper?.entry))) {
         throw new Error('随附助手已变化，请从可信来源重新安装插件。')
     }
 }
@@ -97,7 +97,8 @@ function validBinding(item: Partial<Package>, manifest: PluginManifest) {
     if (!binding || typeof binding !== 'object' || typeof binding.sha256 !== 'string' ||
         !/^[a-f0-9]{64}$/.test(binding.sha256)) return false
     if (manifest.nativeHelper) {
-        return 'entry' in binding && binding.entry === manifest.nativeHelper.entry && binding.sha256 === item.helperHash
+        return 'entry' in binding && binding.entry === manifest.nativeHelper.entry &&
+            binding.entry === item.manifest?.nativeHelper?.entry && binding.sha256 === item.helperHash
     }
     return 'path' in binding && typeof binding.path === 'string' && manifest.version === item.manifest?.version
 }
