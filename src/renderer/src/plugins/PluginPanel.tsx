@@ -56,9 +56,8 @@ type PluginTag = { label: string; value?: string }
 
 function pluginTags(plugin: InstalledPlugin) {
     const {manifest} = plugin
-    const tags: PluginTag[] = []
+    const tags: PluginTag[] = manifest.nativeHelper ? [{label: '随附本机助手', value: '需单独授权'}] : []
     if (manifest.views?.app) tags.push({label: '整窗界面'})
-    if (manifest.nativeHelper) tags.push({label: '随附本机助手', value: '需单独授权'})
     for (const view of Object.keys(manifest.views ?? {})) {
         if (view !== 'app') tags.push({label: '替换', value: viewLabels[view as PluginView]})
     }
