@@ -86,7 +86,18 @@ const builtinOnly = `
     })
 `
 
-export function startNativeHelper(bytes: Buffer, profile: string, packaged: boolean) {
+function localHttpsProxy(parent: NodeJS.ProcessEnv) {
+    const proxy = parent.HTTPS_PROXY
+    if (!proxy) return
+    const match = /^https?:\/\/(?:127\.0\.0\.1|\[::1\]|localhost):([1-9][0-9]{0,4})\/?$/i.exec(proxy)
+    if (!match || Number(match[1]) > 65535) return
+    const local = ['localhost', '127.0.0.1', '::1', '[::1]']
+    const bypass = parent.no_proxy ?? parent.NO_PROXY
+    if (bypass?.split(',').some(host => host.trim() !== '' && !local.includes(host.trim().toLowerCase()))) return
+    return {HTTPS_PROXY: proxy, NO_PROXY: local.join(',')}
+}
+
+export function startNativeHelper(bytes: Buffer, profile: string, packaged: boolean, bundled = false) {
     const cwd = dirname(process.execPath)
     const parent = process.env
     const inherited = {
@@ -101,6 +112,7 @@ export function startNativeHelper(bytes: Buffer, profile: string, packaged: bool
         ELECTRON_RUN_AS_NODE: '1', ELECTRON_NO_ATTACH_CONSOLE: '1', FDUNAV_USER_DATA_DIR: profile
     }
     if (packaged) env.FDUNAV_INSTALL_DIR = cwd
+    if (bundled) Object.assign(env, localHttpsProxy(parent))
     const child = spawn(process.execPath, [
         '--input-type=commonjs', '--no-global-search-paths', `--import=data:text/javascript,${encodeURIComponent(builtinOnly)}`, '-'
     ], {cwd, env, shell: false, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore']})

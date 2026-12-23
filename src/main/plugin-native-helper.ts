@@ -167,7 +167,7 @@ export class PluginNativeHelpers {
         const binding = owner.nativeHelper
         if (!binding || !current()) return denied
         if (this.children.has(id)) return {ok: true, status: 'running'}
-        const {child, started} = startNativeHelper(bytes, profile, packaged)
+        const {child, started} = startNativeHelper(bytes, profile, packaged, 'entry' in binding)
         this.children.set(id, {directory: owner.directory, sha256: binding.sha256, child})
         child.once('close', () => {
             if (this.children.get(id)?.child === child) this.children.delete(id)
