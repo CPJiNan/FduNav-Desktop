@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-19T06:13:52Z",
+  "updatedAt": "2026-12-24T17:58:08Z",
   "plugins": [
     {
       "id": "top.cpjinan.rhinelabui",
@@ -79,6 +79,12 @@
       "name": "iCourse 课堂笔记",
       "description": "在 FduNav 中浏览复旦 iCourse 课程与讲次，OCR 课件截图并结合文字稿生成 Markdown 课堂笔记。",
       "repo": "https://github.com/nomorename-1/FduNav-Plugin-ICourse"
+    },
+    {
+      "id": "io.github.kgwdonkey.chaoxing",
+      "name": "超星学习通",
+      "description": "自动汇总本学期作业、考试、视频进度和单元小测，查看学习通收件箱，支持将未交作业添加到 FduNav 待办。需要宿主支持交互网页会话。",
+      "repo": "https://github.com/kgwdonkey/FduNav-Plugin-Chaoxing"
     }
   ]
 }
