@@ -242,6 +242,7 @@ export function connectPlugin(options: {
                 browser: {
                     openResource: input => access('browser.openResource', input),
                     open: options => access('browser.open', options),
+                    waitForReturn: (sessionId, url) => access('browser.waitForReturn', {sessionId, url}),
                     captureResponses: (sessionId, options) => access('browser.capture', {sessionId, options}),
                     close: sessionId => access('browser.close', sessionId)
                 },

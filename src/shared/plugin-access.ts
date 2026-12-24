@@ -2,6 +2,7 @@ export type IdentityProvider = 'fudan-uis' | 'campus-forum'
 export type AccessPermission =
     'net'
     | 'browser'
+    | 'browser-session'
     | 'capture'
     | 'service-read'
     | 'service-write'
@@ -16,12 +17,14 @@ export const accessLabels: Record<AccessPermission, string> = {
     'file-save': '通过系统另存为对话框保存文件',
     'resource-open': '打开已授权服务的资源原页',
     net: '访问外部接口', browser: '打开交互网页', capture: '读取获准的网页数据',
+    'browser-session': '使用临时登录会话打开或读取获准网页，登录返回后可在后台查询',
     'fudan-uis': '使用复旦统一身份', 'campus-forum': '使用校内社区身份'
 }
 
 export interface ExternalRequest {
     url: string
     requestId?: string
+    sessionId?: string
     method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD'
     headers?: Record<string, string>
     body?: string | Record<string, unknown>
@@ -137,7 +140,8 @@ export interface PluginAccess {
     }
     browser: {
         openResource(request: ServiceRequest): Promise<void>
-        open(options: BrowserOptions): Promise<{ sessionId: string }>
+        open(options: BrowserOptions | {sessionId: string; url: string}): Promise<{ sessionId: string }>
+        waitForReturn?(sessionId: string, url: string): Promise<void>
         captureResponses(sessionId: string, options: CaptureOptions): Promise<CaptureResult>
         close(sessionId: string): Promise<void>
     }
