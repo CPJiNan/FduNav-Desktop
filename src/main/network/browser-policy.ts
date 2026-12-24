@@ -1,4 +1,5 @@
-import type {BrowserOptions} from '../../shared/plugin-access'
+import type {BrowserOptions, ExternalRequest} from '../../shared/plugin-access'
+import {responseHeaderNames} from '../plugin-headers.ts'
 import {checkedTarget, isFudanHost} from '../plugin-hosts.ts'
 import {identityOrigins, originPolicy, type ResourceRule, resourceRules} from './trusted-origins.ts'
 
@@ -27,6 +28,21 @@ export function browserPolicy(options: BrowserOptions, hosts: string[]) {
     const targets = new Map([...origins].map(origin => [origin, originPolicy(origin)]))
     for (const [origin, rule] of resources) targets.set(origin, rule.policy)
     return {initial, origins, captureOrigins, targets, resources}
+}
+
+export function browserReadTarget(request: ExternalRequest, auth: BrowserOptions['auth'], origins: ReadonlySet<string>) {
+    if (auth !== undefined || request.auth !== undefined) throw new Error('交互网页会话不能使用宿主身份')
+    if (typeof request.url !== 'string') throw new Error('交互网页地址无效')
+    if ((request.method !== undefined && request.method !== 'GET') || request.body !== undefined ||
+        request.headers !== undefined || (request.responseType !== undefined && request.responseType !== 'text')) {
+        throw new Error('交互网页会话仅支持无自定义请求头的 GET 文本查询')
+    }
+    if (responseHeaderNames(request.responseHeaders).some(name => name !== 'content-type' && name !== 'location')) {
+        throw new Error('响应头未获准')
+    }
+    const target = checkedTarget(request.url, [...origins])
+    if (!origins.has(target.origin) || target.hostname.includes('*')) throw new Error('目标地址超出插件授权范围')
+    return target
 }
 
 export function allowsResource(resources: ReadonlyMap<string, ResourceRule>, page: string,

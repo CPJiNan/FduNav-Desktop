@@ -69,6 +69,15 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 active.set(key, {controller, check, parent})
             }
 
+            function browserWindow(sessionId: unknown) {
+                requireAccess(manifest, 'browser')
+                if (typeof sessionId !== 'string' || !sessionId) throw new Error('窗口标识无效')
+                const key = id + ':browser:' + sessionId
+                const win = active.get(key)?.parent === parent ? windows.get(key) : undefined
+                if (!win) throw new Error('窗口不存在')
+                return win
+            }
+
             function cancelRequest(kind: 'save' | 'net') {
                 if (typeof input !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(input)) throw new Error('请求标识无效')
                 const request = active.get(id + ':' + kind + ':' + input)
@@ -141,6 +150,23 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 const grant = createMediaGrant(id, target.href, auth)
                 return {src: pluginOrigin(id) + '/__media/' + grant.token, expiresAt: grant.expires}
             }
+            if (action === 'browser.waitForReturn' || action === 'browser.open' &&
+                input && typeof input === 'object' && 'sessionId' in input) {
+                requireAccess(manifest, 'browser-session')
+                if (!input || typeof input !== 'object' || !('sessionId' in input) || typeof input.sessionId !== 'string' ||
+                    !('url' in input) || typeof input.url !== 'string' || Object.keys(input).length !== 2) {
+                    throw new Error('复用窗口只接受窗口标识和地址')
+                }
+                const win = browserWindow(input.sessionId)
+                if (action === 'browser.waitForReturn') {
+                    await win.waitForReturn(input.url)
+                    check()
+                    return
+                }
+                await win.navigate(input.url)
+                check()
+                return {sessionId: input.sessionId}
+            }
             if (action === 'browser.open') {
                 requireAccess(manifest, 'browser')
                 const options = input as BrowserOptions
@@ -152,6 +178,7 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 const remove = () => {
                     active.delete(key);
                     windows.delete(key)
+                    controller.abort()
                 }
                 try {
                     const win = await openBrowser(options, hosts, parent, accounts, controller.signal, check, remove)
@@ -164,13 +191,8 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                 }
             }
             if (action === 'browser.capture' || action === 'browser.close') {
-                requireAccess(manifest, 'browser')
                 const payload = input as { sessionId?: unknown; options?: CaptureOptions } | null
-                const sessionId = action === 'browser.close' ? input : payload?.sessionId
-                if (typeof sessionId !== 'string' || !sessionId) throw new Error('窗口标识无效')
-                const key = id + ':browser:' + sessionId
-                const win = active.get(key)?.parent === parent ? windows.get(key) : undefined
-                if (!win) throw new Error('窗口不存在')
+                const win = browserWindow(action === 'browser.close' ? input : payload?.sessionId)
                 if (action === 'browser.close') return win.close()
                 requireAccess(manifest, 'capture')
                 if (!payload?.options) throw new Error('网页捕获参数无效')
@@ -222,6 +244,12 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
             const timer = setTimeout(cancel, duration)
             const signal = controller.signal
             try {
+                if (req.sessionId !== undefined) {
+                    requireAccess(manifest, 'browser-session')
+                    const result = await browserWindow(req.sessionId).read(req, signal)
+                    check()
+                    return result
+                }
                 if (req.auth === undefined) {
                     const result = await network(req, hosts, signal)
                     check()
