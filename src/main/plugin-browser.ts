@@ -37,8 +37,8 @@ async function readPage(isolated: Session, target: URL, origins: ReadonlySet<str
                 try {
                     const location = browserReadTarget({url}, undefined, origins).href
                     resolve({status, ok: false, headers: {location}, body: ''})
-                } catch (error) {
-                    reject(error)
+                } catch {
+                    reject(new Error('目标地址超出插件授权范围'))
                 }
             })
             request.once('response', response => {
