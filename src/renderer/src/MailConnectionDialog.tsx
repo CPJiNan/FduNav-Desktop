@@ -163,16 +163,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
     }
 
     const passwordLabel = preset === 'gmail' ? '应用专用密码' : '密码或授权码'
-    const studentHint = draft.password.trim() !== draft.password || /\p{Cf}/u.test(draft.password)
-        ? '密码首尾有空格或含不可见字符，请核对。'
-        : draft.address.includes('@') && !draft.address.trim().toLowerCase().endsWith('@' + fudanStudentMail.domain)
-            ? `复旦学生邮箱地址以 @${fudanStudentMail.domain} 结尾，请核对邮箱服务。`
-            : '请填写完整邮箱地址和云邮箱密码。开启安全登录后，请使用客户端专用密码。'
-    const described = (field: string) => [
-        studentMail && (field === 'address' || field === 'password') ? 'mail-student-help' : '',
-        field === 'password' && preset === 'gmail' ? 'mail-gmail-help' : '',
-        fieldError === field ? 'mail-account-error' : '',
-    ].filter(Boolean).join(' ') || undefined
+    const described = (field: string) => fieldError === field ? 'mail-account-error' : undefined
     return <>
         <dialog ref={dialog} className="calendar-dialog mail-connection-dialog" aria-labelledby="mail-account-title"
                 closedby={busy ? 'none' : 'any'} onCancel={event => {
@@ -250,14 +241,8 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                         }}><Icon
                             name={revealed ? 'eye-off' : 'eye'}/></button>
                     </div>
-                    {studentMail && <p id="mail-student-help" className="mail-field-hint">{studentHint}</p>}
-                    {preset === 'gmail' && <div className="mail-provider-help">
-                        <p id="mail-gmail-help" className="mail-field-hint">先开启 Google
-                            两步验证，再生成应用专用密码。</p>
-                        <button type="button" className="mail-text-button"
-                                onClick={() => void openGmailPasswords()}>获取应用专用密码
-                        </button>
-                    </div>}
+                    {preset === 'gmail' && <button type="button" className="mail-text-button"
+                                                   onClick={() => void openGmailPasswords()}>获取应用专用密码</button>}
                     <label className="mail-agent-consent"><input type="checkbox" checked={!!draft.smtp}
                                                                  onChange={event => {
                                                                      update({
