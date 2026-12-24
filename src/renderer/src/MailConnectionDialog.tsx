@@ -12,22 +12,24 @@ import {
 import {ConfirmDialog} from './ConfirmDialog'
 import {Icon} from './Icon'
 
-const passwordGuides = {
-    gmail: {
+const passwordGuides = [
+    {
+        id: 'gmail',
         label: '应用专用密码',
         text: '先开启 Google 两步验证，再生成应用专用密码。',
         action: '获取应用专用密码',
         url: 'https://myaccount.google.com/apppasswords',
         error: '无法打开 Google 账号设置，请稍后重试。'
     },
-    '163': {
+    {
+        id: '163',
         label: '客户端授权码',
         text: '在网页版「设置 → POP3/SMTP/IMAP」中开启 IMAP/SMTP 服务，按提示获取授权码。已开启服务可点击「新增授权密码」。请勿填写邮箱登录密码。',
         action: '打开 163 邮箱网页版',
         url: 'https://mail.163.com/',
         error: '无法打开 163 邮箱网页版，请稍后重试。'
     }
-}
+]
 
 export function MailConnectionDialog({account, campusUsername, onClose, onSaved}: {
     account?: MailAccount; campusUsername?: string; onClose: () => void; onSaved: (account: MailAccount) => void
@@ -35,7 +37,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
     const initialPreset = mailPresets.find(preset => preset.host === account?.host)?.id ?? (account ? 'custom' : 'fudan-cloud')
     const [preset, setPreset] = useState<string>(initialPreset)
     const studentMail = preset === 'fudan-cloud'
-    const guide = preset === 'gmail' || preset === '163' ? passwordGuides[preset] : undefined
+    const guide = passwordGuides.find(item => item.id === preset)
     const passwordLabel = guide?.label ?? '密码或授权码'
     const [initial] = useState<MailAccountInput>(() => ({
         id: account?.id,
