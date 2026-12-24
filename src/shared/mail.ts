@@ -49,6 +49,7 @@ export const mailPresets: readonly MailPreset[] = [
     {id: 'fudan-cloud', label: '复旦学生邮箱', host: fudanStudentMail.host},
     {id: 'qq', label: 'QQ 邮箱', host: 'imap.qq.com'},
     {id: 'gmail', label: 'Gmail', host: 'imap.gmail.com'},
+    {id: '163', label: '网易 163 邮箱', host: 'imap.163.com'},
     {id: 'custom', label: '其他邮箱', host: ''},
 ]
 

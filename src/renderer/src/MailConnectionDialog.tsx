@@ -12,12 +12,31 @@ import {
 import {ConfirmDialog} from './ConfirmDialog'
 import {Icon} from './Icon'
 
+const passwordGuides = {
+    gmail: {
+        label: '应用专用密码',
+        text: '先开启 Google 两步验证，再生成应用专用密码。',
+        action: '获取应用专用密码',
+        url: 'https://myaccount.google.com/apppasswords',
+        error: '无法打开 Google 账号设置，请稍后重试。'
+    },
+    '163': {
+        label: '客户端授权码',
+        text: '在网页版「设置 → POP3/SMTP/IMAP」中开启 IMAP/SMTP 服务，按提示获取授权码。已开启服务可点击「新增授权密码」。请勿填写邮箱登录密码。',
+        action: '打开 163 邮箱网页版',
+        url: 'https://mail.163.com/',
+        error: '无法打开 163 邮箱网页版，请稍后重试。'
+    }
+}
+
 export function MailConnectionDialog({account, campusUsername, onClose, onSaved}: {
     account?: MailAccount; campusUsername?: string; onClose: () => void; onSaved: (account: MailAccount) => void
 }) {
     const initialPreset = mailPresets.find(preset => preset.host === account?.host)?.id ?? (account ? 'custom' : 'fudan-cloud')
     const [preset, setPreset] = useState<string>(initialPreset)
     const studentMail = preset === 'fudan-cloud'
+    const guide = preset === 'gmail' || preset === '163' ? passwordGuides[preset] : undefined
+    const passwordLabel = guide?.label ?? '密码或授权码'
     const [initial] = useState<MailAccountInput>(() => ({
         id: account?.id,
         label: account?.label ?? '',
@@ -105,7 +124,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
             return
         }
         if (!account && !draft.password) {
-            setError(preset === 'gmail' ? '请输入应用专用密码。' : '请输入密码或授权码。');
+            setError(`请输入${passwordLabel}。`);
             setFieldError('password');
             return
         }
@@ -152,17 +171,16 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
         }
     }
 
-    async function openGmailPasswords() {
-        if (!window.mail) return
+    async function openPasswordPage() {
+        if (!window.mail || !guide) return
         try {
-            const result = await window.mail.openLink('https://myaccount.google.com/apppasswords')
+            const result = await window.mail.openLink(guide.url)
             if (!result.ok) setError(result.error)
         } catch {
-            setError('无法打开 Google 账号设置，请稍后重试。')
+            setError(guide.error)
         }
     }
 
-    const passwordLabel = preset === 'gmail' ? '应用专用密码' : '密码或授权码'
     const studentHint = draft.password.trim() !== draft.password || /\p{Cf}/u.test(draft.password)
         ? '密码首尾有空格或含不可见字符，请核对。'
         : draft.address.includes('@') && !draft.address.trim().toLowerCase().endsWith('@' + fudanStudentMail.domain)
@@ -170,7 +188,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
             : '请先在网页版「设置 → 收发信设置」中开启 IMAP/SMTP 服务并点击「保存更改」。填写完整邮箱地址和云邮箱密码。开启安全登录后，请使用客户端专用密码。'
     const described = (field: string) => [
         studentMail && (field === 'address' || field === 'password') ? 'mail-student-help' : '',
-        field === 'password' && preset === 'gmail' ? 'mail-gmail-help' : '',
+        field === 'password' && guide ? `mail-${preset}-help` : '',
         fieldError === field ? 'mail-account-error' : '',
     ].filter(Boolean).join(' ') || undefined
     return <>
@@ -198,12 +216,16 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                         const value = mailPresets.find(item => item.id === event.target.value)
                         if (!value) return
                         const smtp = smtpPreset(value.id)
-                        const restore = value.id === initialPreset && draft.address === initial.address
+                        let address = draft.address
+                        if (!account && value.id === '163' && address === initial.address) address = ''
+                        if (!account && preset === '163' && value.id === 'fudan-cloud' && !address) address = initial.address
+                        const restore = value.id === initialPreset && address === initial.address
                         setPreset(value.id);
                         setAdvanced(value.id === 'custom');
                         setRevealed(false);
                         setSmtpRevealed(false)
                         update({
+                            address,
                             host: restore ? initial.host : value.host,
                             port: restore ? initial.port : 993,
                             security: restore ? initial.security : 'tls',
@@ -211,7 +233,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                             password: '',
                             smtp: restore ? initial.smtp : smtp ? {
                                 ...smtp,
-                                address: draft.address,
+                                address,
                                 username: '',
                                 password: '',
                                 useImapCredentials: true
@@ -222,7 +244,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                     <label htmlFor="mail-address">邮箱地址</label>
                     <input id="mail-address" name="address" type="email" autoComplete="username" autoCapitalize="none"
                            spellCheck={false} maxLength={254}
-                           placeholder="邮箱地址" value={draft.address}
+                           placeholder={preset === '163' ? 'name@163.com' : '邮箱地址'} value={draft.address}
                            aria-invalid={fieldError === 'address' || undefined} aria-describedby={described('address')}
                            onChange={event => {
                                changeAddress(event.target.value)
@@ -237,12 +259,12 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                     <div className="mail-password-control"><input id="mail-password" name="password"
                                                                   type={revealed ? 'text' : 'password'}
                                                                   autoComplete="current-password" value={draft.password}
-                                                                  placeholder={account?.configured ? '已配置' : preset === 'gmail' ? '16 位应用专用密码' : passwordLabel}
+                                                                  placeholder={account?.configured ? '已配置' : guide ? `16 位${passwordLabel}` : passwordLabel}
                                                                   maxLength={4096}
                                                                   aria-invalid={fieldError === 'password' || undefined}
                                                                   aria-describedby={described('password')}
                                                                   onChange={event => {
-                                                                      update({password: preset === 'gmail' ? event.target.value.replace(/\s/g, '') : event.target.value});
+                                                                      update({password: guide ? event.target.value.replace(/\s/g, '') : event.target.value});
                                                                   }}/>
                         <button type="button" className="mail-reveal" aria-label={revealed ? '隐藏密码' : '显示密码'}
                                 aria-pressed={revealed} onClick={() => {
@@ -251,11 +273,10 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                             name={revealed ? 'eye-off' : 'eye'}/></button>
                     </div>
                     {studentMail && <p id="mail-student-help" className="mail-field-hint">{studentHint}</p>}
-                    {preset === 'gmail' && <div className="mail-provider-help">
-                        <p id="mail-gmail-help" className="mail-field-hint">先开启 Google
-                            两步验证，再生成应用专用密码。</p>
+                    {guide && <div className="mail-provider-help">
+                        <p id={`mail-${preset}-help`} className="mail-field-hint">{guide.text}</p>
                         <button type="button" className="mail-text-button"
-                                onClick={() => void openGmailPasswords()}>获取应用专用密码
+                                onClick={() => void openPasswordPage()}>{guide.action}
                         </button>
                     </div>}
                     <label className="mail-agent-consent"><input type="checkbox" checked={!!draft.smtp}
