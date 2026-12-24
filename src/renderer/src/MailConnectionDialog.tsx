@@ -167,7 +167,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
         ? '密码首尾有空格或含不可见字符，请核对。'
         : draft.address.includes('@') && !draft.address.trim().toLowerCase().endsWith('@' + fudanStudentMail.domain)
             ? `复旦学生邮箱地址以 @${fudanStudentMail.domain} 结尾，请核对邮箱服务。`
-            : '请填写完整邮箱地址和云邮箱密码。开启安全登录后，请使用客户端专用密码。'
+            : '请先在网页版「设置 → 收发信设置」中开启 IMAP/SMTP 服务并点击「保存更改」。填写完整邮箱地址和云邮箱密码。开启安全登录后，请使用客户端专用密码。'
     const described = (field: string) => [
         studentMail && (field === 'address' || field === 'password') ? 'mail-student-help' : '',
         field === 'password' && preset === 'gmail' ? 'mail-gmail-help' : '',
