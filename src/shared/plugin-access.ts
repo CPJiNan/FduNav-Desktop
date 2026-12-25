@@ -17,7 +17,7 @@ export const accessLabels: Record<AccessPermission, string> = {
     'file-save': '通过系统另存为对话框保存文件',
     'resource-open': '打开已授权服务的资源原页',
     net: '访问外部接口', browser: '打开交互网页', capture: '读取获准的网页数据',
-    'browser-session': '使用临时登录会话打开或读取获准网页，登录返回后可在后台查询',
+    'browser-session': '使用临时会话打开网页',
     'fudan-uis': '使用复旦统一身份', 'campus-forum': '使用校内社区身份'
 }
 

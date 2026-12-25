@@ -66,8 +66,7 @@ API 1 插件可在 `browser` 权限之外声明 `browser-session`。通过 `brow
 父窗口和账号状态，用户关闭交互窗口、变更账号或撤销授权会中止查询。Cookie 由临时浏览器会话管理，不向插件返回。
 无需复用时沿用原有调用方式。旧宿主无法安装声明新权限的插件。
 
-可在插件管理页核对[临时会话的权限说明](images/plugin-browser-session.png)。运行
-`node --test tests/plugin-browser-session.test.mjs` 可检查目标站点、宿主身份和只读请求限制。
+插件管理页将此权限显示为[使用临时会话打开网页](images/plugin-browser-session.png)。
 
 ## 3. 发布插件
 
