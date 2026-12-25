@@ -13,8 +13,21 @@ import type {Location} from '../shared/plugin-router'
 import type {Theme} from '../shared/accounts'
 
 export type {
-    LegacyManifest, LegacyHandshake, PluginClient, PluginCapabilities, PluginOverrides, PluginWidgetsAPI, PluginLlmAPI,
-    PluginTaskSnapshot, NativeHelperResult, PluginAccess, ServiceRequest, RemoteFile, FileContent, FileSaveRequest, FileSaveResult
+    LegacyManifest,
+    LegacyHandshake,
+    PluginClient,
+    PluginCapabilities,
+    PluginOverrides,
+    PluginWidgetsAPI,
+    PluginLlmAPI,
+    PluginTaskSnapshot,
+    NativeHelperResult,
+    PluginAccess,
+    ServiceRequest,
+    RemoteFile,
+    FileContent,
+    FileSaveRequest,
+    FileSaveResult
 } from './legacy-api'
 export type {HostEvents} from './context'
 export type {OverrideName, OverrideInput, OverrideReturn} from '../shared/host'
@@ -107,7 +120,7 @@ function createPage(handshake: PluginHandshake, port: MessagePort) {
 export type PageContext = ReturnType<typeof createPage>
 
 function handshake<T extends PluginHandshake | LegacyHandshake>(version: T['apiVersion']) {
-    return new Promise<{data: T; port: MessagePort}>(resolve => {
+    return new Promise<{ data: T; port: MessagePort }>(resolve => {
         const receive = (event: MessageEvent<T>) => {
             const data = event.data
             if (window.parent === window || event.source !== window.parent || data?.type !== 'fdunav:connect' ||

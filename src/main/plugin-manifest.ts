@@ -111,7 +111,12 @@ export function parsePluginManifest(value: unknown): PluginManifest {
     })
     if (widgets.length > 4 || new Set(widgets.map(widget => widget.id)).size !== widgets.length) throw new Error('桌面组件数量或 ID 无效。')
     const base = {id, name: name.trim(), version: version.trim(), description, dependencies, views, pages, widgets}
-    if (input.apiVersion === 1) return legacyManifest(input, base, {entry, local: isLocalId, task: isTaskType, list: uniqueList})
+    if (input.apiVersion === 1) return legacyManifest(input, base, {
+        entry,
+        local: isLocalId,
+        task: isTaskType,
+        list: uniqueList
+    })
     if (!Object.keys(views).length && !pages.length && !widgets.length && !main) throw new Error('插件需提供界面、页面、组件或后台。')
     return {...base, apiVersion: pluginApiVersion, main: typeof main === 'string' ? main : undefined}
 }

@@ -54,6 +54,10 @@ export class PluginRuntime {
     }) {
     }
 
+    get needsRenderer() {
+        return [...this.workers.values()].some(({manifest}) => manifest.apiVersion === 1 && manifest.operations)
+    }
+
     snapshot(state: PluginState) {
         const installed = state.installed.map(item => {
             const error = this.failures.get(item.manifest.id)
@@ -90,10 +94,6 @@ export class PluginRuntime {
         })
         this.queue = update.catch(() => undefined)
         return update
-    }
-
-    get needsRenderer() {
-        return [...this.workers.values()].some(({manifest}) => manifest.apiVersion === 1 && manifest.operations)
     }
 
     async stopAll() {

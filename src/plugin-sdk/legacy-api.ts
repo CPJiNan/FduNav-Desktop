@@ -1,5 +1,11 @@
 import type {
-    PluginManifestV2, PluginServices, PluginSurface, PluginViewState, PluginSettingRoute, PluginRoute, PluginDragRegion
+    PluginDragRegion,
+    PluginManifestV2,
+    PluginRoute,
+    PluginServices,
+    PluginSettingRoute,
+    PluginSurface,
+    PluginViewState
 } from '../shared/plugins'
 import {hostChannels, operations, type OverrideName} from '../shared/host'
 import type {Result} from '../shared/accounts'
@@ -7,7 +13,13 @@ import type {TaskProgress, TaskSnapshot} from '../shared/plugin-tasks'
 import type {WidgetBounds, WidgetState} from '../shared/plugin-widgets'
 import type {PluginLlmRequest} from '../shared/plugin-llm'
 import type {
-    ExternalRequest, BrowserOptions, CaptureOptions, CaptureResult, IdentityProvider, MediaOpenOptions, MediaOpenResult
+    BrowserOptions,
+    CaptureOptions,
+    CaptureResult,
+    ExternalRequest,
+    IdentityProvider,
+    MediaOpenOptions,
+    MediaOpenResult
 } from '../shared/plugin-access'
 import {validHostLabel} from '../shared/hostname'
 import type {BackendContext, TaskHandler} from './backend'
@@ -93,11 +105,11 @@ function validHost(value: unknown): value is string {
 
 export function legacyManifest(input: Record<string, unknown>, base: Omit<PluginManifestV2, 'apiVersion' | 'main'>,
                                validate: {
-    entry(value: unknown): string
-    local(value: unknown): value is string
-    task(value: unknown): value is string
-    list<T>(value: unknown, valid: (item: unknown) => item is T, label: string): T[]
-}): LegacyManifest {
+                                   entry(value: unknown): string
+                                   local(value: unknown): value is string
+                                   task(value: unknown): value is string
+                                   list<T>(value: unknown, valid: (item: unknown) => item is T, label: string): T[]
+                               }): LegacyManifest {
     const {entry, local, task, list} = validate
     if (input.main !== undefined) throw new Error('插件后台入口需要 API 2。')
     const allowed = list(input.permissions, (v): v is Permission => typeof v === 'string' && permissions.has(v), '服务权限')
@@ -174,7 +186,7 @@ export interface PluginAccess {
     }
     browser: {
         openResource(request: ServiceRequest): Promise<void>
-        open(options: BrowserOptions | {sessionId: string; url: string}): Promise<{ sessionId: string }>
+        open(options: BrowserOptions | { sessionId: string; url: string }): Promise<{ sessionId: string }>
         waitForReturn?(sessionId: string, url: string): Promise<void>
         captureResponses(sessionId: string, options: CaptureOptions): Promise<CaptureResult>
         close(sessionId: string): Promise<void>
@@ -246,7 +258,7 @@ export type PluginOverrides = {
 
 type EventCallback<T extends PluginEvent> = Extract<PluginArguments<T>[0], (...args: never[]) => void>
 
-export type PluginTaskSnapshot = Omit<TaskSnapshot, 'state'> & {state: TaskSnapshot['state'] | 'queued' | 'pending'}
+export type PluginTaskSnapshot = Omit<TaskSnapshot, 'state'> & { state: TaskSnapshot['state'] | 'queued' | 'pending' }
 
 export interface PluginClient extends PluginAccess {
     widgets: PluginWidgetsAPI
@@ -499,8 +511,8 @@ export function legacyClient(handshake: LegacyHandshake, port: Transport, option
     return client
 }
 
-type OperationRequest = {id: string; method: 'command' | 'override'; name: string; args: unknown[]}
-type Task = {taskId: string; type: string; input: unknown}
+type OperationRequest = { id: string; method: 'command' | 'override'; name: string; args: unknown[] }
+type Task = { taskId: string; type: string; input: unknown }
 type PendingTask = {
     item: Task
     taken: boolean
@@ -547,11 +559,13 @@ function operationServices(ctx: BackendContext, config: NonNullable<LegacyManife
                 pending.delete(id)
                 resolve(next ? next(undefined) : failure('插件工作页未就绪。'))
             }, 8_000)
+
             function finish(result: Result<unknown>) {
                 clearTimeout(timer)
                 pending.delete(id)
                 resolve(result)
             }
+
             function send() {
                 clearTimeout(timer)
                 timer = setTimeout(() => finish(failure('插件操作超时。')), 55_000)
@@ -559,6 +573,7 @@ function operationServices(ctx: BackendContext, config: NonNullable<LegacyManife
                     if (!result.ok) finish(result)
                 })
             }
+
             pending.set(id, {send, next, finish})
             if (page) send()
         })
@@ -579,11 +594,13 @@ function operationServices(ctx: BackendContext, config: NonNullable<LegacyManife
     for (const type of config.tasks ?? []) {
         ctx.tasks.register(type, (input, {taskId, signal, progress}) => new Promise(resolve => {
             const cancel = () => finish(failure('任务已取消。'))
+
             function finish(result: Result<unknown>) {
                 signal.removeEventListener('abort', cancel)
                 tasks.delete(taskId)
                 resolve(result)
             }
+
             tasks.set(taskId, {item: {taskId, type, input}, progress, finish, taken: false})
             if (signal.aborted) cancel()
             else signal.addEventListener('abort', cancel, {once: true})
@@ -706,9 +723,11 @@ function checkOrigin(manifest: LegacyManifest, value: string) {
 
 async function accessRequest(ctx: Context, manifest: LegacyManifest, name: string, input: unknown) {
     const sessions = ctx.sessions
+
     function requireAccess(key: AccessPermission) {
         if (!manifest.accessPermissions?.includes(key)) throw new Error('插件缺少所需权限')
     }
+
     if (name === 'auth.status') {
         requireAccess(input as IdentityProvider)
         return unwrap(sessions.status(input as IdentityProvider))
@@ -732,11 +751,11 @@ async function accessRequest(ctx: Context, manifest: LegacyManifest, name: strin
     if (name === 'browser.close') return unwrap(sessions.close(input as string))
     if (name === 'browser.capture') {
         requireAccess('capture')
-        const {sessionId, options} = input as {sessionId: string; options: CaptureOptions}
+        const {sessionId, options} = input as { sessionId: string; options: CaptureOptions }
         return unwrap(sessions.capture(sessionId, options))
     }
     if (name === 'browser.waitForReturn' || name === 'browser.open') {
-        const options = input as BrowserOptions | {sessionId: string; url: string}
+        const options = input as BrowserOptions | { sessionId: string; url: string }
         checkOrigin(manifest, options.url)
         if ('sessionId' in options) {
             requireAccess('browser-session')
@@ -761,30 +780,47 @@ async function accessRequest(ctx: Context, manifest: LegacyManifest, name: strin
 
 function widgetRequest(ctx: Context, controls: Controls, name: string, input: unknown) {
     const widgets = ctx.window.widgets
-    const value = input as {id: string; locked: boolean; bounds: WidgetBounds; enabled: boolean; ignore: boolean}
+    const value = input as { id: string; locked: boolean; bounds: WidgetBounds; enabled: boolean; ignore: boolean }
     switch (name) {
-        case 'list': return unwrap(widgets.list())
+        case 'list':
+            return unwrap(widgets.list())
         case 'open':
         case 'close':
         case 'show':
         case 'hide':
-        case 'getState': return unwrap(widgets[name](value.id))
-        case 'setLocked': return unwrap(widgets.setLocked(value.id, value.locked))
-        case 'setAlwaysOnTop': return unwrap(widgets.setAlwaysOnTop(value.id, value.enabled))
-        case 'setBounds': return unwrap(widgets.setBounds(value.id, value.bounds))
-        case 'setIgnoreMouseEvents': return unwrap(widgets.setIgnoreMouseEvents(value.ignore))
-        case 'getWorkArea': return unwrap(widgets.getWorkArea())
-        case 'setDragRegions': return unwrap(controls.window.setDragRegions(input as PluginDragRegion[]))
-        default: throw new Error('桌面组件参数无效。')
+        case 'getState':
+            return unwrap(widgets[name](value.id))
+        case 'setLocked':
+            return unwrap(widgets.setLocked(value.id, value.locked))
+        case 'setAlwaysOnTop':
+            return unwrap(widgets.setAlwaysOnTop(value.id, value.enabled))
+        case 'setBounds':
+            return unwrap(widgets.setBounds(value.id, value.bounds))
+        case 'setIgnoreMouseEvents':
+            return unwrap(widgets.setIgnoreMouseEvents(value.ignore))
+        case 'getWorkArea':
+            return unwrap(widgets.getWorkArea())
+        case 'setDragRegions':
+            return unwrap(controls.window.setDragRegions(input as PluginDragRegion[]))
+        default:
+            throw new Error('桌面组件参数无效。')
     }
 }
 
 type Operations = ReturnType<typeof operationServices>
 
 async function taskRequest(ctx: Context, backend: Operations, background: boolean, name: string, input: unknown) {
-    const value = input as {taskId: string; type: string; input: unknown; progress: TaskProgress; error?: string; result?: unknown}
+    const value = input as {
+        taskId: string;
+        type: string;
+        input: unknown;
+        progress: TaskProgress;
+        error?: string;
+        result?: unknown
+    }
     switch (name) {
-        case 'start': return unwrap(ctx.tasks.start(value.type, value.input))
+        case 'start':
+            return unwrap(ctx.tasks.start(value.type, value.input))
         case 'list':
         case 'get': {
             const result = name === 'list' ? await unwrap(ctx.tasks.list()) : await unwrap(ctx.tasks.get(value.taskId))
@@ -794,7 +830,8 @@ async function taskRequest(ctx: Context, backend: Operations, background: boolea
                 ? {...task, state: 'queued', startedAt: undefined} : task
             return Array.isArray(result) ? result.map(snapshot) : snapshot(result)
         }
-        case 'cancel': return unwrap(ctx.tasks.cancel(value.taskId))
+        case 'cancel':
+            return unwrap(ctx.tasks.cancel(value.taskId))
     }
     if (!background) throw new Error('此操作仅限插件后台工作页。')
     if (name === 'take') return unwrap(backend.take())
@@ -812,11 +849,13 @@ export function legacyPage(manifest: LegacyManifest, surface: LegacyHandshake['s
     const page = crypto.randomUUID()
     const active = new Map<string, string>()
     const background = surface === 'operations'
-    const ctx = createContext(manifest, {request(method, args) {
-        const name = method === 'host' && typeof args[0] === 'string' && operations.get(args[0])
-        const id = name && active.get(name)
-        return id ? backend.original(page, id, args[1]) : invoke(method, args)
-    }}, events)
+    const ctx = createContext(manifest, {
+        request(method, args) {
+            const name = method === 'host' && typeof args[0] === 'string' && operations.get(args[0])
+            const id = name && active.get(name)
+            return id ? backend.original(page, id, args[1]) : invoke(method, args)
+        }
+    }, events)
     const backend = ctx.services.self<Operations>()
     const controls = pageControls({request: invoke})
 
@@ -829,14 +868,17 @@ export function legacyPage(manifest: LegacyManifest, surface: LegacyHandshake['s
         if (typeof key !== 'string') throw new Error('插件请求无效。')
         if (method === 'call' && Array.isArray(input)) return member(ctx, manifest, key, false)(...input)
         if (method === 'subscribe' && typeof input === 'number' && Number.isSafeInteger(input) && input > 0 && !subscriptions.has(input)) {
-            subscriptions.set(input, subscribe(ctx, manifest, key, (...args) => connection.signal('subscription', {id: input, args})))
+            subscriptions.set(input, subscribe(ctx, manifest, key, (...args) => connection.signal('subscription', {
+                id: input,
+                args
+            })))
             return
         }
         if (method === 'storage' || method === 'secrets') {
             const store = method === 'storage' ? ctx.storage : ctx.storage.secrets
             if (key === 'get') return unwrap(store.get(input as string))
             if (key === 'set') {
-                const value = input as {key: string; value: string}
+                const value = input as { key: string; value: string }
                 return unwrap(store.set(value.key, value.value))
             }
             if (key === 'delete') return unwrap(store.delete(input as string))
@@ -868,7 +910,7 @@ export function legacyPage(manifest: LegacyManifest, surface: LegacyHandshake['s
             if (method === 'settings' && key === 'open') return unwrap(ctx.router.open(input as PluginSettingRoute))
             if (key === 'showOriginal') return unwrap(controls.ui.showOriginal())
             if (key === 'open' || key === 'mount') {
-                const {route, region} = input as {route: PluginRoute; region: PluginDragRegion}
+                const {route, region} = input as { route: PluginRoute; region: PluginDragRegion }
                 return unwrap(controls.ui.mount(route, region))
             }
             if (key === 'region') return unwrap(controls.ui.setRegion(input as PluginDragRegion))
@@ -900,7 +942,7 @@ export function legacyPage(manifest: LegacyManifest, surface: LegacyHandshake['s
         subscriptions.clear()
         close()
     })
-    if (background) ctx.events.on<{page: string; request: OperationRequest}>('legacy.invoke', async message => {
+    if (background) ctx.events.on<{ page: string; request: OperationRequest }>('legacy.invoke', async message => {
         if (message.page !== page) return
         const {id, method, name, args} = message.request
         if (method === 'override') active.set(name, id)

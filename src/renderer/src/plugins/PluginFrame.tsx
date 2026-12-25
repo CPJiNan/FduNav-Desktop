@@ -1,6 +1,6 @@
 import {type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {PluginConnection} from '../../../plugin-sdk/connection'
-import {legacyHandshake, legacyPage, type LegacyHandshake} from '../../../plugin-sdk/legacy-api'
+import {legacyHandshake, type LegacyHandshake, legacyPage} from '../../../plugin-sdk/legacy-api'
 import type {PluginHandshake} from '../../../plugin-sdk'
 import {portTransport} from '../../../plugin-sdk/transport'
 import {paths} from '../../../shared/icons'
