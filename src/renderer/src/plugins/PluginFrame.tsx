@@ -1,5 +1,6 @@
 import {type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {PluginConnection} from '../../../plugin-sdk/connection'
+import {legacyHandshake, legacyPage, type LegacyHandshake} from '../../../plugin-sdk/legacy-api'
 import type {PluginHandshake} from '../../../plugin-sdk'
 import {portTransport} from '../../../plugin-sdk/transport'
 import {paths} from '../../../shared/icons'
@@ -83,10 +84,18 @@ function dragRegions(input: unknown): PluginDragRegion[] {
     return Array.from(input, dragRegion)
 }
 
+function visibleFrame(frame: HTMLIFrameElement | null) {
+    if (!frame || document.visibilityState !== 'visible' || frame.closest('[hidden], [inert]') ||
+        !frame.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return false
+    const rect = frame.getBoundingClientRect()
+    return rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0 &&
+        rect.left < window.innerWidth && rect.top < window.innerHeight
+}
+
 export function PluginFrame(props: Props) {
     const {runtime, spec, state, fallback} = props
     const frame = useRef<HTMLIFrameElement>(null)
-    const peer = useRef<PluginConnection | null>(null)
+    const peer = useRef<Pick<PluginConnection, 'signal' | 'close'> | null>(null)
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const latest = useRef(props)
     const [ready, setReady] = useState(false)
@@ -143,7 +152,7 @@ export function PluginFrame(props: Props) {
         const subscriptions: (() => void)[] = []
         const requests = new Set<() => void>()
         let mounted: PluginPageActions | PluginPageActions<PluginSettingRoute> | undefined
-        const connection = new PluginConnection(portTransport(port1), async (method, args) => {
+        const invoke = async (method: string, args: unknown[]) => {
             const [action, input, extra] = args
             const props = latest.current
             const ok = (data?: unknown) => ({ok: true, data})
@@ -157,6 +166,9 @@ export function PluginFrame(props: Props) {
                 if (isPluginSettingRoute(action) && props.onOpenSettings) return ok(props.onOpenSettings(action, manifest.id))
                 if (props.onNavigate) return ok(await props.onNavigate(action, manifest.id))
                 if (props.pageNavigation) return ok(props.pageNavigation.publish(action))
+            }
+            if (method === 'dialog' && action === 'save' && extra !== undefined && !visibleFrame(frame.current)) {
+                throw new Error('当前插件页面无法保存文件。')
             }
             if (method !== 'ui') {
                 const forward = (method: string, args: unknown[]) => bridge.request({
@@ -207,27 +219,41 @@ export function PluginFrame(props: Props) {
                 return ok(await bridge.window[action]())
             }
             throw new Error('当前视图不支持此操作。')
-        }, signal => {
-            if (signal !== 'ready') return
+        }
+        const onReady = () => {
             clearTimeout(timer.current)
             const navigation = latest.current.pageNavigation
             if (navigation) subscriptions.push(navigation.subscribe(route => connection.signal('host:router.open', route)))
             setReady(true)
-        }, () => {
+        }
+        const onClose = () => {
             for (const unsubscribe of subscriptions) unsubscribe()
             for (const cancel of requests) cancel()
             requests.clear()
             if (peer.current === connection) fail(spec.title + ' 的连接已关闭。')
-        })
+        }
+        const port = portTransport(port1)
+        const connection = manifest.apiVersion === 1
+            ? legacyPage(manifest, surface, port, invoke, onReady, onClose)
+            : new PluginConnection(port, invoke, signal => {
+                if (signal === 'ready') onReady()
+            }, onClose)
         peer.current = connection
         subscriptions.push(bridge.listen(({target, topic, value}) => {
             if (!target || target === manifest.id) connection.signal(topic, value)
         }))
         subscriptions.push(history.subscribe(route => connection.signal('host:router.changed', route)))
         if (windowAccess) subscriptions.push(bridge.window.onMaximizedChanged(value => connection.signal('host:window.maximized', value)))
-        const handshake: PluginHandshake = {
-            type: 'fdunav:connect', apiVersion: pluginApiVersion, manifest, surface, tokens, icons: paths,
-            theme: readTheme(), location: history.current, state: frameState(latest.current.state, spec, runtime)
+        const viewState = frameState(latest.current.state, spec, runtime)
+        let handshake: PluginHandshake | LegacyHandshake
+        if (manifest.apiVersion === 1) {
+            handshake = legacyHandshake(manifest, surface, viewState, !!latest.current.onOpenSettings)
+        } else {
+            if (surface === 'operations') return fail('插件后台入口无效。')
+            handshake = {
+                type: 'fdunav:connect', apiVersion: pluginApiVersion, manifest, surface, tokens, icons: paths,
+                theme: readTheme(), location: history.current, state: viewState
+            }
         }
         child.postMessage(handshake, pluginOrigin(manifest.id), [port2])
     }

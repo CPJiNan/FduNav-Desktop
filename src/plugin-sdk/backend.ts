@@ -4,6 +4,7 @@ import type {TaskProgress} from '../shared/plugin-tasks'
 import type {createContext} from './context'
 
 export type TaskHandler = (input: unknown, task: {
+    taskId: string
     signal: AbortSignal
     progress(value: TaskProgress): Promise<Result<void>>
 }) => Promise<Result<unknown>>

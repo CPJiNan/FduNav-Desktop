@@ -9,7 +9,7 @@ import {
 
 export interface PluginFrameSpec {
     manifest: PluginManifest
-    surface: PluginSurface
+    surface: PluginSurface | 'operations'
     entry: string
     title: string
     icon?: IconName
@@ -20,6 +20,7 @@ export const emptyPluginState: PluginState = {installed: [], application: null, 
 export class PluginRuntime {
     readonly views = new Map<PluginView, PluginFrameSpec>()
     readonly pages = new Map<string, PluginFrameSpec>()
+    readonly backgrounds: PluginFrameSpec[] = []
     readonly application?: PluginFrameSpec
     private readonly histories = new Map<string, PageHistory>()
 
@@ -27,6 +28,9 @@ export class PluginRuntime {
         if (state.safeMode) return
         for (const {manifest, enabled, error} of state.installed) {
             if (!enabled || error) continue
+            if (manifest.apiVersion === 1 && manifest.operations) this.backgrounds.push({
+                manifest, surface: 'operations', entry: manifest.operations.entry, title: manifest.name
+            })
             for (const [id, entry] of Object.entries(manifest.views ?? {})) {
                 const surface = id as PluginView
                 const frame = {manifest, surface, entry, title: manifest.name}

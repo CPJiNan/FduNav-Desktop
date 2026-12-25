@@ -1,3 +1,4 @@
+import {legacyManifest} from '../plugin-sdk/legacy-api'
 import {c0Control} from '../shared/control-characters.ts'
 import {extname} from 'node:path'
 import {
@@ -60,21 +61,23 @@ function uniqueList<T>(value: unknown, valid: (item: unknown) => item is T, labe
 
 export function parsePluginManifest(value: unknown): PluginManifest {
     const input = record(value)
-    if (input?.apiVersion !== pluginApiVersion) {
+    if (input?.apiVersion !== pluginApiVersion && input?.apiVersion !== 1) {
         const version = typeof input?.apiVersion === 'number' ? input.apiVersion : '未知'
-        throw new Error(`插件 API 版本为 ${version}，宿主要求版本 ${pluginApiVersion}。`)
+        throw new Error(`插件 API 版本为 ${version}，宿主支持版本 1 和 ${pluginApiVersion}。`)
     }
     const {id, name, version, description} = input
     if (!isPluginId(id) || !text(name, 80) || !text(version, 40) ||
         (description !== undefined && !text(description, 280))) throw new Error('插件的 ID、名称、版本或简介格式无效。')
-    if (!valid(version) || version.startsWith('v')) throw new Error('插件版本必须符合 SemVer。')
-    for (const field of ['permissions', 'hostPermissions', 'accessPermissions', 'operations']) {
-        if (field in input) throw new Error(`API 2 不支持旧字段 ${field}。`)
-    }
     const main = input.main
-    if (main !== undefined && (!isPluginAssetPath(main) || !/\.[cm]?js$/.test(main))) throw new Error('后台入口必须是包内 JavaScript 文件。')
+    if (input.apiVersion === pluginApiVersion) {
+        if (!valid(version) || version.startsWith('v')) throw new Error('插件版本必须符合 SemVer。')
+        for (const field of ['permissions', 'hostPermissions', 'accessPermissions', 'operations']) {
+            if (field in input) throw new Error(`API 2 不支持旧字段 ${field}。`)
+        }
+        if (main !== undefined && (!isPluginAssetPath(main) || !/\.[cm]?js$/.test(main))) throw new Error('后台入口必须是包内 JavaScript 文件。')
+    }
     const dependencies: Record<string, string> = {}
-    if (input.dependencies !== undefined) {
+    if (input.apiVersion === pluginApiVersion && input.dependencies !== undefined) {
         const declared = record(input.dependencies)
         if (!declared) throw new Error('插件依赖配置无效。')
         for (const [key, range] of Object.entries(declared)) {
@@ -107,23 +110,15 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         }
     })
     if (widgets.length > 4 || new Set(widgets.map(widget => widget.id)).size !== widgets.length) throw new Error('桌面组件数量或 ID 无效。')
+    const base = {id, name: name.trim(), version: version.trim(), description, dependencies, views, pages, widgets}
+    if (input.apiVersion === 1) return legacyManifest(input, base, {entry, local: isLocalId, task: isTaskType, list: uniqueList})
     if (!Object.keys(views).length && !pages.length && !widgets.length && !main) throw new Error('插件需提供界面、页面、组件或后台。')
-    return {
-        apiVersion: pluginApiVersion,
-        id,
-        name: name.trim(),
-        version: version.trim(),
-        description,
-        main,
-        dependencies,
-        views,
-        pages,
-        widgets
-    }
+    return {...base, apiVersion: pluginApiVersion, main: typeof main === 'string' ? main : undefined}
 }
 
 export function pluginEntries(manifest: PluginManifest): string[] {
     return [...Object.values(manifest.views ?? {}), ...manifest.pages?.map(page => page.entry) ?? [],
         ...manifest.widgets?.map(widget => widget.entry) ?? [],
-        ...manifest.main ? [manifest.main] : []]
+        ...manifest.main ? [manifest.main] : [],
+        ...manifest.apiVersion === 1 && manifest.operations ? [manifest.operations.entry] : []]
 }

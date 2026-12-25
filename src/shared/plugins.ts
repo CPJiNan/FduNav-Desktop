@@ -106,7 +106,9 @@ export interface PluginSettingLink {
     pluginName: string
 }
 
-export interface PluginManifest {
+export type PluginManifest = PluginManifestV2 | import('../plugin-sdk/legacy-api').LegacyManifest
+
+export interface PluginManifestV2 {
     main?: string
     dependencies?: Record<string, string>
     apiVersion: typeof pluginApiVersion

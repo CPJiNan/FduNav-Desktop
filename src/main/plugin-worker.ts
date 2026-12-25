@@ -2,6 +2,7 @@ import {AsyncLocalStorage} from 'node:async_hooks'
 import {pathToFileURL} from 'node:url'
 import type {PluginManifest} from '../shared/plugins'
 import type {Activate, BackendContext, TaskHandler} from '../plugin-sdk/backend'
+import {activateLegacy} from '../plugin-sdk/legacy-api'
 import {createContext, Events} from '../plugin-sdk/context'
 import {PluginConnection} from '../plugin-sdk/connection'
 import {operations, type OverrideInput} from '../shared/host'
@@ -38,7 +39,7 @@ const connection = new PluginConnection({
             directory: string;
             data: string
         }
-        const module = await import(pathToFileURL(entry).href)
+        const module = manifest.apiVersion === 1 ? {activate: activateLegacy} : await import(pathToFileURL(entry).href)
         const activate: Activate = module.activate ?? module.default?.activate ?? module.default
         if (typeof activate !== 'function') throw new Error('插件后台缺少 activate。')
         const ctx = createContext(manifest, {
@@ -92,6 +93,7 @@ const connection = new PluginConnection({
     if (method === 'task' && typeof token === 'string') {
         const handler = tasks.get(name)
         if (handler) return handler(input, {
+            taskId: token,
             signal,
             progress: value => connection.request('progress', [token, value]) as Promise<Result<void>>
         })

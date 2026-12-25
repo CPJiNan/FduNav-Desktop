@@ -167,7 +167,11 @@ export function createPluginAccess(accounts: AccountService, forum: CampusAuthSe
                     check()
                     return result
                 }
-                if (req.auth === undefined) throw new Error('请选择身份或临时网页会话。')
+                if (req.auth === undefined) {
+                    const result = await network(req, hosts, signal)
+                    check()
+                    return result
+                }
                 if (!account.username || account.status !== 'signed-in') throw new Error('请先登录')
                 const names = responseHeaderNames(req.responseHeaders)
                 if (req.auth === 'campus-forum') {

@@ -23,6 +23,10 @@ type Backend = {
     running: Map<string, AbortController>
 }
 
+function backendEntry(manifest: PluginManifest) {
+    return manifest.apiVersion === 1 ? 'plugin.json' : manifest.main
+}
+
 function checked(value: unknown): Result<unknown> {
     if (value && typeof value === 'object' && 'ok' in value &&
         (value.ok === true && 'data' in value || value.ok === false && 'error' in value && typeof value.error === 'string')) {
@@ -65,7 +69,7 @@ export class PluginRuntime {
             const order = state.safeMode ? [] : dependencyOrder(state.installed)
             const changed = new Set<string>()
             for (const plugin of order) {
-                if (reset || plugin.main && this.workers.get(plugin.id)?.manifest !== plugin ||
+                if (reset || backendEntry(plugin) && this.workers.get(plugin.id)?.manifest !== plugin ||
                     Object.keys(plugin.dependencies ?? {}).some(id => changed.has(id))) changed.add(plugin.id)
             }
             for (const worker of [...this.workers.values()].reverse()) {
@@ -76,7 +80,7 @@ export class PluginRuntime {
                 if (this.disposed || this.options.state().safeMode) return
                 try {
                     if (Object.keys(manifest.dependencies ?? {}).some(id => this.failures.has(id))) throw new Error('依赖后台不可用。')
-                    if (manifest.main && !this.workers.has(manifest.id)) await this.start(manifest)
+                    if (backendEntry(manifest) && !this.workers.has(manifest.id)) await this.start(manifest)
                 } catch (error) {
                     const worker = this.workers.get(manifest.id)
                     if (worker) await this.stop(worker)
@@ -86,6 +90,10 @@ export class PluginRuntime {
         })
         this.queue = update.catch(() => undefined)
         return update
+    }
+
+    get needsRenderer() {
+        return [...this.workers.values()].some(({manifest}) => manifest.apiVersion === 1 && manifest.operations)
     }
 
     async stopAll() {
@@ -168,7 +176,8 @@ export class PluginRuntime {
     }
 
     private async start(manifest: PluginManifest) {
-        const {id, main} = manifest
+        const {id} = manifest
+        const main = backendEntry(manifest)
         const entry = main && await this.options.asset(id, main)
         if (!entry) throw new Error('后台入口不可用。')
         const data = join(this.options.root, 'data', id)
@@ -231,6 +240,7 @@ export class PluginRuntime {
         if (!registration.tasks.every(isTaskType)) throw new Error('任务类型无效。')
         worker.registration = registration
         for (const name of registration.overrides) this.overrides.set(name, worker)
+        this.options.publish({target: id, topic: 'host:backend.ready', value: undefined})
     }
 
     private detach(worker: Backend) {

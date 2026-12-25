@@ -170,8 +170,9 @@ ipcMain.on('window:close', event => {
 })
 ipcMain.handle('window:is-maximized', event => mainSender(event)?.isMaximized() ?? false)
 
-function createWindow(): void {
+function createWindow(show = true): void {
     const window = new BrowserWindow({
+        show,
         width: 1000,
         height: 700,
         minWidth: 360,
@@ -310,8 +311,11 @@ const ready = app.whenReady().then(async () => {
     return true
 })
 
-const executeCli = async (command: string, input: unknown) => await ready
-    ? business.call(command, input) : {ok: false as const, error: 'FduNav 服务初始化失败。'}
+const executeCli = async (command: string, input: unknown) => {
+    if (!await ready) return {ok: false as const, error: 'FduNav 服务初始化失败。'}
+    if (!mainWindow && plugins?.runtime.needsRenderer) createWindow(false)
+    return business.call(command, input)
+}
 
 const replyToCli = (endpoint: NonNullable<typeof cli>) => answerCli(endpoint, executeCli, command => {
     if (command === 'app:quit') app.quit()

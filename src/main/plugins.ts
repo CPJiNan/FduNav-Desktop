@@ -16,8 +16,8 @@ import {
     pluginWebLink
 } from '../shared/plugins'
 import type {WidgetNavigateEvent} from '../shared/plugin-widgets'
-import {isPluginId} from './plugin-manifest'
-import {downloadPluginArchive, pluginDownloadAttempts} from './plugin-download'
+import {isPluginAssetPath, isPluginId} from './plugin-manifest'
+import {downloadPluginArchive, pluginDownloadAttempts, withNewDownloadFile} from './plugin-download'
 import {githubUrl, PluginRegistry, testGithubProxy, validateGithubDownload} from './plugin-registry'
 import type {PluginSecrets} from './plugin-secrets'
 import {repositoryForArchive} from './plugin-readme'
@@ -131,6 +131,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     const storage = new PluginStorage(join(app.getPath('userData'), 'plugins', 'storage'))
     let safeMode = app.commandLine.hasSwitch('safe-mode')
     let safeModeRevision = 0
+    const saving = new WeakSet<BrowserWindow>()
     const accessRevoked = (revision: number) => safeMode || revision !== safeModeRevision
     const generation = new PluginLlmManager(options.llm, id => {
         if (safeMode) throw new Error('安全模式已启用。')
@@ -254,7 +255,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         try {
             if (safeMode) throw new Error('安全模式已启用。')
             const {manifest} = requirePlugin(store, id)
-            const [key, input, name, value] = args
+            const [key, input, extra, value] = args
             const context = {...event, pluginId: id}
             const success = (data?: unknown): Result<unknown> => ({ok: true, data})
             if (method === 'host' && typeof key === 'string' && operations.has(key)) {
@@ -272,7 +273,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             if (method === 'cancel' && typeof key === 'string') return success(runtime.cancel(id, key))
             if (method === 'storage' && (key === 'storage' || key === 'secret') && typeof input === 'string' &&
                 ['get', 'set', 'keys', 'delete', 'clear'].includes(input)) {
-                return options.dispatch('plugins:' + key + '-' + input, context, {id, key: name, value})
+                return options.dispatch('plugins:' + key + '-' + input, context, {id, key: extra, value})
             }
             if (method === 'session' && typeof key === 'string') return success(await access.invoke(id, key, input, event.window))
             if (method === 'widget' && typeof key === 'string') return success(await widgets.invoke(id, key, input, event.sender))
@@ -285,8 +286,31 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
                     return success(result.filePaths)
                 }
                 if (key === 'save' && typeof input === 'string') {
-                    const result = await dialog.showSaveDialog(event.window, {defaultPath: input})
-                    return success(result.filePath ?? null)
+                    const parent = event.window
+                    if (extra === undefined) {
+                        const result = await dialog.showSaveDialog(parent, {defaultPath: input})
+                        return success(result.filePath ?? null)
+                    }
+                    if (!isPluginAssetPath(input) || /[/\p{Cc}\p{Cf}]|^[. ]/u.test(input) || input.length > 180) {
+                        throw new Error('保存文件名无效。')
+                    }
+                    if (!(extra instanceof Uint8Array) || !extra.byteLength || !(extra.buffer instanceof ArrayBuffer) ||
+                        extra.buffer.byteLength > 32 * 1024 * 1024) throw new Error('文件内容无效或过大。')
+                    if (saving.has(parent)) throw new Error('请先完成当前文件保存。')
+                    const revision = safeModeRevision
+                    const available = () => !parent.isDestroyed() && parent.isVisible() && !accessRevoked(revision) &&
+                        requirePlugin(store, id).manifest === manifest
+                    if (!available()) throw new Error('保存窗口已不可用。')
+                    saving.add(parent)
+                    try {
+                        const result = await dialog.showSaveDialog(parent, {defaultPath: input})
+                        if (result.canceled || !result.filePath) return success(null)
+                        if (!available()) throw new Error('保存窗口已不可用。')
+                        await withNewDownloadFile(result.filePath, file => file.writeFile(extra))
+                        return success(result.filePath)
+                    } finally {
+                        saving.delete(parent)
+                    }
                 }
             }
             if (method === 'model' && typeof key === 'string') {

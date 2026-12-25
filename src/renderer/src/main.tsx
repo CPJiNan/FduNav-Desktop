@@ -5,6 +5,7 @@ import type {WidgetNavigateEvent} from '../../shared/plugin-widgets'
 import {AppWithSetup} from './App'
 import {useAppSetup} from './useAppSetup'
 import {ApplicationFrame} from './plugins/ApplicationFrame'
+import {PluginFrame} from './plugins/PluginFrame'
 import {PluginReadmes} from './plugins/PluginReadme'
 import {emptyPluginState, PluginRuntime} from './plugins/runtime'
 import './styles/base.css'
@@ -51,6 +52,10 @@ function Root({runtime, managerRequest, navigateRequest, navigate, startupError}
                                onReturnToApplication={covered ? navigate : undefined}/>
 
     return <PluginReadmes initialIds={runtime.state.installedReadmes ?? []}>
+        {!!runtime.backgrounds.length && <div hidden inert>
+            {runtime.backgrounds.map(spec =>
+                <PluginFrame key={spec.manifest.id + '/' + session.account?.username} runtime={runtime} spec={spec}/>)}
+        </div>}
         {application ? <div ref={theme}>
             <ApplicationFrame key={session.account?.username} runtime={runtime} spec={application} session={session}
                               state={!covered && managerRequest ? {

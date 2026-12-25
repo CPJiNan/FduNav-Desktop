@@ -1,6 +1,6 @@
 import type {AccountState, Result, Theme} from '../shared/accounts'
 import {createHost} from '../shared/host'
-import type {PluginManifest, PluginRoute, PluginViewState} from '../shared/plugins'
+import type {PluginDragRegion, PluginManifest, PluginRoute, PluginViewState} from '../shared/plugins'
 import type {
     BrowserOptions,
     CaptureOptions,
@@ -18,6 +18,7 @@ import type {TaskProgress} from '../shared/plugin-tasks'
 import type {PluginConnection} from './connection'
 
 export interface HostEvents {
+    'host:backend.ready': void
     'host:account.changed': AccountState
     'host:theme.changed': Theme
     'host:router.changed': Location
@@ -159,7 +160,7 @@ export function createContext(manifest: PluginManifest, connection: Pick<PluginC
                 status: string;
                 account: string | null
             }>('session', 'auth.status', provider),
-            fetch: (input: ExternalRequest & ({ auth: IdentityProvider } | { sessionId: string })) =>
+            fetch: (input: ExternalRequest) =>
                 request<SessionResponse>('session', 'net.fetch', {
                     ...input,
                     requestId: input.requestId ?? crypto.randomUUID()
@@ -180,7 +181,7 @@ export function createContext(manifest: PluginManifest, connection: Pick<PluginC
         },
         window: {
             selectFiles: (multiple = false) => request<string[]>('dialog', 'open', multiple),
-            saveFile: (name: string) => request<string | null>('dialog', 'save', name),
+            saveFile: (name: string, content?: Uint8Array) => request<string | null>('dialog', 'save', name, content),
             widgets: {
                 open: (id: string) => widget('open', id),
                 close: (id: string) => widget('close', id),
@@ -208,6 +209,32 @@ export function createContext(manifest: PluginManifest, connection: Pick<PluginC
                     dispose()
                 }
             }
+        }
+    }
+}
+
+export function pageControls(connection: Pick<PluginConnection, 'request'>) {
+    const local = async <T>(action: string, ...args: unknown[]): Promise<Result<T>> => {
+        try {
+            return await connection.request('ui', [action, ...args]) as Result<T>
+        } catch (error) {
+            return {ok: false, error: error instanceof Error ? error.message : '页面调用失败。'}
+        }
+    }
+    return {
+        route: (action: string, path?: string) => local<Location>('route', action, path),
+        ui: {
+            mount: (route: PluginRoute, region: PluginDragRegion) => local<void>('mount', route, region),
+            setRegion: (region: PluginDragRegion) => local<void>('region', region),
+            unmount: () => local<void>('unmount'),
+            showOriginal: () => local<void>('original')
+        },
+        window: {
+            minimize: () => local<void>('minimize'),
+            toggleMaximize: () => local<void>('toggleMaximize'),
+            isMaximized: () => local<boolean>('isMaximized'),
+            close: () => local<void>('close'),
+            setDragRegions: (regions: PluginDragRegion[]) => local<void>('drag', regions)
         }
     }
 }
