@@ -38,7 +38,7 @@ export function MessagePreferencesPanel({requiredProfile = false, onChange, onSa
     const persisted = useRef<MessagePreferences | null>(null)
     const inFlight = useRef(false)
     const form = useRef<HTMLFormElement>(null)
-    const api = window.messagePreferences
+    const api = window.fdunav?.host.messagePreferences
     const validated = validateMessagePreferences(draft)
     const dirty = saved !== null && (!validated.ok || JSON.stringify(validated.data) !== JSON.stringify(saved))
     const currentYear = new Date().getFullYear()

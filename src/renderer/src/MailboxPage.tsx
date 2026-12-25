@@ -115,12 +115,12 @@ export function MailboxPage({initialMail = null, onInitialMailOpened, onSettings
         let current = true;
         setInitialLoading(true);
         setInitialError('')
-        if (!window.mail) {
+        if (!window.fdunav?.host.mail) {
             setInitialError('邮箱服务不可用，请在 FduNav 桌面应用中使用。');
             setInitialLoading(false);
             return
         }
-        void window.mail.accounts().then(result => {
+        void window.fdunav?.host.mail.accounts().then(result => {
             if (!current) return
             if (result.ok) setAccounts(result.data); else setInitialError(result.error)
         }).catch(() => {
@@ -157,8 +157,8 @@ export function MailboxPage({initialMail = null, onInitialMailOpened, onSettings
     }, [search, composing])
     useEffect(() => {
         let current = true
-        if (!window.mail || !accounts.length) return
-        void window.mail.folders(accountId ? [accountId] : undefined).then(result => {
+        if (!window.fdunav?.host.mail || !accounts.length) return
+        void window.fdunav?.host.mail.folders(accountId ? [accountId] : undefined).then(result => {
             if (!current) return
             if (result.ok) {
                 setFolders(result.data.folders)
@@ -173,8 +173,8 @@ export function MailboxPage({initialMail = null, onInitialMailOpened, onSettings
     }, [accountKey, accountId, refresh])
     useEffect(() => {
         let current = true
-        if (!window.mail || !accounts.length) return
-        void window.mail.drafts().then(result => {
+        if (!window.fdunav?.host.mail || !accounts.length) return
+        void window.fdunav?.host.mail.drafts().then(result => {
             if (!current) return
             if (result.ok) {
                 setDrafts(result.data);
@@ -203,12 +203,12 @@ export function MailboxPage({initialMail = null, onInitialMailOpened, onSettings
         setMoreLoading(false);
         setErrors([]);
         setListError('')
-        if (!window.mail || !accounts.length || localDrafts) {
+        if (!window.fdunav?.host.mail || !accounts.length || localDrafts) {
             setLoading(false);
             return
         }
         setLoading(true)
-        void window.mail.messages(listQuery).then(result => {
+        void window.fdunav?.host.mail.messages(listQuery).then(result => {
             if (request.current !== sequence) return
             if (result.ok) {
                 setItems(result.data.items);
@@ -225,7 +225,7 @@ export function MailboxPage({initialMail = null, onInitialMailOpened, onSettings
         }
     }, [accountKey, accountId, view, folder, query, unreadOnly, refresh, draftSource])
     useEffect(() => {
-        if (!selected || !window.mail) {
+        if (!selected || !window.fdunav?.host.mail) {
             setMessage(null);
             setBodyLoading(false);
             return
@@ -236,7 +236,7 @@ export function MailboxPage({initialMail = null, onInitialMailOpened, onSettings
         setMessage(null)
         const selectedItem = items.find(item => item.id === selected)
         const isServerDraft = (view === 'drafts' && !localDrafts) || resolvedFolders.some(value => isMailDraftFolder(value) && value.accountId === selectedItem?.accountId && value.path === selectedItem.folder)
-        void window.mail.message({id: selected, markRead: !isServerDraft}).then(result => {
+        void window.fdunav?.host.mail.message({id: selected, markRead: !isServerDraft}).then(result => {
             if (!current) return
             if (result.ok) {
                 setMessage(result.data);
@@ -266,11 +266,11 @@ export function MailboxPage({initialMail = null, onInitialMailOpened, onSettings
     }, [initialLoading, loading, initialMail, onInitialMailOpened])
 
     async function loadMore() {
-        if (!window.mail || !cursor || loading || moreLoading) return
+        if (!window.fdunav?.host.mail || !cursor || loading || moreLoading) return
         const sequence = request.current;
         setMoreLoading(true)
         try {
-            const result = await window.mail.messages({...listQuery, cursor})
+            const result = await window.fdunav?.host.mail.messages({...listQuery, cursor})
             if (sequence !== request.current) return
             if (result.ok) {
                 setItems(before => [...before, ...result.data.items.filter(item => !before.some(value => value.id === item.id))]);
@@ -293,12 +293,12 @@ export function MailboxPage({initialMail = null, onInitialMailOpened, onSettings
     }
 
     async function flags(item: MailItem, patch: { read?: boolean; starred?: boolean }) {
-        if (!window.mail || busy) return
+        if (!window.fdunav?.host.mail || busy) return
         setBusy(item.id);
         setActionError('');
         setNotice('')
         try {
-            const result = await window.mail.setFlags({id: item.id, ...patch})
+            const result = await window.fdunav?.host.mail.setFlags({id: item.id, ...patch})
             if (!result.ok) {
                 setActionError(result.error);
                 return
@@ -318,12 +318,12 @@ export function MailboxPage({initialMail = null, onInitialMailOpened, onSettings
     }
 
     async function trash() {
-        if (!window.mail || !trashing || busy) return
+        if (!window.fdunav?.host.mail || !trashing || busy) return
         const item = trashing;
         setBusy(item.id);
         setActionError('')
         try {
-            const result = await window.mail.moveToTrash(item.id)
+            const result = await window.fdunav?.host.mail.moveToTrash(item.id)
             if (!result.ok) {
                 setActionError(result.error);
                 return
@@ -361,9 +361,9 @@ export function MailboxPage({initialMail = null, onInitialMailOpened, onSettings
             setBusy('forward');
             setNotice('正在准备转发附件…')
             try {
-                if (!window.mail) throw new Error('邮件服务不可用。')
+                if (!window.fdunav?.host.mail) throw new Error('邮件服务不可用。')
                 for (const attachment of original.attachments) {
-                    const result = await window.mail.readAttachment({
+                    const result = await window.fdunav?.host.mail.readAttachment({
                         id: original.id,
                         part: attachment.part,
                         forForward: true
@@ -389,11 +389,11 @@ export function MailboxPage({initialMail = null, onInitialMailOpened, onSettings
     }
 
     async function openDraft(id: string) {
-        if (!window.mail || busy) return
+        if (!window.fdunav?.host.mail || busy) return
         setBusy('draft');
         setActionError('')
         try {
-            const result = await window.mail.draft(id);
+            const result = await window.fdunav?.host.mail.draft(id);
             if (result.ok) setEditor(result.data); else setActionError(result.error)
         } catch {
             setActionError('无法打开草稿，请重试。')
@@ -403,18 +403,18 @@ export function MailboxPage({initialMail = null, onInitialMailOpened, onSettings
     }
 
     async function attachment(item: MailAttachment, previewOnly: boolean) {
-        if (!window.mail || !message || busy) return
+        if (!window.fdunav?.host.mail || !message || busy) return
         const selectedId = message.id
         setBusy('attachment:' + item.part);
         setActionError('');
         setNotice('')
         try {
             if (previewOnly) {
-                const result = await window.mail.readAttachment({id: message.id, part: item.part})
+                const result = await window.fdunav?.host.mail.readAttachment({id: message.id, part: item.part})
                 if (selection.current !== selectedId) return
                 if (result.ok) setPreview(result.data); else setActionError(result.error)
             } else {
-                const result = await window.mail.downloadAttachment({id: message.id, part: item.part})
+                const result = await window.fdunav?.host.mail.downloadAttachment({id: message.id, part: item.part})
                 if (!result.ok) setActionError(result.error); else if (result.data.saved) setNotice('附件已保存。')
             }
         } catch {

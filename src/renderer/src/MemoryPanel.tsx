@@ -19,14 +19,14 @@ export function MemoryPanel({active}: { active: boolean }) {
     const importInput = useRef<HTMLInputElement>(null)
     useEffect(() => {
         if (!active) return
-        if (!window.memory) {
+        if (!window.fdunav?.host.memory) {
             setError('记忆服务未加载，请重启应用。');
             return
         }
         let current = true
         setLoaded(false);
         setError('')
-        void window.memory.get().then(result => {
+        void window.fdunav?.host.memory.get().then(result => {
             if (!current) return
             if (result.ok) {
                 setState(result.data);
@@ -63,7 +63,7 @@ export function MemoryPanel({active}: { active: boolean }) {
     async function confirmRemove() {
         const id = deleting
         if (!id) return
-        await update(() => window.memory?.remove(id))
+        await update(() => window.fdunav?.host.memory?.remove(id))
         setDeleting('')
     }
 
@@ -75,7 +75,7 @@ export function MemoryPanel({active}: { active: boolean }) {
         setNotice('')
         const before = state.items.length
         await update(async () => {
-            const result = await window.memory?.importJson(await file.text(), state.username)
+            const result = await window.fdunav?.host.memory?.importJson(await file.text(), state.username)
             if (result?.ok) {
                 const added = Math.max(0, result.data.items.length - before)
                 setNotice(added ? `已导入 ${added} 条记忆。` : '没有新增记忆，可能与现有记忆重复。')
@@ -91,7 +91,7 @@ export function MemoryPanel({active}: { active: boolean }) {
             <button id="memory-enable" type="button" role="switch" className="llm-switch"
                     aria-labelledby="memory-enable-label" aria-checked={state.enabled}
                     disabled={busy || !loaded}
-                    onClick={() => void update(() => window.memory?.setEnabled(!state.enabled))}>
+                    onClick={() => void update(() => window.fdunav?.host.memory?.setEnabled(!state.enabled))}>
                 <span className="llm-switch-track" aria-hidden="true"><span/></span>
             </button>
         </div>
@@ -105,7 +105,7 @@ export function MemoryPanel({active}: { active: boolean }) {
                     onClick={() => {
                         setError('');
                         setNotice('')
-                        void window.memory?.exportJson().then(result => {
+                        void window.fdunav?.host.memory?.exportJson().then(result => {
                             if (result.ok) downloadJson(JSON.parse(result.data), 'fdunav-memories.json')
                             else setError(result.error)
                         }).catch(() => {
@@ -140,7 +140,7 @@ export function MemoryPanel({active}: { active: boolean }) {
                               onRemove={item => {
                                   setDeleting(item.id);
                               }}
-                              onPin={item => void update(() => window.memory?.save({...item, pinned: !item.pinned}))}/>}
+                              onPin={item => void update(() => window.fdunav?.host.memory?.save({...item, pinned: !item.pinned}))}/>}
         {deleting && <ConfirmDialog title="删除这条记忆" message="是否删除这条记忆？" confirmLabel="删除"
                                     danger busy={busy}
                                     onConfirm={() => void confirmRemove()}

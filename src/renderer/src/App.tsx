@@ -63,6 +63,7 @@ const railItems: Record<SidebarItemId, RailItem> = {
 
 interface AppProps {
     runtime: PluginRuntime
+    embeddedPage?: BuiltinPage
     openPlugins?: boolean
     pluginTab?: 'local' | 'market'
     managerRequest?: { tab: 'local' | 'market'; seq: number } | null
@@ -77,11 +78,11 @@ export default function App(props: AppProps) {
 }
 
 export function AppWithSetup({
-                                 runtime, session, openPlugins = false, pluginTab = 'local', managerRequest,
+                                 runtime, session, embeddedPage, openPlugins = false, pluginTab = 'local', managerRequest,
                                  navigateRequest, pluginStartupError, onReturnToApplication
                              }: AppProps & { session: AppSetup }) {
     const [settings, setSettings] = useState(openPlugins || isPluginSettingRoute(navigateRequest?.route))
-    const [page, setPage] = useState<BuiltinPage | `plugin.${string}`>('dashboard')
+    const [page, setPage] = useState<BuiltinPage | `plugin.${string}`>(embeddedPage ?? 'dashboard')
     const [sidebarItems, setSidebarItems] = useState(readSidebarItems)
     const [noticeToOpen, setNoticeToOpen] = useState<Notice | null>(null)
     const [mailToOpen, setMailToOpen] = useState<MailItem | null>(null)
@@ -140,7 +141,7 @@ export function AppWithSetup({
     }, [loading, setup, needsPreferences, tab])
 
     useEffect(() => {
-        const api = window.notices
+        const api = window.fdunav?.host.notices
         if (!api || account?.status !== 'signed-in') return
         let active = true
         let changed = false
@@ -166,7 +167,7 @@ export function AppWithSetup({
 
     useEffect(() => {
         const unsubscribe = onSidebarItemsChange(setSidebarItems)
-        const stop = window.generalSettings?.onSidebarChanged(applySidebarItems)
+        const stop = window.fdunav?.host.generalSettings?.onSidebarChanged(applySidebarItems)
         void loadSidebarItems()
         return () => {
             unsubscribe()
@@ -175,11 +176,12 @@ export function AppWithSetup({
     }, [])
 
     useEffect(() => {
+        if (embeddedPage) return
         const available = sidebarItems.filter(item => item.enabled && railMeta(item.id))
         const first = available.at(0)
         if (!first) return
         setPage(current => available.some(item => item.id === current) ? current : first.id)
-    }, [runtime, sidebarItems])
+    }, [runtime, sidebarItems, embeddedPage])
 
     useEffect(() => {
         function onKey(event: globalThis.KeyboardEvent) {
@@ -234,9 +236,9 @@ export function AppWithSetup({
                 return
             }
         } else if (route.startsWith('plugin.')) {
-            const next = `plugin.${pluginId}/${route.slice(7)}` as const
+            const next = runtime.resolve(route)
             if (runtime.pages.has(next)) {
-                if (onReturnToApplication) onReturnToApplication(next, pluginId)
+                if (onReturnToApplication) onReturnToApplication(route, pluginId)
                 else openPage(next)
                 return
             }
@@ -245,9 +247,9 @@ export function AppWithSetup({
     }
 
     function view(id: PluginView, content: ReactNode, state: PluginViewState = {}) {
-        const spec = runtime.views.get(id)
+        const spec = embeddedPage ? undefined : runtime.views.get(id)
         if (!spec) return content
-        return <PluginFrame key={id} runtime={runtime} spec={spec} state={{setup, ...state}}
+        return <PluginFrame key={id + account?.username} runtime={runtime} spec={spec} state={{setup, ...state}}
                             onNavigate={navigatePlugin} onOpenSettings={openSettings} fallback={content}/>
     }
 
@@ -266,6 +268,65 @@ export function AppWithSetup({
         setTab(next);
         document.getElementById(`settings-tab-${next}`)?.focus()
     }
+
+    const content = <>
+        {!showSettings && page === 'daily' && canShowPage && view('page.daily',
+            <DailyReportPage key={account?.username}
+                             onMail={item => {
+                                 setMailToOpen(item);
+                                 openPage('mail')
+                             }}/>)}
+        {showDashboardPage && canShowPage && view('page.dashboard',
+            <DashboardPage key={`${account?.username}-${preferences?.educationLevel}`}
+                           onNavigate={openPage}
+                           onOpenNotice={notice => {
+                               setNoticeToOpen(notice);
+                               openPage('notices')
+                           }}
+                           onOpenMail={item => {
+                               setMailToOpen(item);
+                               openPage('mail')
+                           }}/>)}
+        {showNoticesPage && canShowPage && view('page.notices',
+            <NoticesPage key={account?.username} noticeToOpen={noticeToOpen}
+                         onNoticeOpened={() => {
+                             setNoticeToOpen(null);
+                         }}
+                         onLogin={() => {
+                             setTab('account');
+                             setSettings(true)
+                         }}/>, {notice: noticeToOpen})}
+        {showChatPage && canShowPage && view('page.chat',
+            <ChatPage key={account?.username} username={account?.username ?? ''}
+                      onOpenNotice={notice => {
+                          setNoticeToOpen(notice);
+                          openPage('notices')
+                      }}
+                      onSettings={() => {
+                          setTab('llm');
+                          setSettings(true)
+                      }}/>)}
+        {showCalendarPage && canShowPage && view('page.calendar',
+            <CalendarPage key={`${account?.username}-${preferences?.educationLevel}`}
+                          initialView={calendarInitialView}/>, {calendarView: calendarInitialView})}
+        {showTodosPage && canShowPage && view('page.todos', <TodosPage key={account?.username}/>)}
+        {showMailPage && canShowPage && view('page.mail',
+            <MailboxPage key={account?.username} initialMail={mailToOpen}
+                         onInitialMailOpened={() => {
+                             setMailToOpen(null);
+                         }}
+                         onSettings={() => {
+                             setTab('mail');
+                             setSettings(true)
+                         }}/>, {mail: mailToOpen})}
+        {!showSettings && pluginPage && <PluginFrame key={page + account?.username} runtime={runtime} spec={pluginPage}
+                                                     onNavigate={navigatePlugin} onOpenSettings={openSettings} state={{setup}}/>}
+    </>
+    if (embeddedPage) return <main className="main-content">
+        {showSettings ? tab === 'plugins' ? <PluginPanel/> :
+            <SettingsView key={tab} id={tab} session={session} runtime={runtime}
+                          onNavigate={navigatePlugin} onOpenSettings={openSettings}/> : content}
+    </main>
 
     return <>{onReturnToApplication ? <>
         <WindowTitlebar/>
@@ -298,7 +359,7 @@ export function AppWithSetup({
                 })}
                 <div className="rail-bottom">
                     <SummaryQueuePanel username={account?.username} onOpenNotice={async ref => {
-                        const result = await window.notices?.getNotice(ref)
+                        const result = await window.fdunav?.host.notices?.getNotice(ref)
                         if (!result) throw new Error('通知服务不可用。')
                         if (!result.ok) throw new Error(result.error)
                         setNoticeToOpen(result.data)
@@ -352,59 +413,7 @@ export function AppWithSetup({
                                 </section>
                             </div>
                         </div>
-                        {!showSettings && page === 'daily' && canShowPage && view('page.daily',
-                            <DailyReportPage key={account?.username}
-                                             onMail={item => {
-                                                 setMailToOpen(item);
-                                                 openPage('mail')
-                                             }}/>)}
-                        {showDashboardPage && canShowPage && view('page.dashboard',
-                            <DashboardPage key={`${account?.username}-${preferences?.educationLevel}`}
-                                           onNavigate={openPage}
-                                           onOpenNotice={notice => {
-                                               setNoticeToOpen(notice);
-                                               openPage('notices')
-                                           }}
-                                           onOpenMail={item => {
-                                               setMailToOpen(item);
-                                               openPage('mail')
-                                           }}/>)}
-                        {showNoticesPage && canShowPage && view('page.notices',
-                            <NoticesPage key={account?.username} noticeToOpen={noticeToOpen}
-                                         onNoticeOpened={() => {
-                                             setNoticeToOpen(null);
-                                         }}
-                                         onLogin={() => {
-                                             setTab('account');
-                                             setSettings(true)
-                                         }}/>, {notice: noticeToOpen})}
-                        {showChatPage && canShowPage && view('page.chat',
-                            <ChatPage key={account?.username} username={account?.username ?? ''}
-                                      onOpenNotice={notice => {
-                                          setNoticeToOpen(notice);
-                                          openPage('notices')
-                                      }}
-                                      onSettings={() => {
-                                          setTab('llm');
-                                          setSettings(true)
-                                      }}/>)}
-                        {showCalendarPage && canShowPage && view('page.calendar',
-                            <CalendarPage key={`${account?.username}-${preferences?.educationLevel}`}
-                                          initialView={calendarInitialView}/>, {calendarView: calendarInitialView})}
-                        {showTodosPage && canShowPage && view('page.todos', <TodosPage key={account?.username}/>)}
-                        {showMailPage && canShowPage && view('page.mail',
-                            <MailboxPage key={account?.username} initialMail={mailToOpen}
-                                         onInitialMailOpened={() => {
-                                             setMailToOpen(null);
-                                         }}
-                                         onSettings={() => {
-                                             setTab('mail');
-                                             setSettings(true)
-                                         }}/>, {mail: mailToOpen})}
-                        {!showSettings && pluginPage && <PluginFrame key={page} runtime={runtime} spec={pluginPage}
-                                                                     onNavigate={navigatePlugin}
-                                                                     onOpenSettings={openSettings}
-                                                                     state={{setup}}/>}
+                        {content}
                     </main>
                 </div>
             </div>

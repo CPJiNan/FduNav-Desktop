@@ -22,7 +22,7 @@ export function ChatSessionTracePanel({onClose}: { onClose: () => void }) {
         close.current?.focus()
     }, [])
     useEffect(() => {
-        if (!window.chat) {
+        if (!window.fdunav?.host.chat) {
             setError('聊天服务未加载，请重启应用。');
             setLoading(false);
             return
@@ -31,7 +31,7 @@ export function ChatSessionTracePanel({onClose}: { onClose: () => void }) {
         setLoading(true);
         setError('');
         setPayloads({})
-        void window.chat.sessionTrace().then(result => {
+        void window.fdunav?.host.chat.sessionTrace().then(result => {
             if (!active) return
             if (result.ok) setTurns(result.data); else setError(result.error)
         }).catch(() => {
@@ -48,10 +48,10 @@ export function ChatSessionTracePanel({onClose}: { onClose: () => void }) {
 
     async function loadDetails(turnId: string, eventId: string) {
         const id = key(turnId, eventId)
-        if (!window.chat || Object.hasOwn(payloads, id)) return
+        if (!window.fdunav?.host.chat || Object.hasOwn(payloads, id)) return
         setPayloads(current => ({...current, [id]: {loading: true}}))
         try {
-            const result = await window.chat.traceEvent(turnId, eventId)
+            const result = await window.fdunav?.host.chat.traceEvent(turnId, eventId)
             setPayloads(current => ({
                 ...current, [id]: result.ok
                     ? (result.data.details === undefined ? {error: '该步骤没有可显示的详情。'} : {value: result.data.details})

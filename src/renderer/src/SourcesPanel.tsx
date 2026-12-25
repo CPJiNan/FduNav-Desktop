@@ -15,7 +15,7 @@ export function SourcesPanel({active}: { active: boolean }) {
     const [query, setQuery] = useState('')
     const mutation = useRef(false)
     const requestVersion = useRef(0)
-    const api = window.sources
+    const api = window.fdunav?.host.sources
 
     useEffect(() => {
         if (!active || !api) return

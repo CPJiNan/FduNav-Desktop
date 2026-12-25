@@ -26,7 +26,7 @@ export function onSidebarItemsChange(listener: (items: SidebarItem[]) => void) {
 export async function loadSidebarItems() {
     try {
         const previous = current
-        const result = await window.generalSettings?.get()
+        const result = await window.fdunav?.host.generalSettings?.get()
         if (current === previous && result?.ok) applySidebarItems(result.data.sidebar)
     } catch {
     }

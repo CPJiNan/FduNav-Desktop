@@ -7,13 +7,13 @@ export function UsagePanel({active}: { active: boolean }) {
     const [retry, setRetry] = useState(0)
     useEffect(() => {
         if (!active) return
-        if (!window.chat) {
+        if (!window.fdunav?.host.chat) {
             setError('聊天用量服务未加载，请重启应用。');
             return
         }
         let current = true
         setError('')
-        void window.chat.usage().then(result => {
+        void window.fdunav?.host.chat.usage().then(result => {
             if (!current) return
             if (result.ok) setUsage(result.data); else setError(result.error)
         }).catch(() => {

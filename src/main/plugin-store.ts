@@ -1,3 +1,4 @@
+import {dependencyOrder} from './plugin-dependencies'
 import {randomUUID} from 'node:crypto'
 import {constants} from 'node:fs'
 import {copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile} from 'node:fs/promises'
@@ -36,7 +37,6 @@ interface Package extends Omit<InstalledPlugin, 'hasReadme' | 'readmeMarket'> {
     readme?: { repo?: string; market?: MarketEntry }
     directory: string
     marketRepo?: string
-    nativeHelper?: { path: string; sha256: string }
 }
 
 type StoredPackage = Partial<Package> | null
@@ -74,21 +74,8 @@ const manifestByteLimit = 64 * 1024
 const missing = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
 const text = (value: string) => value.replace(/^\uFEFF/, '')
 
-function consentSignature(manifest: PluginManifest): string {
-    return JSON.stringify({
-        permissions: [...manifest.permissions].sort(),
-        hostPermissions: [...manifest.hostPermissions ?? []].sort(),
-        accessPermissions: [...manifest.accessPermissions ?? []].sort(),
-        views: Object.entries(manifest.views ?? {}).sort(([left], [right]) => left.localeCompare(right)),
-        pages: (manifest.pages ?? []).map(page => [page.id, page.entry]).sort(([left], [right]) => left.localeCompare(right)),
-        widgets: (manifest.widgets ?? []).map(widget => [widget.id, widget.entry, widget.width, widget.height, widget.transparent]).sort(),
-        operations: manifest.operations ? {
-            entry: manifest.operations.entry,
-            overrides: [...(manifest.operations.overrides ?? [])].sort(),
-            commands: [...(manifest.operations.commands ?? [])].sort(),
-            tasks: [...(manifest.operations.tasks ?? [])].sort(),
-        } : null,
-    })
+function consentSignature(manifest: PluginManifest) {
+    return JSON.stringify(manifest)
 }
 
 function inside(root: string, path: string) {
@@ -131,38 +118,13 @@ export class PluginStore {
     private queue: Promise<unknown> = Promise.resolve()
     private issues = new Map<string, string>()
     private failures: FailedPackage[] = []
-    private readError: unknown
+    private readError?: Error
     private readonly catalogPath: string
     private readonly packagesPath: string
 
     constructor(root: string, private readonly secrets = new PluginSecrets(join(root, 'secrets'), secureStorage)) {
         this.catalogPath = join(root, 'catalog.json')
         this.packagesPath = join(root, 'packages')
-    }
-
-    nativeHelperOwner(id: string) {
-        return this.catalog.installed.find(item => item.manifest.id === id && item.enabled)
-    }
-
-    setNativeHelper(owner: Package, nativeHelper?: Package['nativeHelper']) {
-        return this.change(async () => {
-            if (!owner.enabled || !this.catalog.installed.includes(owner)) throw new Error('插件已停用或更换。')
-            const updated = {...owner, nativeHelper}
-            const installed = this.catalog.installed.map(item => item === owner ? updated : item)
-            await this.save({...this.catalog, installed})
-            return updated
-        })
-    }
-
-    clearNativeHelpers() {
-        return this.change(async () => {
-            if (!this.catalog.installed.some(item => item.nativeHelper)) return
-            const installed = this.catalog.installed.map(item => item.nativeHelper ? {
-                ...item,
-                nativeHelper: undefined
-            } : item)
-            await this.save({...this.catalog, installed})
-        })
     }
 
     withSecrets<T>(id: string, action: (vault: PluginSecrets) => Promise<T>) {
@@ -190,10 +152,23 @@ export class PluginStore {
                 } catch (error) {
                     this.failures.push({item, detail: describeFailure(item, error)})
                     if (item && typeof item === 'object') {
-                        revoked ||= Object.hasOwn(item, 'nativeHelper') || item.enabled === true
-                        delete item.nativeHelper
+                        revoked ||= item.enabled === true
                         if (item.enabled === true) item.enabled = false
                     }
+                }
+            }
+            const accepted = new Set<string>()
+            for (const item of installed) {
+                if (!item.enabled) continue
+                try {
+                    dependencyOrder(installed, new Set([...accepted, item.manifest.id]))
+                    accepted.add(item.manifest.id)
+                } catch (error) {
+                    this.issues.set(item.manifest.id, String(error))
+                    item.enabled = false
+                    revoked = true
+                    const saved = stored.installed.find(entry => entry?.directory === item.directory)
+                    if (saved) saved.enabled = false
                 }
             }
             const application = installed.some(item => item.manifest.id === stored.application && item.enabled && item.manifest.views?.app)
@@ -202,20 +177,23 @@ export class PluginStore {
                 this.issues.set(stored.application, '原整窗插件不可用，已恢复默认界面。')
             }
             if (revoked) await this.writeCatalog({...stored, application}).catch(() => {
-                this.issues.set('native-helper:save', '无法保存插件禁用和授权变更，请检查插件目录的写入权限。')
+                this.issues.set('catalog:save', '无法保存插件禁用变更，请检查插件目录的写入权限。')
             })
             this.catalog = {installed, application}
         } catch (error) {
             this.catalog = {installed: [], application: null}
             this.issues.clear()
-            if (!missing(error)) this.readError = error
+            if (!missing(error)) {
+                this.readError = new Error('无法读取已安装插件的配置。', {cause: error})
+                this.issues.set('catalog:read', this.readError.message)
+            }
         }
     }
 
     reload() {
         const result = this.queue.then(async () => {
             await this.load()
-            this.snapshot(false)
+            if (this.readError) throw this.readError
         })
         this.queue = result.catch(() => undefined)
         return result
@@ -226,7 +204,6 @@ export class PluginStore {
     }
 
     snapshot(safeMode: boolean): PluginState {
-        if (this.readError) throw new Error('无法读取已安装插件的配置。', {cause: this.readError})
         return {
             installed: this.catalog.installed.map(({manifest, enabled, readme}) => ({
                 manifest, enabled, hasReadme: !!readme, readmeMarket: readme?.market
@@ -268,8 +245,8 @@ export class PluginStore {
                     await writeFile(this.readmePath(directory), markdown, {flag: 'wx', mode: 0o600})
                     entry.readme = {repo: document?.repo, market: document?.market}
                 }
-                if (!existing) await this.secrets.clear(manifest.id)
-                const consentChanged = !!existing && consentSignature(existing.manifest) !== consentSignature(manifest)
+                if (!existing && !replaced) await this.secrets.clear(manifest.id)
+                const consentChanged = !origin?.update || existing?.marketRepo !== origin.repo
                 const installed = existing
                     ? this.catalog.installed.map(item => item === existing
                         ? {...entry, enabled: !consentChanged && item.enabled} : item)
@@ -311,17 +288,10 @@ export class PluginStore {
                 if (current.id !== id || consentSignature(current) !== consentSignature(plugin.manifest)) {
                     throw new Error('插件声明已变化，请刷新后重新确认。')
                 }
-                const views = Object.keys(plugin.manifest.views ?? {}).filter(view => view !== 'app')
-                const overrides = plugin.manifest.operations?.overrides ?? []
-                const conflict = this.catalog.installed.find(item => item !== plugin && item.enabled && (
-                    views.some(view => Object.hasOwn(item.manifest.views ?? {}, view)) ||
-                    overrides.some(method => item.manifest.operations?.overrides?.includes(method))
-                ))
-                if (conflict) throw new Error(`界面或操作已由 ${conflict.manifest.name} 替换，请先禁用该插件。`)
             }
             await this.save({
                 installed: this.catalog.installed.map(item => item === plugin
-                    ? {...item, enabled, nativeHelper: enabled ? item.nativeHelper : undefined} : item),
+                    ? {...item, enabled} : item),
                 application: !enabled && this.catalog.application === id ? null : this.catalog.application
             })
             if (enabled) this.issues.delete(id)
@@ -392,13 +362,11 @@ export class PluginStore {
         }
         let revoked = false
         const changed = consentSignature(manifest) !== consentSignature(saved)
-        if (item.nativeHelper && (!item.enabled || changed || manifest.version !== saved.version ||
-            typeof item.nativeHelper.path !== 'string' || typeof item.nativeHelper.sha256 !== 'string' ||
-            !/^[a-f0-9]{64}$/.test(item.nativeHelper.sha256))) {
-            delete item.nativeHelper
+        if (changed && item.enabled) {
+            item.enabled = false
             revoked = true
         }
-        if (changed && item.enabled) this.issues.set(saved.id, `「${manifest.name}」的声明已变化，请重新确认启用。`)
+        if (revoked) this.issues.set(saved.id, `「${manifest.name}」的声明已变化，请重新确认启用。`)
         return {
             plugin: {...item, directory: item.directory, manifest, enabled: item.enabled && !changed},
             revoke: revoked
@@ -437,6 +405,7 @@ export class PluginStore {
     }
 
     private async save(catalog: Catalog<Package>, signal?: AbortSignal, removed?: FailedPackage) {
+        dependencyOrder(catalog.installed)
         const remaining = this.failures.filter(entry => entry !== removed)
         const installed = [...catalog.installed, ...remaining.map(entry => entry.item)]
         await this.writeCatalog({...catalog, installed}, signal)
@@ -458,7 +427,7 @@ export class PluginStore {
 
     private change<T>(action: () => Promise<T>): Promise<T> {
         const result = this.queue.then(() => {
-            this.snapshot(false)
+            if (this.readError) throw this.readError
             return action()
         })
         this.queue = result.catch(() => undefined)

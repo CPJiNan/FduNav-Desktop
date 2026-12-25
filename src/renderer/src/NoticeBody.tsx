@@ -26,7 +26,7 @@ function NoticeImage({node, notice}: { node: Extract<NoticeBodyNode, { type: 'im
         let cancelled = false
         setDataUrl('')
         setFailed(false)
-        const api = window.notices
+        const api = window.fdunav?.host.notices
         if (!api) {
             setFailed(true);
             return

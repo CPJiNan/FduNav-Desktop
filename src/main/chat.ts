@@ -1,7 +1,8 @@
+import {hostEvents} from './host-events'
 import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
 import {randomUUID} from 'node:crypto'
 import {AsyncLocalStorage} from 'node:async_hooks'
-import {app, shell, type WebContents} from 'electron'
+import {app, shell} from 'electron'
 import type {Result} from '../shared/accounts'
 import type {ChatAction, ChatActionRequest, ChatCard, ChatPushState, ChatSummaryRequest, ChatTurn} from '../shared/chat'
 import {chatActionStatusLabels, chatActionTitles, chatSummaryStatusLabels} from '../shared/chat'
@@ -150,7 +151,6 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
         }))
     }
 
-    const subscribers = new Map<WebContents, string>()
 
     function username() {
         const account = accounts.getState()
@@ -272,22 +272,13 @@ export function registerChatHandlers(db: AppDatabase, accounts: AccountService, 
             return
         }
         const state = full ? snapshot(user) : liveSnapshot(user)
-        for (const [sender, owner] of subscribers) {
-            if (sender.isDestroyed()) subscribers.delete(sender)
-            else if (owner === user && db.getAccount()?.username === user) sender.send('chat:changed', state)
-        }
-    }
-
-    function subscribe(sender: WebContents, user: string) {
-        if (!subscribers.has(sender)) sender.once('destroyed', () => subscribers.delete(sender))
-        subscribers.set(sender, user)
+        if (db.getAccount()?.username === user) hostEvents.emit('change', 'chat:changed', state)
     }
 
     function handle<T>(channel: string, action: (user: string, input: unknown, event: BusinessContext) => T | Promise<T>) {
         register(channel, async (event, input): Promise<Result<T>> => {
             try {
                 const user = username()
-                if (event.sender) subscribe(event.sender, user)
                 return {
                     ok: true, data: await sessionContext.run({user, ...db.getSelectedChatSession(user)},
                         () => action(user, input, event))

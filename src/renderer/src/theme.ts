@@ -8,9 +8,10 @@ export function readTheme(): Theme {
 }
 
 export async function initializeTheme() {
-    if (window.accounts) {
+    window.fdunav?.host.accounts.onThemeChanged(applyTheme)
+    if (window.fdunav?.host.accounts) {
         try {
-            const stored = await window.accounts.getTheme()
+            const stored = await window.fdunav?.host.accounts.getTheme()
             if (stored.ok) {
                 if (stored.data) currentTheme = stored.data
                 else await saveTheme(currentTheme)
@@ -28,9 +29,9 @@ export function applyTheme(theme: Theme) {
 
 export async function saveTheme(theme: Theme): Promise<boolean> {
     applyTheme(theme)
-    if (!window.accounts) return false
+    if (!window.fdunav?.host.accounts) return false
     try {
-        return (await window.accounts.setTheme(theme)).ok
+        return (await window.fdunav?.host.accounts.setTheme(theme)).ok
     } catch {
         return false
     }

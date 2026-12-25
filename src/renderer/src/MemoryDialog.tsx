@@ -21,7 +21,7 @@ export function MemoryDialog({item, onClose, onSaved}: {
     async function save(event: FormEvent) {
         event.preventDefault()
         if (busy) return
-        if (!window.memory) {
+        if (!window.fdunav?.host.memory) {
             setError('记忆服务未加载，请重启应用。');
             return
         }
@@ -33,7 +33,7 @@ export function MemoryDialog({item, onClose, onSaved}: {
         setBusy(true);
         setError('')
         try {
-            const result = await window.memory.save(draft)
+            const result = await window.fdunav?.host.memory.save(draft)
             if (!result.ok) setError(result.error)
             else {
                 onSaved(result.data);

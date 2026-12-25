@@ -5,16 +5,11 @@ import {
     isIconName,
     pluginApiVersion,
     type PluginManifest,
-    pluginOverrides,
-    type PluginPermission,
-    pluginPermissions,
-    type PluginServices,
     type PluginView,
     pluginViews
 } from '../shared/plugins'
 
-import {accessLabels, type AccessPermission} from '../shared/plugin-access'
-import {isHostPermission} from './plugin-hosts'
+import {valid, validRange} from 'semver'
 import {validWidgetSize} from '../shared/plugin-widgets'
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -72,8 +67,21 @@ export function parsePluginManifest(value: unknown): PluginManifest {
     const {id, name, version, description} = input
     if (!isPluginId(id) || !text(name, 80) || !text(version, 40) ||
         (description !== undefined && !text(description, 280))) throw new Error('插件的 ID、名称、版本或简介格式无效。')
-    const permissions = uniqueList(input.permissions, (item): item is PluginPermission =>
-        typeof item === 'string' && Object.hasOwn(pluginPermissions, item), '服务权限')
+    if (!valid(version) || version.startsWith('v')) throw new Error('插件版本必须符合 SemVer。')
+    for (const field of ['permissions', 'hostPermissions', 'accessPermissions', 'operations']) {
+        if (field in input) throw new Error(`API 2 不支持旧字段 ${field}。`)
+    }
+    const main = input.main
+    if (main !== undefined && (!isPluginAssetPath(main) || !/\.[cm]?js$/.test(main))) throw new Error('后台入口必须是包内 JavaScript 文件。')
+    const dependencies: Record<string, string> = {}
+    if (input.dependencies !== undefined) {
+        const declared = record(input.dependencies)
+        if (!declared) throw new Error('插件依赖配置无效。')
+        for (const [key, range] of Object.entries(declared)) {
+            if (!isPluginId(key) || key === id || !text(range, 128) || !validRange(range)) throw new Error(`插件依赖 ${key} 无效。`)
+            dependencies[key] = range
+        }
+    }
     const views: PluginManifest['views'] = {}
     if (input.views !== undefined) {
         const declared = record(input.views)
@@ -98,46 +106,24 @@ export function parsePluginManifest(value: unknown): PluginManifest {
             width: widget.width, height: widget.height, transparent: widget.transparent
         }
     })
-    if (widgets.length > 4 || new Set(widgets.map(widget => widget.id)).size !== widgets.length ||
-        (widgets.length > 0 && !permissions.includes('widgets'))) throw new Error('桌面组件权限、数量或 ID 无效。')
-
-    let operations: PluginManifest['operations']
-    if (input.operations !== undefined) {
-        const declared = record(input.operations)
-        if (!declared) throw new Error('插件的操作配置无效。')
-        const overrides = uniqueList(declared.overrides, (item): item is typeof pluginOverrides[number] =>
-            (pluginOverrides as readonly unknown[]).includes(item), '操作覆盖')
-        if (overrides.some(method => !permissions.includes(method.split('.')[0] as keyof PluginServices))) {
-            throw new Error('覆盖操作需要声明对应的服务权限。')
-        }
-        const commands = uniqueList(declared.commands, isLocalId, '命令')
-        const taskTypes = uniqueList(declared.tasks, isTaskType, '任务类型')
-        if (taskTypes.length && !permissions.includes('tasks')) throw new Error('后台任务需要声明 tasks 权限。')
-        if (!overrides.length && !commands.length && !taskTypes.length) {
-            throw new Error('插件需至少声明一项覆盖操作、命令或任务。')
-        }
-        operations = {entry: entry(declared.entry), overrides, commands, tasks: taskTypes}
-    }
-    if (!Object.keys(views).length && !pages.length && !widgets.length && !operations) throw new Error('插件需提供界面、页面、组件或操作。')
+    if (widgets.length > 4 || new Set(widgets.map(widget => widget.id)).size !== widgets.length) throw new Error('桌面组件数量或 ID 无效。')
+    if (!Object.keys(views).length && !pages.length && !widgets.length && !main) throw new Error('插件需提供界面、页面、组件或后台。')
     return {
         apiVersion: pluginApiVersion,
         id,
         name: name.trim(),
         version: version.trim(),
         description,
-        permissions,
-        hostPermissions: uniqueList(input.hostPermissions, isHostPermission, '外部域名'),
-        accessPermissions: uniqueList(input.accessPermissions, (item): item is AccessPermission =>
-            typeof item === 'string' && Object.hasOwn(accessLabels, item), '外部访问权限'),
+        main,
+        dependencies,
         views,
         pages,
-        widgets,
-        operations
+        widgets
     }
 }
 
 export function pluginEntries(manifest: PluginManifest): string[] {
     return [...Object.values(manifest.views ?? {}), ...manifest.pages?.map(page => page.entry) ?? [],
         ...manifest.widgets?.map(widget => widget.entry) ?? [],
-        ...manifest.operations ? [manifest.operations.entry] : []]
+        ...manifest.main ? [manifest.main] : []]
 }

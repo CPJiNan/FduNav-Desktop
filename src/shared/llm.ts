@@ -51,7 +51,7 @@ export interface LlmProfiles {
     activeProfileId: string | null
 }
 
-export interface LlmProfilesAPI extends Pick<LlmAPI, 'save' | 'test' | 'models'> {
+export interface LlmProfilesAPI {
     listProfiles(): Promise<Result<LlmProfiles>>
     activateProfile(id: string): Promise<Result<LlmSettings>>
     removeProfile(id: string): Promise<Result<void>>

@@ -1,6 +1,8 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
 import {
     type BuiltinSetting,
+    type BuiltinPage,
+    pluginBuiltinPages,
     isPluginSettingRoute,
     type PluginDragRegion,
     type PluginManagerTab,
@@ -11,6 +13,8 @@ import {
 import type {WidgetNavigateEvent} from '../../../shared/plugin-widgets'
 import type {AppSetup} from '../useAppSetup'
 import {PluginFrame, type PluginPageActions, type PluginPageNavigation} from './PluginFrame'
+import {AppWithSetup} from '../App'
+import {PluginPanel} from './PluginPanel'
 import {SettingsView} from './SettingsView'
 import type {PluginFrameSpec, PluginRuntime} from './runtime'
 
@@ -26,11 +30,6 @@ interface Props {
 }
 
 const clamp = (value: number, max: number) => Math.min(Math.max(0, value), Math.max(0, max))
-
-function applicationRoute(route: PluginRoute, pluginId: string): PluginRoute {
-    if (!pluginId || !route.startsWith('plugin.') || route.includes('/')) return route
-    return `plugin.${pluginId}/${route.slice(7)}`
-}
 
 function viewportRegion(region: PluginDragRegion): PluginDragRegion {
     const x = clamp(region.x, window.innerWidth)
@@ -76,13 +75,16 @@ export function ApplicationFrame({
             }
         },
         publish(route) {
-            setPage(current => current?.route === route ? current : null)
+            const target = route.startsWith('plugin.') ? runtime.resolve(route) : route
+            setPage(current => current?.route === target ? current : null)
             pendingRoute.current = listeners.current.size ? null : route
             for (const callback of [...listeners.current]) callback(route)
         }
-    }), [])
+    }), [runtime])
     const actions: PluginPageActions = {
         open(route, region) {
+            if (!runtime.pages.has(route) && route !== 'settings.plugins' &&
+                !pluginBuiltinPages.some(page => 'page.' + page === route)) throw new Error('无法挂载该页面。')
             setPage({route, region: viewportRegion(region)})
         },
         setRegion(region) {
@@ -108,15 +110,21 @@ export function ApplicationFrame({
     }
     const setting = isPluginSettingRoute(page?.route) ? page.route.slice(9) as BuiltinSetting : undefined
     const pageSpec = page ? runtime.pages.get(page.route) : undefined
-    const available = setting ? session.tabAllowed(setting) && runtime.views.has(`settings.${setting}`) : !!pageSpec
+    const builtin = page?.route.startsWith('page.') ? page.route.slice(5) as BuiltinPage : undefined
+    const available = setting ? session.tabAllowed(setting) : !!pageSpec || !!builtin || page?.route === 'settings.plugins'
 
     useEffect(() => {
         if (page && !available) setPage(null)
     }, [page, available])
 
     useEffect(() => {
-        if (navigateRequest?.seq) navigation.publish(applicationRoute(navigateRequest.route, navigateRequest.pluginId))
-        else if (managerRequest?.seq) navigation.publish('settings.plugins')
+        if (navigateRequest?.seq) {
+            try {
+                navigation.publish(navigateRequest.route)
+            } catch {
+                pendingRoute.current = null
+            }
+        } else if (managerRequest?.seq) navigation.publish('settings.plugins')
         else pendingRoute.current = null
     }, [managerRequest, navigateRequest, navigation])
 
@@ -125,11 +133,11 @@ export function ApplicationFrame({
             onOpenSettings(route, pluginId)
             return
         }
-        navigation.publish(applicationRoute(route, pluginId))
+        navigation.publish(route)
     }
 
     return <>
-        <PluginFrame runtime={runtime} spec={spec} state={state} pageActions={actions} pageNavigation={navigation}
+        <PluginFrame runtime={runtime} spec={spec} state={{...state, setup: session.setup}} pageActions={actions} pageNavigation={navigation}
                      settingsActions={settingsActions} onOpenSettings={onOpenSettings} onError={onError}/>
         {page && available && <div key={page.route}
                                    className={setting ? 'plugin-page-layer plugin-settings-layer' : 'plugin-page-layer'}
@@ -140,7 +148,9 @@ export function ApplicationFrame({
                                    }}>
             {setting ? <SettingsView runtime={runtime} id={setting} session={session}
                                      onOpenSettings={onOpenSettings} onNavigate={navigate}/>
-                : pageSpec && <PluginFrame runtime={runtime} spec={pageSpec} onNavigate={navigate}
+                : builtin ? <AppWithSetup runtime={runtime} session={session} embeddedPage={builtin}/>
+                    : page.route === 'settings.plugins' ? <PluginPanel/>
+                        : pageSpec && <PluginFrame runtime={runtime} spec={pageSpec} onNavigate={navigate}
                                            onOpenSettings={onOpenSettings}/>}
         </div>}
     </>

@@ -44,7 +44,7 @@ export function TodosPage() {
     const previousFocus = useRef<HTMLElement | null>(null)
     const addButton = useRef<HTMLButtonElement>(null)
     const restoreFocus = useRef(false)
-    const api = window.todos
+    const api = window.fdunav?.host.todos
 
     async function syncElearning(interactive: boolean) {
         if (!api || syncPending.current || pending.current || pendingToggles.current.size || editor) return
@@ -133,8 +133,8 @@ export function TodosPage() {
         setError('')
         try {
             const draft = emptyTodo()
-            if (window.notificationSettings) {
-                const result = await window.notificationSettings.get()
+            if (window.fdunav?.host.notificationSettings) {
+                const result = await window.fdunav?.host.notificationSettings.get()
                 if (!active.current) return
                 if (!result.ok) {
                     setError(result.error);

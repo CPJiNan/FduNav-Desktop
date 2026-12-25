@@ -77,14 +77,14 @@ function prepareRequest(input: ExternalRequest, method: string, cookie?: string)
         headers[key.toLowerCase()] = value
     }
     const rawBody: unknown = input.body
-    let body: string | undefined
-    if (rawBody === undefined || typeof rawBody === 'string') body = rawBody
+    let body: string | Uint8Array | undefined
+    if (rawBody === undefined || typeof rawBody === 'string' || rawBody instanceof Uint8Array) body = rawBody
     else {
         if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) throw new Error('请求体格式无效')
         body = JSON.stringify(rawBody)
         headers['content-type'] ??= 'application/json'
     }
-    if (body !== undefined && (['GET', 'HEAD'].includes(method) || Buffer.byteLength(body) > 262144)) throw new Error('请求体无效或过大')
+    if (body !== undefined && (['GET', 'HEAD'].includes(method) || Buffer.byteLength(body) > 32 * 1024 * 1024)) throw new Error('请求体无效或过大')
     if (cookie) headers.cookie = cookie
     return {format, requestedHeaders, headers, body}
 }

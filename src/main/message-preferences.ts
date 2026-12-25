@@ -1,4 +1,5 @@
-import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
+import {hostEvents} from './host-events'
+import type {RegisterBusinessHandler} from './business-handlers'
 import type {AppDatabase} from './database'
 import type {Result} from '../shared/accounts'
 import {
@@ -7,10 +8,8 @@ import {
     validateRequiredMessagePreferences,
 } from '../shared/message-preferences'
 
-export function publishCliPreferences(event: BusinessContext, value: MessagePreferences) {
-    if (event.source === 'cli' && event.window && !event.window.isDestroyed()) {
-        event.window.webContents.send('preferences:messages-changed', value)
-    }
+export function publishPreferences(value: MessagePreferences) {
+    hostEvents.emit('change', 'preferences:messages-changed', value)
 }
 
 export function registerMessagePreferenceHandlers(db: AppDatabase, register: RegisterBusinessHandler) {
@@ -21,12 +20,12 @@ export function registerMessagePreferenceHandlers(db: AppDatabase, register: Reg
             return {ok: false, error: '无法读取消息偏好，请重试。'}
         }
     })
-    register('preferences:set-messages', (event, input: unknown): Result<MessagePreferences> => {
+    register('preferences:set-messages', (_event, input: unknown): Result<MessagePreferences> => {
         const result = db.getAccount() ? validateRequiredMessagePreferences(input) : validateMessagePreferences(input)
         if (!result.ok) return result
         try {
             const data = db.setMessagePreferences(result.data)
-            publishCliPreferences(event, data)
+            publishPreferences(data)
             return {ok: true, data}
         } catch {
             return {ok: false, error: '无法保存消息偏好，请重试。'}

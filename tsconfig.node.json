@@ -20,6 +20,9 @@
     "src/shared/**/*.ts",
     "electron.vite.config.ts",
     "src/main/**/*.ts",
+    "src/plugin-sdk/connection.ts",
+    "src/plugin-sdk/backend.ts",
+    "src/plugin-sdk/context.ts",
     "src/preload/**/*.ts"
   ]
 }

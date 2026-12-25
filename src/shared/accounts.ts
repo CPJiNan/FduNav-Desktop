@@ -17,6 +17,8 @@ export type Result<T> = { ok: true; data: T } | { ok: false; error: string }
 export interface AccountAPI {
     getState(): Promise<Result<AccountState>>
 
+    onChanged(callback: (state: AccountState) => void): () => void
+
     login(input: LoginInput): Promise<Result<AccountState>>
 
     verify(): Promise<Result<AccountState>>
@@ -24,6 +26,8 @@ export interface AccountAPI {
     logout(): Promise<Result<AccountState>>
 
     getTheme(): Promise<Result<Theme | null>>
+
+    onThemeChanged(callback: (theme: Theme) => void): () => void
 
     setTheme(theme: Theme): Promise<Result<Theme>>
 }

@@ -17,7 +17,7 @@ export function NotificationSettingsPanel() {
     const [error, setError] = useState('')
     const [retry, setRetry] = useState(0)
     const [confirmAutoSummary, setConfirmAutoSummary] = useState(false)
-    const api = window.notificationSettings
+    const api = window.fdunav?.host.notificationSettings
 
     useEffect(() => {
         if (!api) return

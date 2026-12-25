@@ -1,3 +1,5 @@
+import {validRoute} from '../shared/plugin-router'
+import {hostEvents} from './host-events'
 import {
     app,
     BrowserWindow,
@@ -9,10 +11,6 @@ import {
 } from 'electron'
 import {join} from 'node:path'
 import {
-    type BuiltinPage,
-    type BuiltinSetting,
-    pluginBuiltinPages,
-    pluginBuiltinSettings,
     type PluginManifest,
     type PluginRoute,
     type PluginState
@@ -31,12 +29,11 @@ import {
 import type {AppDatabase} from './database'
 import {asRecord, authorizeWidgetChannel} from './plugin-widget-authorization'
 import {restrictPluginNavigation} from './plugin-navigation'
-import {observeNativeHelperInput} from './plugin-native-helper'
 
 interface Entry {
     pluginId: string
     widget: PluginWidget
-    permissionSignature: string
+    manifest: PluginManifest
     preferences: WidgetPreferences
     window: BrowserWindow | null
     loading?: Promise<void>
@@ -48,24 +45,6 @@ function record(input: unknown): Record<string, unknown> {
     const value = asRecord(input)
     if (!value) throw new Error('桌面组件参数无效。')
     return value
-}
-
-function permissionSignature(manifest: PluginManifest): string {
-    return JSON.stringify({
-        permissions: [...manifest.permissions].sort(),
-        accessPermissions: [...manifest.accessPermissions ?? []].sort(),
-        hostPermissions: [...manifest.hostPermissions ?? []].sort()
-    })
-}
-
-function validRoute(value: unknown): value is PluginRoute {
-    if (typeof value !== 'string') return false
-    if (value.startsWith('page.')) return pluginBuiltinPages.includes(value.slice(5) as BuiltinPage)
-    if (value.startsWith('settings.')) {
-        const setting = value.slice(9)
-        return setting === 'plugins' || pluginBuiltinSettings.includes(setting as BuiltinSetting)
-    }
-    return /^plugin\.[a-z][a-z0-9-]{0,47}$/.test(value)
 }
 
 export class PluginWidgetManager {
@@ -88,7 +67,7 @@ export class PluginWidgetManager {
             return []
         }
         if (state.safeMode) return []
-        return state.installed.flatMap(item => item.enabled && (!pluginId || item.manifest.id === pluginId)
+        return state.installed.flatMap(item => item.enabled && !item.error && (!pluginId || item.manifest.id === pluginId)
             ? (item.manifest.widgets ?? []).map(widget => this.state(this.entry(item.manifest.id, widget.id))) : [])
     }
 
@@ -246,11 +225,11 @@ export class PluginWidgetManager {
         if (state.safeMode) this.restoreEpoch++
         const replacements: Entry[] = []
         for (const [key, entry] of [...this.entries]) {
-            const installed = state.installed.find(item => item.enabled && item.manifest.id === entry.pluginId)
+            const installed = state.installed.find(item => item.enabled && !item.error && item.manifest.id === entry.pluginId)
             const widget = installed?.manifest.widgets?.find(item => item.id === entry.widget.id)
-            const valid = !state.safeMode && installed !== undefined && widget !== undefined && installed.manifest.permissions.includes('widgets')
+            const valid = !state.safeMode && installed !== undefined && widget !== undefined
             if (valid && JSON.stringify(widget) === JSON.stringify(entry.widget) &&
-                permissionSignature(installed.manifest) === entry.permissionSignature) continue
+                installed.manifest === entry.manifest) continue
 
             const reopen = valid && restoreChanged && entry.preferences.visible
             this.close(entry, state.safeMode || reopen)
@@ -278,8 +257,8 @@ export class PluginWidgetManager {
         }
     }
 
-    broadcast(channel: string) {
-        for (const entry of this.entries.values()) if (entry.window && !entry.window.isDestroyed()) entry.window.webContents.send(channel)
+    broadcast(channel: string, value?: unknown) {
+        for (const entry of this.entries.values()) if (entry.window && !entry.window.isDestroyed()) entry.window.webContents.send(channel, value)
     }
 
     dispose() {
@@ -299,8 +278,8 @@ export class PluginWidgetManager {
 
     private manifest(pluginId: string): PluginManifest {
         const state = this.plugins()
-        const installed = !state.safeMode && state.installed.find(item => item.enabled && item.manifest.id === pluginId)
-        if (!installed || !installed.manifest.permissions.includes('widgets')) throw new Error('桌面组件插件不可用。')
+        const installed = !state.safeMode && state.installed.find(item => item.enabled && !item.error && item.manifest.id === pluginId)
+        if (!installed) throw new Error('桌面组件插件不可用。')
         return installed.manifest
     }
 
@@ -329,7 +308,7 @@ export class PluginWidgetManager {
         const entry: Entry = {
             pluginId,
             widget,
-            permissionSignature: permissionSignature(manifest),
+            manifest,
             preferences: {...preferences, bounds: this.clamp(preferences.bounds)},
             window: null,
             revision: 0
@@ -362,6 +341,7 @@ export class PluginWidgetManager {
 
     private publish(entry: Entry) {
         const state = this.state(entry)
+        hostEvents.emit('change', 'widgets:changed', state)
         const windows = new Set([this.mainWindow(), ...[...this.entries.values()]
             .filter(item => item.pluginId === entry.pluginId).map(item => item.window)])
         for (const window of windows) if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
@@ -413,9 +393,7 @@ export class PluginWidgetManager {
             fullscreenable: false,
             webPreferences: {
                 preload: join(__dirname, '../preload/index.js'),
-                additionalArguments: [
-                    '--fdunav-plugin-widget', `--fdunav-widget-permissions=${manifest.permissions.join(',')}`,
-                    ...(manifest.accessPermissions?.length ? ['--fdunav-widget-access'] : [])],
+                additionalArguments: ['--fdunav-plugin-widget'],
                 contextIsolation: true,
                 nodeIntegration: false,
                 sandbox: true,
@@ -431,7 +409,6 @@ export class PluginWidgetManager {
             event.preventDefault()
         })
         restrictPluginNavigation(window.webContents, entry.pluginId)
-        observeNativeHelperInput(window.webContents)
         window.on('close', event => {
             if (this.disposed) return
             event.preventDefault()

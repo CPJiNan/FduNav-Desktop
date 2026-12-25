@@ -15,7 +15,7 @@ export function AccountPanel({account, onChange}: {
     const [busy, setBusy] = useState('')
     const [error, setError] = useState(() => accountWarning(account))
     const handledAccount = useRef(account)
-    const api = window.accounts
+    const api = window.fdunav?.host.accounts
     useEffect(() => {
         const username = account?.username
         if (username) setUsername(value => value || username)

@@ -626,10 +626,6 @@
     margin-bottom: var(--space-4);
 }
 
-.plugin-host-operations {
-    display: none;
-}
-
 .plugin-widget-root, .plugin-widget-root body, .plugin-widget-root #root, .plugin-host-widget {
     width: 100%;
     height: 100%;

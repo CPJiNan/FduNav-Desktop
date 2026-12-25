@@ -1,11 +1,9 @@
-import {accessLabels} from '../../../shared/plugin-access'
 import {type FormEvent, useEffect, useMemo, useRef, useState} from 'react'
 import type {Result} from '../../../shared/accounts'
 import {
     type InstalledPlugin,
     type MarketState,
     type PluginDownloadProgress,
-    pluginPermissions,
     type PluginState,
     type PluginUpdateInfo,
     type PluginView
@@ -59,12 +57,12 @@ function pluginTags(plugin: InstalledPlugin) {
     const tags: PluginTag[] = []
     if (manifest.views?.app) tags.push({label: '整窗界面'})
     for (const view of Object.keys(manifest.views ?? {})) {
-        if (view !== 'app') tags.push({label: '替换', value: viewLabels[view as PluginView]})
+        if (view !== 'app') tags.push({label: viewLabels[view as PluginView]})
     }
     for (const page of manifest.pages ?? []) tags.push({label: '页面', value: page.title})
     for (const widget of manifest.widgets ?? []) tags.push({label: '桌面组件', value: widget.title})
-    for (const override of manifest.operations?.overrides ?? []) tags.push({label: '覆盖', value: override})
-    for (const command of manifest.operations?.commands ?? []) tags.push({label: '命令', value: command})
+    if (manifest.main) tags.push({label: '独立后台'})
+    for (const id of Object.keys(manifest.dependencies ?? {})) tags.push({label: '依赖', value: id})
     return tags
 }
 
@@ -81,7 +79,7 @@ function formatBytes(bytes: number) {
 }
 
 function StarCount({repo}: { repo: string }) {
-    const api = window.plugins
+    const api = window.fdunav?.host.plugins
     const [stars, setStars] = useState<number | null | undefined>(undefined)
 
     useEffect(() => {
@@ -146,7 +144,7 @@ function marketAction(info: PluginUpdateInfo | undefined, installed: InstalledPl
 export function PluginPanel({startupError, initialTab = 'local', managerSequence, hostManager = false}: {
     startupError?: string; initialTab?: PanelTab; managerSequence?: number; hostManager?: boolean
 }) {
-    const api = window.plugins
+    const api = window.fdunav?.host.plugins
     const [state, setState] = useState(emptyPluginState)
     const [loading, setLoading] = useState(!!api)
     const [installedReady, setInstalledReady] = useState(!api)
@@ -168,36 +166,12 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     const [restoring, setRestoring] = useState(!!pendingDownload)
     const downloading = !!download && !download.expiresAt
     const busy = working || restoring || downloading
-    const [helperIds, setHelperIds] = useState<string[]>([])
-
-    useEffect(() => {
-        const bridge = window.pluginNativeHelper
-        if (!bridge || tab !== 'local') return
-        let active = true
-        const refresh = () => {
-            void bridge.list?.().then(result => {
-                if (!active) return
-                if (result.ok) setHelperIds(result.data)
-                else setError(result.error)
-            }).catch(() => {
-                if (active) setError('无法读取本机助手绑定。')
-            })
-        }
-        refresh()
-        window.addEventListener('focus', refresh)
-        return () => {
-            active = false
-            window.removeEventListener('focus', refresh)
-        }
-    }, [tab, state.installed, managerSequence])
-
     function openWidget(pluginId: string, widgetId: string) {
-        const bridge = window.pluginWidgets
-        if (!bridge) {
+        if (!api) {
             setError('无法打开桌面组件。')
             return
         }
-        void bridge.invoke(pluginId, 'open', {id: widgetId}).then(result => {
+        void api.openWidget(pluginId, widgetId).then(result => {
             if (!result.ok) setError(result.error)
         }).catch(() => {
             setError('无法打开桌面组件。')
@@ -334,7 +308,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
             }
             setState(result.data)
             setInstalledReady(true)
-            if (updateApi && result.data.installed.length) sessionStorage.setItem(checkUpdatesAfterRefreshKey, '1')
+            if (result.data.installed.length) sessionStorage.setItem(checkUpdatesAfterRefreshKey, '1')
             await reloadManager(tab)
         } catch (cause) {
             sessionStorage.removeItem(checkUpdatesAfterRefreshKey)
@@ -352,21 +326,20 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
         return reloadManager(nextTab)
     }
 
-    type PluginApi = NonNullable<typeof window.plugins>
+    type PluginApi = NonNullable<Window['fdunav']>['host']['plugins']
 
     function update(action: (api: PluginApi) => Promise<Result<PluginState>>) {
         if (api) void run(() => action(api), value => showUpdatedState(value))
     }
 
-    const updateApi = window.pluginUpdates
     const [updates, setUpdates] = useState<PluginUpdateInfo[]>([])
     const [pendingUpdate, setPendingUpdate] = useState<PluginUpdateInfo | null>(null)
 
     useEffect(() => {
         if (!sessionStorage.getItem(checkUpdatesAfterRefreshKey)) return
         sessionStorage.removeItem(checkUpdatesAfterRefreshKey)
-        if (updateApi) void run(() => updateApi.checkUpdates(true), setUpdates)
-    }, [updateApi])
+        if (api) void run(() => api.checkUpdates(true), setUpdates)
+    }, [api])
 
     async function openPluginLink(url: string) {
         if (!api) return
@@ -388,11 +361,11 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     }
 
     function confirmUpdate() {
-        if (!updateApi || !pendingUpdate?.latestVersion) return
+        if (!api || !pendingUpdate?.latestVersion) return
         const {id} = pendingUpdate
         const version = pendingUpdate.latestVersion
         setPendingUpdate(null)
-        void run(() => trackDownload(updateApi.updatePlugin(id, version)), value => {
+        void run(() => trackDownload(api.updatePlugin(id, version)), value => {
             setUpdates(previous => previous.filter(item => item.id !== id))
             return showUpdatedState(value, tab)
         })
@@ -517,7 +490,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                 </div>
             </div>
             <div className="plugins-header-actions">
-                <button type="button" className="secondary-button" disabled={blocked || !updateApi}
+                <button type="button" className="secondary-button" disabled={blocked}
                         aria-haspopup="dialog" onClick={() => setShowProxy(true)}>
                     <Icon name="settings"/>Github 代理
                 </button>
@@ -628,9 +601,6 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                             const current = state.application === manifest.id
                             const tags = pluginTags(plugin)
                             const capabilities = tags.map(tag => tag.value ? `${tag.label} ${tag.value}` : tag.label).join('、')
-                            const permissions = [...manifest.permissions.map(permission => pluginPermissions[permission]),
-                                ...(manifest.accessPermissions ?? []).map(permission => accessLabels[permission]),
-                                ...manifest.hostPermissions ?? []]
                             return <li className={`plugin-card ${enabled ? 'is-enabled' : ''}`} key={manifest.id}>
                                 <div className="plugin-card-head">
                                     <span className="plugin-card-icon"><Icon name="puzzle"/></span>
@@ -649,34 +619,19 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                     {capabilities && <p className="plugin-card-detail">
                                         <span>能力</span>{capabilities}
                                     </p>}
-                                    <p className="plugin-card-detail">
-                                        <span>权限</span>{permissions.length ? permissions.join('、') : '无'}
-                                    </p>
                                 </div>
                                 <div className="plugin-card-actions">
                                     {info?.status === 'available' && <button type="button" className="primary-button"
                                                                              disabled={blocked} onClick={() => {
                                         setPendingUpdate(info)
                                     }}>更新</button>}
-                                    {helperIds.includes(manifest.id) &&
-                                        <button type="button" className="secondary-button"
-                                                title="撤销唤醒授权并停止宿主启动的助手" disabled={blocked}
-                                                onClick={() => {
-                                                    void run(() => {
-                                                        const bridge = window.pluginNativeHelper
-                                                        if (!bridge?.revoke) throw new Error('无法解除本机助手绑定。')
-                                                        return bridge.revoke(manifest.id)
-                                                    }, () => {
-                                                        setHelperIds(ids => ids.filter(id => id !== manifest.id))
-                                                    })
-                                                }}>解除助手绑定</button>}
-                                    {enabled && manifest.widgets?.map(widget => <button key={widget.id} type="button"
+                                    {enabled && !plugin.error && manifest.widgets?.map(widget => <button key={widget.id} type="button"
                                                                                         className="secondary-button"
                                                                                         disabled={blocked}
                                                                                         onClick={() => {
                                                                                             openWidget(manifest.id, widget.id)
                                                                                         }}>打开{widget.title}</button>)}
-                                    {enabled && manifest.views?.app && !current &&
+                                    {enabled && !plugin.error && manifest.views?.app && !current &&
                                         <button type="button" className="secondary-button" disabled={blocked}
                                                 onClick={() => {
                                                     if (api) void run(() => api.selectApplication(manifest.id), () => {
@@ -780,7 +735,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                 </>)}
             </div>
         </div>
-        {showProxy && updateApi && <GithubProxyDialog api={updateApi} onClose={closeProxy}/>}
+        {showProxy && api && <GithubProxyDialog api={api} onClose={closeProxy}/>}
         {installer === 'url' && <div className="plugins-install-backdrop" onMouseDown={event => {
             if (event.target === event.currentTarget) cancelUrlInstall()
         }}>

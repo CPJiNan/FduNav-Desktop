@@ -1,4 +1,3 @@
-import type {WebContents} from 'electron'
 import type {PluginManifest} from '../shared/plugins'
 import type {LlmSettingsService} from './llm-settings'
 import {completeLlm, type Connection} from './llm-connection'
@@ -9,7 +8,6 @@ import {asRecord} from './plugin-widget-authorization'
 interface Request {
     pluginId: string
     requestId: string
-    sender: WebContents
     controller: AbortController
 }
 
@@ -70,25 +68,25 @@ export class PluginLlmManager {
     private readonly active = new Set<Request>()
 
     constructor(private readonly llm: LlmSettingsService, private readonly manifest: (id: string) => PluginManifest,
+                private readonly publish: (pluginId: string, requestId: string, text: string) => void,
                 private readonly complete = completeLlm, private readonly stream = streamLlmWithTools) {
     }
 
-    async invoke(pluginId: string, action: string, input: unknown, sender: WebContents) {
-        if (!this.manifest(pluginId).permissions.includes('llmGenerate')) throw new Error('插件未声明模型生成权限。')
+    async invoke(pluginId: string, action: string, input: unknown) {
+        this.manifest(pluginId)
         if (action === 'status') return this.llm.get().enabled
         if (action === 'cancel') {
             if (!validPluginLlmRequestId(input)) return false
-            const found = [...this.active].find(item => item.pluginId === pluginId && item.sender === sender && item.requestId === input)
+            const found = [...this.active].find(item => item.pluginId === pluginId && item.requestId === input)
             found?.controller.abort()
             return !!found
         }
         if (action !== 'complete' && action !== 'stream') throw new Error('未知模型调用。')
-        if (sender.isDestroyed()) throw new Error('插件连接已关闭。')
         const value = parseRequest(input)
         const same = [...this.active].filter(item => item.pluginId === pluginId)
-        if (this.active.size >= 8 || same.length >= 4 || same.some(item => item.sender === sender && item.requestId === value.requestId))
+        if (this.active.size >= 8 || same.length >= 4 || same.some(item => item.requestId === value.requestId))
             throw new Error('模型请求过多或编号重复。')
-        const request = {pluginId, requestId: value.requestId, sender, controller: new AbortController()}
+        const request = {pluginId, requestId: value.requestId, controller: new AbortController()}
         this.active.add(request)
         let connection: Connection | undefined
         try {
@@ -103,25 +101,20 @@ export class PluginLlmManager {
                         signal.throwIfAborted()
                         received += text.length
                         if (received > responseLimit) throw new Error('模型回复过长。')
-                        if (sender.isDestroyed()) throw new Error('插件连接已关闭。')
-                        sender.send('plugins:llm-delta', {pluginId, requestId: request.requestId, text})
+                        this.publish(pluginId, request.requestId, text)
                     }
                 })
                 if (response.tool_calls?.length || !response.content) throw new Error('模型未返回有效文本。')
                 content = response.content
             } else content = await this.complete(connection, value.messages, signal)
             signal.throwIfAborted()
-            if (!this.manifest(pluginId).permissions.includes('llmGenerate')) throw new Error('插件模型生成权限已撤销。')
+            this.manifest(pluginId)
             if (content.length > responseLimit) throw new Error('模型回复过长。')
             return content
         } finally {
             if (connection) connection.apiKey = ''
             this.active.delete(request)
         }
-    }
-
-    cancelSender(sender: WebContents) {
-        for (const request of this.active) if (request.sender === sender) request.controller.abort()
     }
 
     cancelPlugin(pluginId: string) {

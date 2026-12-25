@@ -14,7 +14,7 @@ export function CampusCardWidget({refreshVersion}: { refreshVersion: number }) {
     const pending = useRef(false)
     const queuedRefresh = useRef(false)
     const previousVersion = useRef(refreshVersion)
-    const api = window.campusCard
+    const api = window.fdunav?.host.campusCard
 
     async function openRecords() {
         if (!api || opening.current) return

@@ -4,7 +4,7 @@ import {Icon} from './Icon'
 import './styles/research.css'
 
 export function ResearchPanel({active}: { active: boolean }) {
-    const api = window.research
+    const api = window.fdunav?.host.research
     const [settings, setSettings] = useState<ResearchSettings | null>(null)
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')

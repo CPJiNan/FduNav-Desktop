@@ -135,10 +135,10 @@ export function DashboardPage({onNavigate, onOpenNotice, onOpenMail}: {
         let active = true
         setLoading(true)
         void Promise.all([
-            read(window.notices?.list(), {items: [], sources: [], updatedAt: null} as NoticeList),
-            read(window.todos?.list(), [] as Todo[]),
-            read(window.calendar?.list(), [] as CalendarEvent[]),
-            read(window.timetable?.cached(), null as Timetable | null)
+            read(window.fdunav?.host.notices?.list(), {items: [], sources: [], updatedAt: null} as NoticeList),
+            read(window.fdunav?.host.todos?.list(), [] as Todo[]),
+            read(window.fdunav?.host.calendar?.list(), [] as CalendarEvent[]),
+            read(window.fdunav?.host.timetable?.cached(), null as Timetable | null)
         ]).then(([noticeResult, todoResult, eventResult, timetableResult]) => {
             if (!active) return
             setNotices(noticeResult);
@@ -160,8 +160,8 @@ export function DashboardPage({onNavigate, onOpenNotice, onOpenMail}: {
         const timer = window.setInterval(() => {
             setNow(new Date());
         }, 30_000)
-        const unsubscribe = window.notices?.onChanged(reload)
-        const unread = window.notices?.onUnreadChanged(reload)
+        const unsubscribe = window.fdunav?.host.notices?.onChanged(reload)
+        const unread = window.fdunav?.host.notices?.onUnreadChanged(reload)
         window.addEventListener('focus', reload)
         return () => {
             clearInterval(timer);

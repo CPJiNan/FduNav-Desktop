@@ -20,12 +20,12 @@ export function MailPanel({active, campusUsername}: { active: boolean; campusUse
         let current = true;
         setLoading(true);
         setError('')
-        if (!window.mail) {
+        if (!window.fdunav?.host.mail) {
             setError('请在 FduNav 桌面应用中配置邮箱。');
             setLoading(false);
             return
         }
-        void window.mail.accounts().then(result => {
+        void window.fdunav?.host.mail.accounts().then(result => {
             if (!current) return
             if (result.ok) setAccounts(result.data); else setError(result.error)
         }).catch(() => {
@@ -39,11 +39,11 @@ export function MailPanel({active, campusUsername}: { active: boolean; campusUse
     }, [active, reload])
 
     async function remove() {
-        if (!window.mail || !removing || busy) return
+        if (!window.fdunav?.host.mail || !removing || busy) return
         setBusy(removing.id);
         setError('')
         try {
-            const result = await window.mail.removeAccount(removing.id)
+            const result = await window.fdunav?.host.mail.removeAccount(removing.id)
             if (result.ok) {
                 setAccounts(current => current.filter(value => value.id !== removing.id));
                 setRemoving(null);
@@ -81,7 +81,7 @@ export function MailPanel({active, campusUsername}: { active: boolean; campusUse
         </div> : !error && <div className="mail-settings-empty"><Icon name="mail"/><h3>暂无邮箱账号</h3></div>}
         <div className="mail-settings-add">
             <button ref={addButton} type="button" className="primary-button"
-                    disabled={loading || !!busy || !window.mail} onClick={() => {
+                    disabled={loading || !!busy || !window.fdunav?.host.mail} onClick={() => {
                 setEditing('new');
             }}><Icon name="plus"/>添加邮箱
             </button>

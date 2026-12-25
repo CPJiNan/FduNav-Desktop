@@ -97,16 +97,16 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
     useEffect(() => {
         mounted.current = true
         let receivedUpdate = false
-        const unsubscribe = window.chat?.onChanged(value => {
+        const unsubscribe = window.fdunav?.host.chat?.onChanged(value => {
             if (value.username !== username) return
             stateRevision.current++
             receivedUpdate = true
             setState(previous => mergeState(previous, value))
         })
-        if (!window.chat) {
+        if (!window.fdunav?.host.chat) {
             setError('聊天服务未加载，请重启应用。');
             setLoading(false)
-        } else void window.chat.get().then(result => {
+        } else void window.fdunav?.host.chat.get().then(result => {
             if (!mounted.current) return
             if (!result.ok) setError(result.error)
             else if (!receivedUpdate && result.data.username === username) setState(result.data)
@@ -127,19 +127,19 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
         setSyncing(true)
         setSyncError('')
         const refreshNotices = async () => {
-            if (!window.notices) throw new Error('通知服务未加载。')
-            const result = await window.notices.list(true)
+            if (!window.fdunav?.host.notices) throw new Error('通知服务未加载。')
+            const result = await window.fdunav?.host.notices.list(true)
             if (!result.ok) throw new Error(result.error)
             const failed = result.data.sources.filter(source => source.enabled && source.lastError)
             if (failed.length) throw new Error(`${failed.length} 个通知来源刷新失败，暂使用已有通知。`)
         }
         const refreshTimetable = async () => {
-            if (!window.messagePreferences || !window.timetable) throw new Error('课表服务未加载。')
-            const preferences = await window.messagePreferences.get()
+            if (!window.fdunav?.host.messagePreferences || !window.fdunav?.host.timetable) throw new Error('课表服务未加载。')
+            const preferences = await window.fdunav?.host.messagePreferences.get()
             if (!active) return
             if (!preferences.ok) throw new Error(preferences.error)
             if (preferences.data.identity !== 'student') return
-            const result = await window.timetable.get({refresh: true})
+            const result = await window.fdunav?.host.timetable.get({refresh: true})
             if (!result.ok) throw new Error(result.error)
         }
         void Promise.allSettled([refreshNotices(), refreshTimetable()]).then(results => {
@@ -181,17 +181,17 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
     }, [focusSessionId, sending, state.sessionId])
 
     async function manageSession(action: SessionAction): Promise<boolean> {
-        if (!window.chat || loading || sending || decidingRequest || sessionActionLock.current) return false
+        if (!window.fdunav?.host.chat || loading || sending || decidingRequest || sessionActionLock.current) return false
         if (action.kind === 'select' && action.id === state.sessionId) return true
         sessionActionLock.current = true
         setSending(true)
         setError('')
         const revision = stateRevision.current
         try {
-            const result = await (action.kind === 'create' ? window.chat.createSession()
-                : action.kind === 'select' ? window.chat.selectSession(action.id)
-                    : action.kind === 'rename' ? window.chat.renameSession(action.id, action.title)
-                        : window.chat.deleteSession(action.id))
+            const result = await (action.kind === 'create' ? window.fdunav?.host.chat.createSession()
+                : action.kind === 'select' ? window.fdunav?.host.chat.selectSession(action.id)
+                    : action.kind === 'rename' ? window.fdunav?.host.chat.renameSession(action.id, action.title)
+                        : window.fdunav?.host.chat.deleteSession(action.id))
             if (!mounted.current) return false
             if (!result.ok) {
                 setError(result.error);
@@ -216,14 +216,14 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
     async function send(event: FormEvent) {
         event.preventDefault()
         const text = draft.trim()
-        if (!text || loading || syncing || state.busy || sending || !window.chat) return
+        if (!text || loading || syncing || state.busy || sending || !window.fdunav?.host.chat) return
         setSending(true);
         setError('');
         setConfirmClear(false);
         stickToBottom.current = true
         try {
-            const result = editingTurnId ? await window.chat.retry(editingTurnId, text)
-                : await window.chat.send(text, {sourceMode: 'auto'})
+            const result = editingTurnId ? await window.fdunav?.host.chat.retry(editingTurnId, text)
+                : await window.fdunav?.host.chat.send(text, {sourceMode: 'auto'})
             if (!mounted.current) return
             if (!result.ok) setError(result.error)
             else {
@@ -255,7 +255,7 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
 
     async function cancel() {
         try {
-            const result = await window.chat?.cancel()
+            const result = await window.fdunav?.host.chat?.cancel()
             if (mounted.current && result && !result.ok) setError(result.error)
         } catch {
             if (mounted.current) setError('停止回复失败，请重试。')
@@ -263,10 +263,10 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
     }
 
     async function clear() {
-        if (!window.chat || sending || state.busy) return
+        if (!window.fdunav?.host.chat || sending || state.busy) return
         setSending(true)
         try {
-            const result = await window.chat.clear()
+            const result = await window.fdunav?.host.chat.clear()
             if (!mounted.current) return
             if (result.ok) {
                 setState(result.data);
@@ -297,12 +297,12 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
         previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
         try {
             if (card.kind === 'notice') {
-                const result = await window.notices?.getNotice(card.notice)
+                const result = await window.fdunav?.host.notices?.getNotice(card.notice)
                 if (!result) throw new Error('通知服务未加载。')
                 if (!result.ok) throw new Error(result.error)
                 if (mounted.current) onOpenNotice(result.data)
             } else if (card.kind === 'course') {
-                const result = await window.timetable?.cached()
+                const result = await window.fdunav?.host.timetable?.cached()
                 if (!result) throw new Error('课表服务未加载。')
                 if (!result.ok) throw new Error(result.error)
                 const date = card.occurrence.date
@@ -311,7 +311,7 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
                 if (!item) throw new Error('该课程安排已变化，请重新查询日程。')
                 if (mounted.current) setEditor(item)
             } else {
-                const result = await window.calendar?.list()
+                const result = await window.fdunav?.host.calendar?.list()
                 if (!result) throw new Error('日程服务未加载。')
                 if (!result.ok) throw new Error(result.error)
                 const event = result.data.find(item => item.id === card.event.id)
@@ -327,13 +327,13 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
     }
 
     async function decideRequest(kind: 'summary' | 'action', turnId: string, requestId: string, allow: boolean) {
-        if (!window.chat || state.busy || decidingRequest) return
+        if (!window.fdunav?.host.chat || state.busy || decidingRequest) return
         setDecidingRequest(true)
         setError('')
         const revision = stateRevision.current
         try {
-            const result = await (kind === 'summary' ? window.chat.decideSummary(turnId, requestId, allow)
-                : window.chat.decideAction(turnId, requestId, allow))
+            const result = await (kind === 'summary' ? window.fdunav?.host.chat.decideSummary(turnId, requestId, allow)
+                : window.fdunav?.host.chat.decideAction(turnId, requestId, allow))
             if (!mounted.current) return
             if (!result.ok) setError(result.error)
             else if (stateRevision.current === revision) setState(result.data)
@@ -345,11 +345,11 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
     }
 
     async function undo(turnId: string, requestId: string) {
-        if (!window.chat || state.busy || decidingRequest) return
+        if (!window.fdunav?.host.chat || state.busy || decidingRequest) return
         setDecidingRequest(true);
         setError('')
         try {
-            const result = await window.chat.undo(turnId, requestId)
+            const result = await window.fdunav?.host.chat.undo(turnId, requestId)
             if (!mounted.current) return
             if (result.ok) setState(result.data); else setError(result.error)
         } catch {
@@ -378,7 +378,7 @@ export function ChatPage({username, onOpenNotice, onSettings}: {
     async function refreshCards() {
         closeEditor()
         try {
-            const result = await window.chat?.get()
+            const result = await window.fdunav?.host.chat?.get()
             if (mounted.current && result?.ok) setState(result.data)
         } catch {
             if (mounted.current) setError('日程已更新，聊天卡片刷新失败。')
@@ -672,7 +672,7 @@ function SourcesPanel({sources, selected, onClose, onClearSelection}: {
                 </p>}
                 {source.source === 'web' && source.url && <button type="button" className="chat-source-title"
                                                                   onClick={() => {
-                                                                      if (source.url) void window.chat?.openSource(source.url)
+                                                                      if (source.url) void window.fdunav?.host.chat?.openSource(source.url)
                                                                   }}>
                     {source.title}<Icon name="external"/>
                 </button>}

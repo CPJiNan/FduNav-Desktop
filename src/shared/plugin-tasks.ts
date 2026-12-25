@@ -1,6 +1,6 @@
 import type {Result} from './accounts'
 
-export type TaskState = 'queued' | 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelling' | 'cancelled'
+export type TaskState = 'running' | 'succeeded' | 'failed' | 'cancelling' | 'cancelled'
 
 export interface TaskProgress {
     step: number
@@ -46,10 +46,4 @@ export interface PluginTasksAPI {
     get(input: TaskRef): Promise<Result<TaskSnapshot | null>>
 
     cancel(input: TaskRef): Promise<Result<{ requested: boolean; error?: string }>>
-
-    take(pluginId: string): Promise<Result<{ taskId: string; type: string; input: unknown } | null>>
-
-    progress(input: { pluginId: string; taskId: string; progress: TaskProgress }): Promise<Result<void>>
-
-    finish(input: { pluginId: string; taskId: string; result?: unknown; error?: string }): Promise<Result<void>>
 }

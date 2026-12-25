@@ -17,7 +17,7 @@ const toSearchDraft = (settings: ResearchSettings): SearchDraft => ({
 })
 
 export function WebSearchPanel({active}: { active: boolean }) {
-    const api = window.research
+    const api = window.fdunav?.host.research
     const [settings, setSettings] = useState<ResearchSettings | null>(null)
     const [draft, setDraft] = useState<SearchDraft>({
         searchDepth: 'advanced', searchMaxResults: 5, searchMaxSnippetChars: 2000, searchTimeoutSeconds: 15,

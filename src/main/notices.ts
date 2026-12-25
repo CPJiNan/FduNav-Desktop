@@ -1,5 +1,6 @@
+import {hostEvents} from './host-events'
 import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
-import {app, Notification, shell, type WebContents} from 'electron'
+import {app, Notification, shell} from 'electron'
 import {AppDatabase} from './database'
 import {AccountService} from './accounts'
 import {AuthError} from './fudan-auth'
@@ -19,8 +20,6 @@ import {validateRequiredMessagePreferences} from '../shared/message-preferences'
 export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService, llm: LlmSettingsService,
                                        register: RegisterBusinessHandler, onReminderClick: () => void) {
     const refresh = new SourceRefreshService(db)
-    const listSubscribers = new Set<WebContents>()
-    const unreadSubscribers = new Set<WebContents>()
 
     function unreadState() {
         const username = db.getAccount()?.username ?? null
@@ -29,10 +28,7 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
 
     function publishUnreadState() {
         const state = unreadState()
-        for (const sender of unreadSubscribers) {
-            if (sender.isDestroyed()) unreadSubscribers.delete(sender)
-            else sender.send('notices:unread-changed', state)
-        }
+        hostEvents.emit('change', 'notices:unread-changed', state)
     }
 
     let refreshTimer: ReturnType<typeof setInterval> | undefined
@@ -180,10 +176,7 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         autoRefreshing = true
         try {
             await refreshNotices()
-            for (const sender of listSubscribers) {
-                if (sender.isDestroyed()) listSubscribers.delete(sender)
-                else sender.send('notices:changed')
-            }
+            hostEvents.emit('change', 'notices:changed')
         } catch (error) {
             console.warn('自动刷新通知失败。', error)
         } finally {
@@ -203,7 +196,6 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
 
     handle('settings:get-notifications', async () => notificationSettings(), false)
     handle('notices:unread-state', async (_input, event) => {
-        if (event.sender) unreadSubscribers.add(event.sender)
         return unreadState()
     }, false)
     handle('settings:set-todo-default-reminder', async (input: unknown) => {
@@ -262,21 +254,16 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
     }
 
     const summaries = new NoticeSummaryService(db, llm, async ref => readNoticePdfs(await readDetail(ref)))
-    const subscribers = new Set<WebContents>()
     const queueSnapshot = () => summaries.queue.snapshot(db.getAccount()?.username ?? '')
     summaries.queue.subscribe(() => {
         const tasks = queueSnapshot()
-        for (const sender of subscribers) {
-            if (sender.isDestroyed()) subscribers.delete(sender)
-            else sender.send('notices:summary-queue-changed', tasks)
-        }
+        hostEvents.emit('change', 'notices:summary-queue-changed', tasks)
         for (const task of tasks) {
             if (task.status === 'completed') remindNotice(detailKey(task), true)
         }
         queueMicrotask(drainAutoSummaries)
     })
     register('notices:summary-queue', event => {
-        if (event.sender) subscribers.add(event.sender)
         return {ok: true, data: queueSnapshot()}
     })
     handle('notices:enqueue-summaries', async (input: unknown) => {
@@ -323,10 +310,7 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         }
         db.setNoticeRelevanceChoice(currentUsername(), value.sourceId, value.url, value.relevance)
         remindNotice(detailKey(value), true)
-        for (const sender of listSubscribers) {
-            if (sender.isDestroyed()) listSubscribers.delete(sender)
-            else sender.send('notices:changed')
-        }
+        hostEvents.emit('change', 'notices:changed')
         return value.relevance === 'none' ? null : value.relevance
     }
 
@@ -350,14 +334,13 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         publishUnreadState()
     })
 
-    async function loadList(force: boolean, sender?: WebContents) {
+    async function loadList(force: boolean) {
         requireReady()
-        if (sender) listSubscribers.add(sender)
         if (force) await refreshNotices()
         return listNotices()
     }
 
-    handle('notices:list', (force, event) => loadList(force === true, event.sender), false)
+    handle('notices:list', (force, event) => loadList(force === true), false)
 
     function listNotices() {
         const profile = summaries.profile()
@@ -393,10 +376,7 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         knownUrl(input)
         try {
             const summary = await summaries.summarize(input as NoticeRef, (input as { force?: unknown }).force === true)
-            for (const sender of listSubscribers) {
-                if (sender.isDestroyed()) listSubscribers.delete(sender)
-                else sender.send('notices:changed')
-            }
+            hostEvents.emit('change', 'notices:changed')
             return summary
         } catch (error) {
             if (error instanceof AuthError) throw error
@@ -454,7 +434,7 @@ export function registerNoticeHandlers(db: AppDatabase, accounts: AccountService
         const source = sources.find(item => item.id === value.id)
         if (source?.enabled && source.revision !== previous?.revision) {
             void refreshNotices(source).then(() => {
-                for (const sender of listSubscribers) if (!sender.isDestroyed()) sender.send('notices:changed')
+                hostEvents.emit('change', 'notices:changed')
             }).catch(() => {
             })
         }

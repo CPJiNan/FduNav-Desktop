@@ -169,6 +169,10 @@
 
 ## plugins
 
+插件 API 2 对内置界面、插件和 CLI 的公开业务调用应用相同的服务覆盖。安全模式停用插件后台和覆盖。
+新装插件默认停用。通过 CLI 启用时需传入 `trustFullAccess: true`。
+请先手动安装并启用满足版本范围的依赖。禁用、卸载或更新会破坏已启用插件的依赖时，命令返回错误并保留原状态。
+
 | 命令                         | 摘要                         | 参数                                                                                          | 返回                             |
 |------------------------------|------------------------------|-----------------------------------------------------------------------------------------------|----------------------------------|
 | `plugins get`                | 查看本机插件及其启用状态。   | —                                                                                             | `PluginState`                    |
@@ -181,17 +185,14 @@
 | `plugins readme`             | 读取插件的本地说明文档。     | `{id: string}`                                                                                | `{name, markdown, repo?} / null` |
 | `plugins open-link`          | 在浏览器中打开插件链接。     | `string`（HTTP 或 HTTPS 链接）                                                                | `null`                           |
 | `plugins widgets`            | 列出或管理插件的桌面组件。   | `{pluginId?: string, action: string, input?: object}`（列出全部组件时传 `{"action":"list"}`） | 取决于操作                       |
-| `plugins tasks.start`        | 启动插件声明的任务。         | `{pluginId, type, input?}`                                                                    | `{taskId: string}`               |
+| `plugins tasks.start`        | 启动后台注册的任务。         | `{pluginId, type, input?}`                                                                    | `{taskId: string}`               |
 | `plugins tasks.list`         | 列出指定插件的任务。         | `string`（插件 ID）                                                                           | `TaskSnapshot[]`                 |
 | `plugins tasks.get`          | 查看插件任务的状态。         | `{pluginId, taskId}`                                                                          | `TaskSnapshot / null`            |
 | `plugins tasks.cancel`       | 请求取消指定的插件任务。     | `{pluginId, taskId}`                                                                          | `{requested: boolean}`           |
-| `plugins tasks.take`         | 领取插件的下一项待执行任务。 | `string`（插件 ID）                                                                           | `{taskId, type, input?} / null`  |
-| `plugins tasks.progress`     | 上报插件任务进度。           | `{pluginId, taskId, progress: {step, total, label?, nextAt?}}`                                | `null`                           |
-| `plugins tasks.finish`       | 提交插件任务结果或错误信息。 | `{pluginId, taskId, result?, error?}`                                                         | `null`                           |
 | `plugins install-directory`  | 从本地目录安装插件。         | `string`（绝对路径）                                                                          | `PluginState`                    |
 | `plugins install-archive`    | 从本地压缩包安装插件。       | `string`（绝对路径）                                                                          | `PluginState`                    |
 | `plugins install-url`        | 从指定地址下载安装插件。     | `string`（URL）                                                                               | `PluginState`                    |
-| `plugins set-enabled`        | 启用或停用指定插件。         | `{id: string, enabled: boolean}`                                                              | `PluginState`                    |
+| `plugins set-enabled`        | 启用或停用指定插件。         | `{id: string, enabled: boolean, trustFullAccess?: boolean}`                                    | `PluginState`                    |
 | `plugins select-application` | 选择整窗插件或恢复默认界面。 | `string / null`                                                                               | `PluginState`                    |
 | `plugins remove`             | 卸载指定插件。               | `string`（插件 ID）                                                                           | `PluginState`                    |
 | `plugins open-manager`       | 打开插件管理或插件市场。     | `{tab?: "local" / "market", reload?: boolean, host?: boolean}`（可选）                        | `null`                           |

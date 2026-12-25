@@ -9,7 +9,7 @@ export function LibraryWidget({refreshVersion}: { refreshVersion: number }) {
     const mounted = useRef(false)
     const pending = useRef(false)
     const previousVersion = useRef(refreshVersion)
-    const api = window.library
+    const api = window.fdunav?.host.library
 
     const load = useCallback(async (refresh = false) => {
         if (pending.current) return

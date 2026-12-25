@@ -1,3 +1,4 @@
+import {hostEvents} from './host-events'
 import type {BusinessContext, RegisterBusinessHandler} from './business-handlers'
 import {app} from 'electron'
 import type {AppDatabase} from './database'
@@ -48,9 +49,7 @@ export function registerGeneralSettingsHandlers(db: AppDatabase, register: Regis
         const items = parseSidebarItems(input, pages)
         if (!items) throw new Error('侧边栏图标设置无效。')
         db.setSidebarItems(items)
-        if (event.source === 'cli' && event.window && !event.window.isDestroyed()) {
-            event.window.webContents.send('settings:sidebar-changed', items)
-        }
+        hostEvents.emit('change', 'settings:sidebar-changed', items)
         return get()
     })
 }

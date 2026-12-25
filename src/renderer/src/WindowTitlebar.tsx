@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react'
 import {Icon} from './Icon'
 
 export function WindowTitlebar() {
-    const controls = window.windowControls
+    const controls = window.fdunav?.window
     const [maximized, setMaximized] = useState(false)
 
     useEffect(() => {

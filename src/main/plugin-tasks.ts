@@ -4,7 +4,6 @@ import type {TaskEvent, TaskProgress, TaskSnapshot} from '../shared/plugin-tasks
 interface TaskRecord extends TaskSnapshot {
     pluginId: string
     events: TaskEvent[]
-    input?: unknown
     cancelTimer?: ReturnType<typeof setTimeout>
 }
 
@@ -13,7 +12,7 @@ const finishedRetention = 20
 const tasks = new Map<string, TaskRecord>()
 
 function snapshot(record: TaskRecord): TaskSnapshot {
-    const {pluginId: _plugin, input: _input, cancelTimer: _timer, events, ...state} = record
+    const {pluginId: _plugin, cancelTimer: _timer, events, ...state} = record
     return {...state, events: events.slice(-50)}
 }
 
@@ -26,7 +25,6 @@ function settle(record: TaskRecord, outcome: 'succeeded' | 'failed' | 'cancelled
     if (record.finishedAt !== undefined) return
     clearTimeout(record.cancelTimer)
     delete record.cancelTimer
-    delete record.input
     record.state = record.state === 'cancelling' ? 'cancelled' : outcome
     if (record.state === 'failed') record.error = typeof detail === 'string' ? detail : '执行失败。'
     if (record.state === 'succeeded') record.result = detail
@@ -44,7 +42,7 @@ function ownedTask(pluginId: string, taskId: string) {
     return task
 }
 
-export function startTask(pluginId: string, type: string, input: unknown): { taskId: string } {
+export function startTask(pluginId: string, type: string): { taskId: string } {
     if ([...tasks.values()].some(item => item.pluginId === pluginId && item.type === type && item.finishedAt === undefined)) {
         throw new Error('已有同类任务在执行，先取消或等待完成。')
     }
@@ -52,30 +50,19 @@ export function startTask(pluginId: string, type: string, input: unknown): { tas
         taskId: randomUUID(),
         pluginId,
         type,
-        state: 'queued',
+        state: 'running',
+        startedAt: Date.now(),
         createdAt: Date.now(),
-        events: [],
-        input
+        events: []
     }
     tasks.set(record.taskId, record)
-    pushEvent(record, '等待插件工作页领取')
+    pushEvent(record, '插件后台开始执行')
     return {taskId: record.taskId}
-}
-
-export function takeTask(pluginId: string): { taskId: string; type: string; input: unknown } | null {
-    const task = [...tasks.values()].find(item => item.pluginId === pluginId && item.state === 'queued')
-    if (!task) return null
-    task.state = 'running'
-    task.startedAt = Date.now()
-    pushEvent(task, '插件工作页已领取')
-    const input = task.input
-    delete task.input
-    return {taskId: task.taskId, type: task.type, input}
 }
 
 export function progressTask(pluginId: string, taskId: string, progress: TaskProgress | null | undefined): void {
     const task = ownedTask(pluginId, taskId)
-    if (task.state !== 'running') throw new Error('只能更新已领取并正在运行的任务。')
+    if (task.state !== 'running') throw new Error('只能更新正在执行的任务。')
     if (!progress || !Number.isFinite(progress.step) || !Number.isFinite(progress.total) ||
         progress.step < 0 || progress.total < progress.step ||
         (progress.label !== undefined && typeof progress.label !== 'string') ||
@@ -88,7 +75,7 @@ export function progressTask(pluginId: string, taskId: string, progress: TaskPro
 export function finishTask(pluginId: string, taskId: string, outcome: { result?: unknown; error?: string }): void {
     const task = ownedTask(pluginId, taskId)
     if (task.finishedAt !== undefined) return
-    if (task.state !== 'running' && task.state !== 'cancelling') throw new Error('请先领取任务。')
+    if (task.state !== 'running' && task.state !== 'cancelling') throw new Error('任务未执行。')
     if (outcome.error !== undefined && (typeof outcome.error !== 'string' || !outcome.error.trim() || outcome.result !== undefined)) {
         throw new Error('任务结果无效。')
     }
@@ -108,8 +95,7 @@ export function getTask(pluginId: string, taskId: string): TaskSnapshot | null {
 export function cancelTask(pluginId: string, taskId: string): { requested: boolean } {
     const task = tasks.get(taskId)
     if (!task || task.pluginId !== pluginId || task.finishedAt !== undefined) return {requested: false}
-    if (task.state === 'queued') settle(task, 'cancelled')
-    else if (task.state !== 'cancelling') {
+    if (task.state !== 'cancelling') {
         task.state = 'cancelling'
         pushEvent(task, '收到取消请求')
         task.cancelTimer = setTimeout(() => {
@@ -134,8 +120,8 @@ export function reconcilePluginTasks(installed: ReadonlyMap<string, boolean>) {
     }
 }
 
-export function closeAllTasks(reason = '应用退出', runningOnly = false) {
+export function closeAllTasks(reason = '应用退出') {
     for (const task of [...tasks.values()]) {
-        if (!runningOnly || task.state !== 'queued') settle(task, 'failed', reason)
+        settle(task, 'failed', reason)
     }
 }

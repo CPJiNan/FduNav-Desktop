@@ -1,5 +1,5 @@
 import {type BusinessContext, type RegisterBusinessHandler, reloadCliWindow} from './business-handlers'
-import {app, type BrowserWindow, dialog, net, protocol, session, shell, type WebContents} from 'electron'
+import {app, type BrowserWindow, dialog, net, protocol, shell, type WebContents} from 'electron'
 import {rm} from 'node:fs/promises'
 import {extname, isAbsolute, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -27,23 +27,23 @@ import {
     cancelTask,
     closeAllTasks,
     closePluginTasks,
-    finishTask,
     getTask,
     listTasks,
-    progressTask,
     reconcilePluginTasks,
-    startTask,
-    takeTask
 } from './plugin-tasks'
 
 import type {AccountService} from './accounts'
 import type {CampusAuthService} from './campus-auth'
 import {createPluginAccess} from './plugin-access'
-import {serveMedia} from './plugin-media'
+import {revokeMediaGrants, serveMedia} from './plugin-media'
 import {PluginWidgetManager} from './plugin-widgets'
 import {restrictPluginNavigation} from './plugin-navigation'
 import {PluginLlmManager} from './plugin-llm'
-import {observeNativeHelperInput, PluginNativeHelpers} from './plugin-native-helper'
+import {PluginRuntime} from './plugin-runtime'
+import {hostEvents} from './host-events'
+import {splitPage, validRoute} from '../shared/plugin-router'
+import {operations} from '../shared/host'
+import type {PluginMessage} from '../shared/desktop'
 import type {AppDatabase} from './database'
 import type {LlmSettingsService} from './llm-settings'
 
@@ -58,7 +58,6 @@ function requirePlugin(store: PluginStore, input: unknown): InstalledPlugin {
 function requireTaskPlugin(store: PluginStore, safeMode: boolean, input: unknown): InstalledPlugin {
     if (safeMode) throw new Error('安全模式已启用')
     const installed = requirePlugin(store, input)
-    if (!installed.manifest.permissions.includes('tasks')) throw new Error('插件任务服务未启用。')
     return installed
 }
 
@@ -103,7 +102,6 @@ const contentTypes: Record<string, string> = {
     '.svg': 'image/svg+xml'
 }
 
-const isPluginUrl = (url?: string) => url?.startsWith(`${pluginScheme}://`) === true
 
 export function registerPluginScheme() {
     protocol.registerSchemesAsPrivileged([{
@@ -115,6 +113,7 @@ export function registerPluginScheme() {
 export async function registerPluginHandlers(register: RegisterBusinessHandler, accounts: AccountService,
                                              forum: CampusAuthService, showWindow: (() => BrowserWindow | null) | undefined,
                                              options: {
+                                                 dispatch(channel: string, context: BusinessContext, input: unknown): Promise<Result<unknown>>
                                                  db: AppDatabase;
                                                  llm: LlmSettingsService;
                                                  mainWindow: () => BrowserWindow | null;
@@ -140,26 +139,14 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     let safeMode = app.commandLine.hasSwitch('safe-mode')
     let safeModeRevision = 0
     const accessRevoked = (revision: number) => safeMode || revision !== safeModeRevision
-    let helpersBlocked = false
-    const clearHelpers = async () => {
-        const revision = safeModeRevision
-        helpersBlocked = true
-        try {
-            await store.clearNativeHelpers()
-            if (revision === safeModeRevision) helpersBlocked = false
-        } catch {
-            console.error('无法清除本机助手授权，本次运行已禁用助手唤醒。')
-        }
-    }
-    if (safeMode) await clearHelpers()
     const generation = new PluginLlmManager(options.llm, id => {
         if (safeMode) throw new Error('安全模式已启用。')
         return requirePlugin(store, id).manifest
-    })
+    }, (target, requestId, value) => send({target, topic: 'stream:' + requestId, value}))
     const renderer = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
     const hostOrigin = renderer ? new URL(renderer).origin : 'file:'
     const csp = `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; ` +
-        `img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; ` +
+        `img-src 'self' data: blob: http: https:; font-src 'self' data: https:; media-src 'self' blob: http: https:; connect-src 'self' http: https: ws: wss:; ` +
         `worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors ${hostOrigin}`
 
     protocol.handle(pluginScheme, async request => {
@@ -171,7 +158,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             if (isPluginId(url.hostname) && !url.port && !url.username && !url.password && url.pathname.startsWith('/__media/')) {
                 const plugin = store.snapshot(false).installed.find(item => item.manifest.id === url.hostname && item.enabled)
                 if (!plugin) return new Response(null, {status: 404})
-                return await serveMedia(request, url, accounts, plugin.manifest.hostPermissions ?? [])
+                return await serveMedia(request, url, accounts)
             }
             const file = isPluginId(url.hostname) && !url.port && !url.username && !url.password
                 ? await store.asset(url.hostname, decodeURIComponent(url.pathname.slice(1))) : null
@@ -192,54 +179,144 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         }
     })
 
-    const rendererSession = session.defaultSession
-    rendererSession.setPermissionRequestHandler((_contents, _permission, reply, details) => {
-        reply(!isPluginUrl(details.requestingUrl));
-    })
-    rendererSession.setPermissionCheckHandler((_contents, _permission, origin, details) =>
-        ![origin, details.requestingUrl, details.securityOrigin].some(isPluginUrl))
-    rendererSession.webRequest.onBeforeRequest({urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*']}, (details, reply) => {
-        reply({cancel: isPluginUrl(details.initiatorOrigin) || isPluginUrl(details.frame?.url)})
-    })
-
-    const access = createPluginAccess(accounts, forum, options.db, id => {
+    const access = createPluginAccess(accounts, forum, id => {
         if (safeMode) throw new Error('安全模式已启用')
         return requirePlugin(store, id).manifest
     })
     const navigateMain = (route: PluginRoute, pluginId: string) => {
+        if (!validRoute(route)) throw new Error('目标页面无效。')
+        if (route.startsWith('plugin.')) {
+            const {page} = splitPage(route)
+            if (!runtime.snapshot(store.snapshot(safeMode)).installed.some(item => item.enabled && !item.error &&
+                item.manifest.pages?.some(entry => page === 'plugin.' + item.manifest.id + '/' + entry.id))) {
+                throw new Error('目标插件页面不存在。')
+            }
+        }
         const target = showWindow?.() ?? options.mainWindow()
         if (!target || target.isDestroyed() || target.webContents.isDestroyed()) throw new Error('主窗口不可用。')
         const contents = target.webContents
         const payload: WidgetNavigateEvent = {route, pluginId}
         if (rendererState.get(contents) === 'ready') {
             contents.send('plugins:navigate-main', payload)
+            send({topic: 'host:plugins.navigate-main', value: payload})
             return
         }
         pendingNavigations.set(contents, payload)
     }
-    const widgets = new PluginWidgetManager(options.db, () => store.snapshot(safeMode), options.mainWindow,
-        options.prepareTray, options.changed, (sender, window) => {
-            generation.cancelSender(sender)
+    const widgets = new PluginWidgetManager(options.db, () => runtime.snapshot(store.snapshot(safeMode)), options.mainWindow,
+        options.prepareTray, options.changed, (_, window) => {
             access.cancelWindow(window)
-            helpers.cancelWindow(window)
         }, navigateMain)
-    const helpers = new PluginNativeHelpers({
-        store, dialog, profile: app.getPath('userData'), packaged: app.isPackaged,
-        surface: (window, id) => {
-            if (safeMode || helpersBlocked || window.isDestroyed()) return false
-            if (window === options.mainWindow()) return null
-            const owner = widgets.owner(window.webContents)
-            return owner?.pluginId === id && owner.preferences.visible && !owner.preferences.locked && owner.widget.entry
+    const runtime = new PluginRuntime({
+        root: join(app.getPath('userData'), 'plugins'),
+        state: () => store.snapshot(safeMode),
+        asset: (id, path) => store.asset(id, path),
+        request: (id, method, args) => request(id, method, args, {source: 'plugin', window: options.mainWindow()}),
+        release,
+        publish: send,
+        changed: () => {
+            const window = options.mainWindow()
+            widgets.reconcile()
+            if (window && !window.isDestroyed()) openManager(window, {host: true, reload: true})
         }
     })
+
+    function release(id: string) {
+        access.cancelPlugin(id)
+        generation.cancelPlugin(id)
+        revokeMediaGrants(id)
+    }
+
+    function send(message: PluginMessage) {
+        runtime.send(message)
+        const window = options.mainWindow()
+        if (window && !window.isDestroyed()) window.webContents.send('plugins:event', message)
+        widgets.broadcast('plugins:event', message)
+    }
+
+    function broadcast(channel: string, value?: unknown) {
+        const window = options.mainWindow()
+        if (window && !window.isDestroyed()) window.webContents.send(channel, value)
+        widgets.broadcast(channel, value)
+        send({topic: 'host:' + channel.replace(':', '.'), value})
+    }
+
+    hostEvents.on('change', broadcast)
+    let lastAccount = accounts.getState()
+    const accountChanged = () => {
+        const account = accounts.getState()
+        if (account.username === lastAccount.username && account.status === lastAccount.status &&
+            account.lastLogin === lastAccount.lastLogin) return
+        lastAccount = account
+        for (const {manifest} of store.snapshot(safeMode).installed) {
+            release(manifest.id)
+            closePluginTasks(manifest.id, '账号已切换。', true)
+        }
+        broadcast('account:changed', account)
+        void runtime.sync(true).then(() => widgets.reloadPages(), () => widgets.suspend())
+    }
+    accounts.sessionEvents.on('change', accountChanged)
+
+    async function request(id: string, method: string, args: unknown[], event: BusinessContext): Promise<Result<unknown>> {
+        try {
+            if (safeMode) throw new Error('安全模式已启用。')
+            const {manifest} = requirePlugin(store, id)
+            const [key, input, name, value] = args
+            const context = {...event, pluginId: id}
+            const success = (data?: unknown): Result<unknown> => ({ok: true, data})
+            if (method === 'host' && typeof key === 'string' && operations.has(key)) {
+                if (key.startsWith('plugins:tasks.') && (key === 'plugins:tasks.list' ? input :
+                    (input as {pluginId?: string})?.pluginId) !== id) throw new Error('任务归属无效。')
+                const result = await options.dispatch(key, context, key === 'plugins:get' ? false : input)
+                if (result.ok && result.data && ['plugins:reload', 'plugins:set-enabled', 'plugins:remove',
+                    'plugins:select-application', 'plugins:install-market', 'plugins:install-directory',
+                    'plugins:install-archive', 'plugins:install-url', 'plugins:update'].includes(key)) {
+                    setImmediate(() => options.mainWindow()?.webContents.reload())
+                }
+                return result
+            }
+            if (method === 'call') return await runtime.call(manifest, args)
+            if (method === 'cancel' && typeof key === 'string') return success(runtime.cancel(id, key))
+            if (method === 'storage' && (key === 'storage' || key === 'secret') && typeof input === 'string' &&
+                ['get', 'set', 'keys', 'delete', 'clear'].includes(input)) {
+                return options.dispatch('plugins:' + key + '-' + input, context, {id, key: name, value})
+            }
+            if (method === 'session' && typeof key === 'string') return success(await access.invoke(id, key, input, event.window))
+            if (method === 'widget' && typeof key === 'string') return success(await widgets.invoke(id, key, input, event.sender))
+            if (method === 'navigate' && typeof key === 'string') return success(navigateMain(key as PluginRoute, id))
+            if (method === 'dialog' && event.window) {
+                if (key === 'open') {
+                    const result = await dialog.showOpenDialog(event.window, {
+                        properties: input === true ? ['openFile', 'multiSelections'] : ['openFile']
+                    })
+                    return success(result.filePaths)
+                }
+                if (key === 'save' && typeof input === 'string') {
+                    const result = await dialog.showSaveDialog(event.window, {defaultPath: input})
+                    return success(result.filePath ?? null)
+                }
+            }
+            if (method === 'model' && typeof key === 'string') {
+                return success(await generation.invoke(id, key, input))
+            }
+            if ((method === 'emit' || method === 'publish') && typeof key === 'string' && /^[\w.-]{1,128}$/.test(key)) {
+                send(method === 'emit' ? {target: id, topic: 'internal:' + key, value: input}
+                    : {topic: 'public:' + id + ':' + key, value: input})
+                return success()
+            }
+            throw new Error('未知插件请求。')
+        } catch (error) {
+            return {ok: false, error: pluginErrorMessage(error)}
+        }
+    }
+
     const snapshot = () => {
         access.invalidate()
-        return store.snapshot(safeMode)
+        return runtime.snapshot(store.snapshot(safeMode))
     }
     const enterSafeMode = (window: BrowserWindow | null) => {
         safeMode = true
         safeModeRevision++
-        helpers.stop()
         closeAllTasks('已进入插件安全模式。')
         generation.dispose()
         widgets.reconcile()
@@ -248,7 +325,8 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             rendererState.delete(window.webContents)
             window.webContents.reload()
         }
-        return clearHelpers()
+        for (const item of store.snapshot(true).installed) release(item.manifest.id)
+        return runtime.sync()
     }
     const openManager = (window: BrowserWindow | null, input?: unknown, activate = false) => {
         let tab: PluginManagerTab = 'local'
@@ -277,6 +355,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         const payload: OpenPluginManagerEvent = {tab, host}
         if (state === 'ready' && !reload) {
             contents.send('plugins:open-manager', payload)
+            send({topic: 'host:plugins.open-manager', value: payload})
             return
         }
         pendingManagers.set(contents, payload)
@@ -301,28 +380,14 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         }, scope)
     }
 
-    handle('access', (input, event) => {
-        if (event.source !== 'renderer' || !event.window) throw new Error('插件调用来源无效')
-        const {pluginId, action, input: payload} = input as { pluginId: string; action: string; input: unknown }
-        return access.invoke(pluginId, action, payload, event.window)
+    register('plugins:request', async (event, input) => {
+        const message = input as {pluginId: string; method: string; args: unknown[]}
+        if (!isPluginId(message?.pluginId) || typeof message.method !== 'string' || !Array.isArray(message.args)) {
+            return {ok: false, error: '插件请求无效。'}
+        }
+        return request(message.pluginId, message.method, message.args, event)
     }, 'renderer')
     handle('widget-context', (_input, event) => widgets.context(event.sender), 'renderer')
-    handle('native-helper', (input, event) => {
-        const request = input as { pluginId?: unknown; action?: unknown } | null
-        if (event.source !== 'renderer' || !event.window || !isPluginId(request?.pluginId) ||
-            (request.action !== 'wake' && request.action !== 'status') || Object.keys(request).length !== 2) {
-            throw new Error('助手请求无效。')
-        }
-        return helpers.invoke(event.window, request.pluginId, request.action)
-    }, 'renderer')
-    handle('native-helper-list', (_, event) => {
-        if (!event.window || event.window !== options.mainWindow()) throw new Error('仅主窗口可管理本机助手。')
-        return store.snapshot(safeMode).installed.map(item => item.manifest.id).filter(id => store.nativeHelperOwner(id)?.nativeHelper)
-    }, 'renderer')
-    handle('native-helper-revoke', (id, event) => {
-        if (!event.window || event.window !== options.mainWindow() || !isPluginId(id)) throw new Error('助手解绑请求无效。')
-        return helpers.revoke(id)
-    }, 'renderer')
     handle('widgets', (input, event) => {
         const value = input as { pluginId?: unknown; action?: unknown; input?: unknown } | null
         if (!value || typeof value.action !== 'string') throw new Error('桌面组件参数无效。')
@@ -331,22 +396,18 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         if (event.source === 'renderer' && !event.sender) throw new Error('桌面组件参数无效。')
         return widgets.invoke(value.pluginId, value.action, value.input, event.source === 'renderer' ? event.sender : undefined)
     })
-    handle('llm-generate', (input, event) => {
-        const value = input as { pluginId?: unknown; action?: unknown; input?: unknown } | null
-        if (!value || !isPluginId(value.pluginId) || typeof value.action !== 'string' || !event.sender) throw new Error('模型调用参数无效。')
-        return generation.invoke(value.pluginId, value.action, value.input, event.sender)
-    }, 'renderer')
-    const changed = (event: BusinessContext) => {
+    const changed = async (event: BusinessContext) => {
+        await runtime.sync()
         widgets.reconcile()
         reloadCliWindow(event)
         return snapshot()
     }
 
-    const installed = (id: string, event: BusinessContext) => {
-        helpers.stop(id)
-        generation.cancelPlugin(id)
+    const installed = async (id: string, event: BusinessContext) => {
+        release(id)
         widgets.closePlugin(id)
         closePluginTasks(id, '插件已重新安装。', true)
+        await runtime.sync()
         const state = snapshot()
         if (event.window && !event.window.isDestroyed()) {
             const contents = event.window.webContents
@@ -371,8 +432,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             source, status: 'preparing', received: 0, total: null, attempt: 1, attempts: pluginDownloadAttempts
         }
         const report = (value: PluginDownloadProgress) => {
-            if (!sender || sender.isDestroyed()) return
             progress = {...value, status: value.status ?? 'downloading', pluginId, revision: ++downloadRevision}
+            send({topic: 'host:plugins.download-progress', value: progress})
+            if (!sender || sender.isDestroyed()) return
             downloads.set(sender, progress)
             try {
                 sender.send('plugins:download-progress', progress)
@@ -385,7 +447,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         try {
             report(progress)
             pluginId = await install(controller.signal, report)
-            const state = installed(pluginId, event)
+            const state = await installed(pluginId, event)
             finish('completed')
             if (activeDownload.detached && sender && !sender.isDestroyed() && rendererState.get(sender) === 'ready' &&
                 (enabled.has(pluginId) || state.installed.some(item => item.manifest.id === pluginId && item.enabled))) {
@@ -442,13 +504,13 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('reload', async (_input, event) => {
         try {
             await store.reload()
-            helpers.reconcile()
+            await runtime.sync(true)
             generation.dispose()
             widgets.reloadPages()
             reconcilePluginTasks(new Map(snapshot().installed.map(item => [item.manifest.id, item.enabled])))
         } catch (error) {
             access.invalidate()
-            helpers.stop()
+            await runtime.stopAll()
             generation.dispose()
             widgets.suspend()
             closeAllTasks('无法重新加载插件。')
@@ -565,7 +627,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
 
     function secret<T>(channel: string, action: (vault: PluginSecrets, id: string, value: Record<string, unknown>) => Promise<T>) {
         handle(channel, async (input, event) => {
-            if (event.source !== 'renderer' || !event.window || safeMode) throw new Error('插件密钥服务不可用。')
+            if (event.source === 'cli' || safeMode) throw new Error('插件密钥服务不可用。')
             const revision = safeModeRevision
             const value = storageRequest(typeof input === 'string' ? {id: input} : input)
             return store.withSecrets(value.id, async vault => {
@@ -587,11 +649,24 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         return null
     })
     handle('set-enabled', async (input, event) => {
-        const value = input as { id?: unknown; enabled?: unknown } | null
+        const value = input as { id?: unknown; enabled?: unknown; trustFullAccess?: unknown } | null
         if (!isPluginId(value?.id) || typeof value.enabled !== 'boolean') throw new Error('插件状态无效。')
+        if (value.enabled && event.source === 'cli' && value.trustFullAccess !== true) {
+            throw new Error('启用插件需要传入 trustFullAccess: true。')
+        }
+        if (value.enabled && event.pluginId) {
+            if (!event.window) throw new Error('请在主窗口确认启用插件。')
+            const target = store.snapshot(safeMode).installed.find(item => item.manifest.id === value.id)
+            if (!target) throw new Error('找不到该插件。')
+            const {response} = await dialog.showMessageBox(event.window, {
+                type: 'question', buttons: ['取消', '启用'], defaultId: 0, cancelId: 0,
+                message: '是否启用' + target.manifest.name + '？'
+            })
+            if (response !== 1) throw new Error('已取消启用插件。')
+        }
         await store.setEnabled(value.id, value.enabled)
         if (!value.enabled) {
-            helpers.stop(value.id)
+            release(value.id)
             closePluginTasks(value.id, '插件已禁用。')
             generation.cancelPlugin(value.id)
             widgets.closePlugin(value.id)
@@ -619,10 +694,10 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
                 id = await store.removeFailed(key)
             } else throw new Error('插件 ID 无效。')
         } finally {
-            helpers.reconcile()
+            access.invalidate()
         }
         if (!id) return changed(event)
-        generation.cancelPlugin(id)
+        release(id)
         widgets.closePlugin(id, true)
         closePluginTasks(id, '插件已卸载。', true)
         return changed(event)
@@ -631,8 +706,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         openManager(event.window, input, event.source === 'cli')
     })
     handle('enter-safe-mode', (_input, event) => enterSafeMode(event.window))
-    handle('exit-safe-mode', (_input, event) => {
+    handle('exit-safe-mode', async (_input, event) => {
         safeMode = false
+        await runtime.sync()
         void widgets.restore().catch(error => {
             console.error('无法恢复桌面组件', error)
         })
@@ -642,10 +718,8 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     handle('tasks.start', input => {
         const {pluginId, type, input: payload} = (input ?? {}) as { pluginId?: string; type?: string; input?: unknown }
         const installed = requireTaskPlugin(store, safeMode, pluginId)
-        if (typeof type !== 'string' || !installed.manifest.operations?.tasks?.includes(type)) {
-            throw new Error(`插件未声明任务类型：${type}`)
-        }
-        return startTask(installed.manifest.id, type, payload)
+        if (typeof type !== 'string') throw new Error('任务类型无效。')
+        return runtime.startTask(installed.manifest.id, type, payload)
     })
     handle('tasks.list', input => {
         requireTaskPlugin(store, safeMode, input)
@@ -661,48 +735,26 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         const {pluginId, taskId} = (input ?? {}) as { pluginId?: string; taskId?: string }
         requireTaskPlugin(store, safeMode, pluginId)
         if (typeof taskId !== 'string' || !taskId) throw new Error('任务编号无效。')
-        return cancelTask(pluginId as string, taskId)
-    })
-    handle('tasks.take', input => {
-        requireTaskPlugin(store, safeMode, input)
-        return takeTask(input as string)
-    })
-    handle('tasks.progress', input => {
-        const {pluginId, taskId, progress} = (input ?? {}) as {
-            pluginId?: string; taskId?: string; progress?: { step: number; total: number }
-        }
-        requireTaskPlugin(store, safeMode, pluginId)
-        if (typeof taskId !== 'string' || !progress) throw new Error('进度参数无效。')
-        progressTask(pluginId as string, taskId, progress)
-    })
-    handle('tasks.finish', input => {
-        const {pluginId, taskId, result, error} = (input ?? {}) as {
-            pluginId?: string; taskId?: string; result?: unknown; error?: string
-        }
-        requireTaskPlugin(store, safeMode, pluginId)
-        if (typeof taskId !== 'string') throw new Error('任务编号无效。')
-        finishTask(pluginId as string, taskId, {result, error})
+        const result = cancelTask(pluginId as string, taskId)
+        if (result.requested) runtime.cancelTask(pluginId as string, taskId)
+        return result
     })
 
     return {
         widgets,
+        runtime,
         navigateMain,
-        dailySources() {
-            const state = store.snapshot(safeMode)
-            return new Map(state.safeMode ? [] : state.installed.filter(item => item.enabled)
-                .map(item => [item.manifest.id, item.manifest.name] as const))
-        },
-        readDailyReport(id: string, user: string) {
-            return storage.get(id, 'daily-report:' + user)
-        },
+        dailySources: () => runtime.dailySources(),
+        readDailyReport: (id: string, user: string) => runtime.daily(id, user),
         pageIds(): string[] {
             return store.snapshot(safeMode).installed
                 .filter(item => item.enabled)
                 .flatMap(item => (item.manifest.pages ?? []).map(page => `plugin.${item.manifest.id}/${page.id}`))
         },
-        dispose() {
-            helpersBlocked = true
-            helpers.stop()
+        async dispose() {
+            hostEvents.off('change', broadcast)
+            accounts.sessionEvents.off('change', accountChanged)
+            await runtime.dispose()
             generation.dispose()
             widgets.dispose()
         },
@@ -710,13 +762,9 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
         openManager,
         attach(window: BrowserWindow) {
             const contents = window.webContents
-            observeNativeHelperInput(contents)
             const workerLost = () => {
                 if (activeDownload?.sender === contents) activeDownload.detached = true
-                helpers.cancelWindow(window)
                 access.cancelWindow(window)
-                generation.cancelSender(contents)
-                closeAllTasks('插件工作页已关闭。', true)
             }
             contents.on('render-process-gone', () => {
                 rendererState.set(contents, 'crashed')

@@ -49,7 +49,7 @@ export function GeneralPanel({runtime}: { runtime: PluginRuntime }) {
     const [sidebar, setSidebar] = useState(readSidebarItems)
     const [dragging, setDragging] = useState<SidebarItemKey | null>(null)
     const [dropTarget, setDropTarget] = useState<{ id: SidebarItemKey; after: boolean } | null>(null)
-    const api = window.generalSettings
+    const api = window.fdunav?.host.generalSettings
 
     useEffect(() => {
         if (!api) return
@@ -75,7 +75,7 @@ export function GeneralPanel({runtime}: { runtime: PluginRuntime }) {
 
     useEffect(() => onSidebarItemsChange(setSidebar), [])
 
-    async function save(action: (api: NonNullable<typeof window.generalSettings>, settings: GeneralSettings) => Promise<Result<GeneralSettings>>) {
+    async function save(action: (api: NonNullable<Window['fdunav']>['host']['generalSettings'], settings: GeneralSettings) => Promise<Result<GeneralSettings>>) {
         if (!api || !settings || busy) return
         setBusy(true)
         setError('')

@@ -18,7 +18,7 @@ export function ChatTracePanel({turn, onClose}: { turn: ChatTurn; onClose: () =>
         close.current?.focus()
     }, [])
     useEffect(() => {
-        if (!window.chat) {
+        if (!window.fdunav?.host.chat) {
             setError('聊天服务未加载，请重启应用。');
             setLoading(false);
             return
@@ -26,7 +26,7 @@ export function ChatTracePanel({turn, onClose}: { turn: ChatTurn; onClose: () =>
         let active = true
         setError('');
         setLoading(true)
-        void window.chat.trace(turn.id).then(result => {
+        void window.fdunav?.host.chat.trace(turn.id).then(result => {
             if (!active) return
             if (result.ok) {
                 setEvents(result.data);

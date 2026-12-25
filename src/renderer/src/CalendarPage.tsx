@@ -49,7 +49,7 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
 
     const loadTimetable = useCallback(async (refresh = false, semesterId?: string, showSemesterStart = false) => {
         if (pending.current) return
-        if (!window.timetable) {
+        if (!window.fdunav?.host.timetable) {
             setError('请在桌面应用中获取课表。');
             return
         }
@@ -58,7 +58,7 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
         setBusy(true)
         setError('')
         try {
-            const result = await window.timetable.get({refresh, semesterId})
+            const result = await window.fdunav?.host.timetable.get({refresh, semesterId})
             if (id !== requestId.current) return
             if (!result.ok) setError(result.error)
             else {
@@ -77,7 +77,7 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
     }, [])
 
     const loadEvents = useCallback(async () => {
-        if (!window.calendar) {
+        if (!window.fdunav?.host.calendar) {
             setEventError('日程服务未加载，请重启应用。');
             return
         }
@@ -85,7 +85,7 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
         setEventsLoading(true)
         setEventError('')
         try {
-            const [result, tasks] = await Promise.all([window.calendar.list(), window.todos?.list()])
+            const [result, tasks] = await Promise.all([window.fdunav?.host.calendar.list(), window.fdunav?.host.todos?.list()])
             if (id !== eventRequestId.current) return
             if (result.ok) setEvents(result.data)
             else setEventError(result.error)
@@ -98,14 +98,14 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
         }
     }, [])
 
-    useEffect(() => window.calendar?.onChanged(() => {
+    useEffect(() => window.fdunav?.host.calendar?.onChanged(() => {
         void loadEvents()
     }), [loadEvents])
 
     const syncExams = useCallback(async (reportError = false) => {
-        if (!window.calendar) return
+        if (!window.fdunav?.host.calendar) return
         try {
-            const result = await window.calendar.syncExams()
+            const result = await window.fdunav?.host.calendar.syncExams()
             if (!result.ok) {
                 if (reportError) setEventError(result.error)
                 return
@@ -158,13 +158,13 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
     }, [todayJump])
 
     async function changeStartDate(value: string) {
-        if (!window.timetable || pending.current || !value) return
+        if (!window.fdunav?.host.timetable || pending.current || !value) return
         pending.current = true
         const id = ++requestId.current
         setBusy(true)
         setError('')
         try {
-            const result = await window.timetable.setStartDate(value)
+            const result = await window.fdunav?.host.timetable.setStartDate(value)
             if (id !== requestId.current) return
             if (!result.ok) setError(result.error)
             else {
@@ -214,11 +214,11 @@ export function CalendarPage({initialView = 'week'}: { initialView?: CalendarVie
     }
 
     async function updateTodo(remove: boolean) {
-        if (!draft?.id || !window.todos || todoBusy) return
+        if (!draft?.id || !window.fdunav?.host.todos || todoBusy) return
         setTodoBusy(true)
         setTodoError('')
         try {
-            const result = remove ? await window.todos.remove(draft.id) : await window.todos.save(draft)
+            const result = remove ? await window.fdunav?.host.todos.remove(draft.id) : await window.fdunav?.host.todos.save(draft)
             if (!result.ok) {
                 setTodoError(result.error)
                 return

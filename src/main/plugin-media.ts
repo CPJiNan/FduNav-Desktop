@@ -50,7 +50,7 @@ function clampRange(value: string | null) {
     return 'bytes=' + start + '-' + Math.min(end, start + rangeLimit - 1)
 }
 
-export function serveMedia(request: Request, url: URL, accounts: AccountService, hosts: string[]): Promise<Response> {
+export function serveMedia(request: Request, url: URL, accounts: AccountService): Promise<Response> {
     const token = url.pathname.slice('/__media/'.length)
     const grant = grants.get(token)
     if (!grant || grant.pluginId !== url.hostname || grant.expires <= Date.now()) {
@@ -74,7 +74,7 @@ export function serveMedia(request: Request, url: URL, accounts: AccountService,
                 if ([301, 302, 303, 307, 308].includes(status) && response.headers.location && redirects < 3) {
                     response.resume()
                     try {
-                        fetchMedia(redirectTarget(target, response.headers.location, hosts, 'GET', Boolean(grant.auth)), redirects + 1)
+                        fetchMedia(redirectTarget(target, response.headers.location, [target.origin], 'GET', Boolean(grant.auth)), redirects + 1)
                     } catch {
                         done(new Response(null, {status: 502}))
                     }

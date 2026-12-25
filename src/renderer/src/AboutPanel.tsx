@@ -13,11 +13,11 @@ export function AboutPanel() {
     const [checking, setChecking] = useState(false)
     const [update, setUpdate] = useState<AppUpdate | undefined>(lastUpdate)
     const [revision, setRevision] = useState(lastRevision)
-    const updates = window.appUpdates
+    const updates = window.fdunav?.host.app
 
     useEffect(() => {
         let active = true
-        void window.appInfo?.get().then(result => {
+        void updates?.get().then(result => {
             if (!active) return
             if (result.ok) setInfo(result.data)
             else setError(result.error)
@@ -59,11 +59,11 @@ export function AboutPanel() {
     }
 
     async function openRepository() {
-        if (!window.appInfo || opening) return
+        if (!updates || opening) return
         setOpening(true)
         setError('')
         try {
-            const result = await window.appInfo.openRepository()
+            const result = await updates.openRepository()
             if (!result.ok) setError(result.error)
         } catch {
             setError('无法打开 GitHub 仓库。')

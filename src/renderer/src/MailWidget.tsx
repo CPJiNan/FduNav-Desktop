@@ -41,7 +41,7 @@ export function MailWidget({refreshVersion, onOpenMail, onOpenMailbox}: {
     const pending = useRef(false)
     const queuedRefresh = useRef(false)
     const previousVersion = useRef(refreshVersion)
-    const api = window.mail
+    const api = window.fdunav?.host.mail
 
     const load = useCallback(async function load(force = false) {
         if (pending.current) {

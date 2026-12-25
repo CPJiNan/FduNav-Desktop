@@ -51,7 +51,7 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
 
     async function persist() {
         const snapshot = current.current
-        const mail = window.mail
+        const mail = window.fdunav?.host.mail
         if (discarded.current || !mail || savedVersion.current === snapshot.version || (!hasContent(snapshot.draft) && savedVersion.current < 0)) return
         let failure: Error | undefined
         queue.current = queue.current.catch(() => {
@@ -101,14 +101,14 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
     }
 
     async function discard() {
-        if (!window.mail || discarded.current) return
+        if (!window.fdunav?.host.mail || discarded.current) return
         discarded.current = true
         setClosing(true);
         setDiscarding(false)
         try {
             await queue.current.catch(() => {
             })
-            const result = await window.mail.deleteDraft(draft.id)
+            const result = await window.fdunav?.host.mail.deleteDraft(draft.id)
             if (!result.ok) throw new Error(result.error)
             onDraftChange();
             onClose()
@@ -120,12 +120,12 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
     }
 
     async function release() {
-        if (!window.mail || sending || closing) return
+        if (!window.fdunav?.host.mail || sending || closing) return
         setClosing(true);
         setResolving(false);
         setError('')
         try {
-            const result = await window.mail.releaseDraft(draft.id)
+            const result = await window.fdunav?.host.mail.releaseDraft(draft.id)
             if (!result.ok) throw new Error(result.error)
             setDraft(result.data);
             current.current.draft = result.data;
@@ -173,7 +173,7 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
     }
 
     async function syncSendState() {
-        const result = await window.mail?.draft(current.current.draft.id)
+        const result = await window.fdunav?.host.mail?.draft(current.current.draft.id)
         if (!mounted.current || !result?.ok || !result.data.sendState) return false
         setDraft(result.data);
         current.current.draft = result.data;
@@ -185,7 +185,7 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
     }
 
     async function send(confirmed = false) {
-        if (!window.mail || sending || closing || adding || unknown) return
+        if (!window.fdunav?.host.mail || sending || closing || adding || unknown) return
         if (!sender?.smtp) {
             setError('这个账号尚未配置发信服务器，请在邮箱设置中补充 SMTP。');
             return
@@ -210,7 +210,7 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
         try {
             await persist();
             await queue.current
-            const result = await window.mail.send({draft: current.current.draft, requestId: requestId.current})
+            const result = await window.fdunav?.host.mail.send({draft: current.current.draft, requestId: requestId.current})
             if (!mounted.current) return
             if (!result.ok) {
                 await syncSendState();

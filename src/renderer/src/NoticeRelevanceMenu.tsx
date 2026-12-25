@@ -42,13 +42,13 @@ export function NoticeRelevanceMenu({notice, relevance, onChanged}: {
     }, [open, value])
 
     async function choose(choice: NoticeRelevanceChoice) {
-        if (saving || !window.notices) return
+        if (saving || !window.fdunav?.host.notices) return
         setSaving(true)
         setError('')
         setOpen(false)
         trigger.current?.focus()
         try {
-            const result = await window.notices.setRelevance(notice, choice)
+            const result = await window.fdunav?.host.notices.setRelevance(notice, choice)
             if (!active.current) return
             if (result.ok) onChanged(result.data)
             else setError(result.error)
@@ -73,12 +73,12 @@ export function NoticeRelevanceMenu({notice, relevance, onChanged}: {
                 }}>
         <button ref={trigger} type="button" className="text-button notice-relevance-trigger"
                 aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
-                aria-disabled={saving || !window.notices} aria-busy={saving}
+                aria-disabled={saving || !window.fdunav?.host.notices} aria-busy={saving}
                 onClick={() => {
-                    if (saving || !window.notices) return
+                    if (saving || !window.fdunav?.host.notices) return
                     setOpen(current => !current)
                 }} onKeyDown={event => {
-            if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !saving && window.notices) {
+            if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !saving && window.fdunav?.host.notices) {
                 event.preventDefault()
                 setOpen(true)
             }

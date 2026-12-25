@@ -28,7 +28,7 @@ function ReadmeDialog({document, close}: { document: PluginReadme; close: () => 
         if (!url) return <>{children}</>
         return <a href={url} onClick={event => {
             event.preventDefault()
-            void window.plugins?.openLink(url).then(result => {
+            void window.fdunav?.host.plugins?.openLink(url).then(result => {
                 if (!result.ok) setError(result.error)
             }).catch(() => {
                 setError('无法打开文档链接。');
@@ -68,7 +68,7 @@ export function PluginReadmes({initialIds, children}: { initialIds: string[]; ch
     const [document, setDocument] = useState<PluginReadme | null>(null)
     const next = queue.at(0)
     useEffect(() => {
-        const api = window.plugins
+        const api = window.fdunav?.host.plugins
         if (!next || !api) return
         let active = true
         void api.readme(next.id).then(result => {

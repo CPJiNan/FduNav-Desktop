@@ -36,7 +36,10 @@ function appBuild(): AppBuild {
 }
 
 export default defineConfig({
-    main: {define: {__FDUNAV_BUILD__: JSON.stringify(appBuild())}},
+    main: {
+        define: {__FDUNAV_BUILD__: JSON.stringify(appBuild())},
+        build: {rollupOptions: {input: {index: 'src/main/index.ts', 'plugin-worker': 'src/main/plugin-worker.ts'}}}
+    },
     preload: {},
     renderer: {
         plugins: [react()]

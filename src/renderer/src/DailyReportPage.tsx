@@ -57,7 +57,7 @@ export function DailySettingsPanel() {
     const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
     const [saving, setSaving] = useState(false)
     const saved = useRef<DailySettings | null>(null), request = useRef(0), submitting = useRef(false)
-    const mounted = useRef(false), api = window.dailyReport
+    const mounted = useRef(false), api = window.fdunav?.host.dailyReport
     const refresh = useCallback(async () => {
         const seq = ++request.current
         try {
@@ -214,7 +214,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     const [selected, select] = useState<DailyItem | null>(null)
     const [highlightedId, setHighlightedId] = useState('')
     const [dates, setDates] = useState<string[]>([])
-    const request = useRef(0), selectedDate = useRef(''), mounted = useRef(false), api = window.dailyReport
+    const request = useRef(0), selectedDate = useRef(''), mounted = useRef(false), api = window.fdunav?.host.dailyReport
     const highlightTimer = useRef<number | undefined>(undefined)
     const [loadError, setLoadError] = useState('')
 
@@ -385,7 +385,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                                      aria-label={`${completed ? '标记为待完成' : '标记为已完成'}：${i.title}`}
                                      title={completed ? '标记为待完成' : '标记为已完成'}
                                      onClick={() => void act(async () => {
-                                         unwrap(await window.todos?.save({...todo, completed: !completed}))
+                                         unwrap(await window.fdunav?.host.todos?.save({...todo, completed: !completed}))
                                      })}>
                         <Icon name="check"/>
                     </button>}
@@ -426,8 +426,8 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     {i.citations.map((c, n) => c.notice || c.mailId ? <button key={n} type="button"
                                                                               className="daily-action-btn"
                                                                               onClick={() => void act(async () => {
-                                                                                  if (c.notice) unwrap(await window.notices?.openSource(c.notice))
-                                                                                  if (c.mailId) onMail(unwrap(await window.mail?.message({
+                                                                                  if (c.notice) unwrap(await window.fdunav?.host.notices?.openSource(c.notice))
+                                                                                  if (c.mailId) onMail(unwrap(await window.fdunav?.host.mail?.message({
                                                                                       id: c.mailId,
                                                                                       markRead: false
                                                                                   })))
@@ -436,7 +436,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     </button> : null)}
                     {todo?.elearning && <button type="button" className="daily-action-btn"
                                                 onClick={() => void act(async () => {
-                                                    unwrap(await window.todos?.openElearning(todo.id))
+                                                    unwrap(await window.fdunav?.host.todos?.openElearning(todo.id))
                                                 })}>
                         <Icon name="external"/>查看作业
                     </button>}
@@ -468,7 +468,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                 kind: 'todo',
                 draft: value
             }))
-            else unwrap(await window.todos?.save(value))
+            else unwrap(await window.fdunav?.host.todos?.save(value))
             close()
         } catch (e) {
             setDialogError(message(e))

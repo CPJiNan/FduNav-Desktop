@@ -5,12 +5,10 @@ import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
 import {Readable} from 'node:stream'
 import {ResponseCollector} from './plugin-capture'
-import type {BrowserOptions, CaptureOptions, ExternalRequest, PluginAccess} from '../shared/plugin-access'
+import type {BrowserOptions, CaptureOptions, ExternalRequest, SessionResponse as BrowserResponse} from '../shared/plugin-access'
 import type {AccountService} from './accounts'
 import {cookieOriginAllowed} from './plugin-hosts'
 import {limitedBody, withinDeadline} from './plugin-network'
-
-type BrowserResponse = Awaited<ReturnType<PluginAccess['net']['fetch']>>
 
 function fitInteractionWindow(win: BrowserWindow) {
     if (win.isMaximized() || win.isFullScreen()) return

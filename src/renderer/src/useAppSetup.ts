@@ -7,7 +7,7 @@ import type {PluginRuntime} from './plugins/runtime'
 export type AppSetup = ReturnType<typeof useAppSetup>
 
 export function useAppSetup(runtime: PluginRuntime) {
-    const [account, updateAccount] = useState<AccountState | null | undefined>(window.accounts ? undefined : null)
+    const [account, updateAccount] = useState<AccountState | null | undefined>(window.fdunav?.host.accounts ? undefined : null)
     const [preferences, setPreferences] = useState<MessagePreferences | null>()
     const setAccount = useCallback((value: AccountState) => {
         updateAccount(value)
@@ -16,7 +16,7 @@ export function useAppSetup(runtime: PluginRuntime) {
 
     useEffect(() => {
         let active = true
-        void window.accounts?.getState().then(result => {
+        void window.fdunav?.host.accounts?.getState().then(result => {
             if (active) updateAccount(current => current === undefined && result.ok ? result.data : current ?? null)
         }).catch(() => {
             if (active) updateAccount(current => current ?? null)
@@ -28,7 +28,7 @@ export function useAppSetup(runtime: PluginRuntime) {
 
     useEffect(() => {
         if (account?.status !== 'signed-in') return
-        const api = window.messagePreferences
+        const api = window.fdunav?.host.messagePreferences
         if (!api) {
             setPreferences(null)
             return
@@ -46,13 +46,13 @@ export function useAppSetup(runtime: PluginRuntime) {
         }
     }, [account])
 
-    useEffect(() => runtime.onServiceChange(change => {
-        if (change.type === 'account') setAccount(change.value)
-        else setPreferences(change.value)
+    useEffect(() => window.fdunav?.host.accounts.onChanged(account => {
+        runtime.reset()
+        setAccount(account)
     }), [runtime, setAccount])
 
     const loading = account === undefined || (account?.status === 'signed-in' && preferences === undefined)
-    const needsLogin = !!window.accounts && !loading && account?.status !== 'signed-in'
+    const needsLogin = !!window.fdunav?.host.accounts && !loading && account?.status !== 'signed-in'
     const needsPreferences = account?.status === 'signed-in' && !loading && !validateRequiredMessagePreferences(preferences).ok
     const setup: PluginViewState['setup'] = needsLogin ? 'login' : needsPreferences ? 'preferences' : undefined
 
