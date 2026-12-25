@@ -1,9 +1,4 @@
-import type {
-    BrowserOptions,
-    CaptureOptions,
-    ExternalRequest,
-    MediaOpenOptions
-} from '../shared/plugin-access'
+import type {BrowserOptions, CaptureOptions, ExternalRequest, MediaOpenOptions} from '../shared/plugin-access'
 import {randomUUID} from 'node:crypto'
 import {Readable} from 'node:stream'
 import type {BrowserWindow} from 'electron'

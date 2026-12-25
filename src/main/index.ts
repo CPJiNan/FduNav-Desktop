@@ -273,7 +273,14 @@ const ready = app.whenReady().then(async () => {
         plugins = await registerPluginHandlers(register, accounts, research.campus, () => {
             showMainWindow()
             return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
-        }, {db: database, llm, dispatch: business.dispatch, mainWindow: () => mainWindow, prepareTray: ensureTray, changed: updateTrayMenu})
+        }, {
+            db: database,
+            llm,
+            dispatch: business.dispatch,
+            mainWindow: () => mainWindow,
+            prepareTray: ensureTray,
+            changed: updateTrayMenu
+        })
         const notices = registerNoticeHandlers(database, accounts, llm, register, showMainWindow)
         const mail = registerMailHandlers(database, accounts, register)
         registerDailyReport(database, accounts, llm, register, {

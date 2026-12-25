@@ -213,14 +213,14 @@ export const hostChannels = {
         enterSafeMode: 'plugins:enter-safe-mode',
         exitSafeMode: 'plugins:exit-safe-mode',
     },
-} as const satisfies {[S in keyof PluginServices]: Record<keyof PluginServices[S], string>}
+} as const satisfies { [S in keyof PluginServices]: Record<keyof PluginServices[S], string> }
 
 type Member = {
     [S in keyof PluginServices]: {
         [K in keyof PluginServices[S] & string as `${S}.${K}`]: PluginServices[S][K]
     }
 }
-type Methods = {[S in keyof Member]: keyof Member[S]}[keyof Member]
+type Methods = { [S in keyof Member]: keyof Member[S] }[keyof Member]
 type Method<K extends Methods> = K extends `${infer S extends keyof Member}.${string}`
     ? Extract<Member[S][K & keyof Member[S]], (...args: never[]) => unknown> : never
 
@@ -245,7 +245,7 @@ const pack = {
     'plugins.setEnabled': (id, enabled) => ({id, enabled}),
     'plugins.checkUpdates': force => (force === true),
     'plugins.updatePlugin': (id, version) => ({id, version}),
-} satisfies {[K in Methods]?: (...args: Parameters<Method<K>>) => unknown}
+} satisfies { [K in Methods]?: (...args: Parameters<Method<K>>) => unknown }
 
 const fixedDomains = ['accounts', 'app', 'plugins', 'tasks'] as const
 const fixedMethods = ['research.login', 'research.logout', 'research.save', 'mail.saveAccount', 'mail.testAccount',

@@ -1,7 +1,7 @@
 import {satisfies} from 'semver'
 import type {PluginManifest} from '../shared/plugins'
 
-type Entry = {manifest: PluginManifest; enabled: boolean}
+type Entry = { manifest: PluginManifest; enabled: boolean }
 
 export function dependencyOrder(entries: Entry[], roots?: Set<string>) {
     const active = new Map(entries.filter(item => item.enabled).map(({manifest}) => [manifest.id, manifest]))

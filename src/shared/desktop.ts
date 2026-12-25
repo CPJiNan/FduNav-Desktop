@@ -10,9 +10,12 @@ export interface PluginMessage {
 
 export interface DesktopBridge {
     host: PluginServices
-    startup(): Promise<Result<PluginState>>
     window: WindowControlsAPI
     widgets: PluginWidgetBridge
-    request(input: {pluginId: string; method: string; args: unknown[]}): Promise<Result<unknown>>
+
+    startup(): Promise<Result<PluginState>>
+
+    request(input: { pluginId: string; method: string; args: unknown[] }): Promise<Result<unknown>>
+
     listen(callback: (message: PluginMessage) => void): () => void
 }

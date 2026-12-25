@@ -5,7 +5,12 @@ import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
 import {Readable} from 'node:stream'
 import {ResponseCollector} from './plugin-capture'
-import type {BrowserOptions, CaptureOptions, ExternalRequest, SessionResponse as BrowserResponse} from '../shared/plugin-access'
+import type {
+    BrowserOptions,
+    CaptureOptions,
+    ExternalRequest,
+    SessionResponse as BrowserResponse
+} from '../shared/plugin-access'
 import type {AccountService} from './accounts'
 import {cookieOriginAllowed} from './plugin-hosts'
 import {limitedBody, withinDeadline} from './plugin-network'
@@ -47,7 +52,12 @@ async function readPage(isolated: Session, target: URL, origins: ReadonlySet<str
                 const status = response.statusCode
                 const type = String(response.headers['content-type'] ?? '').split(';')[0].toLowerCase()
                 limitedBody(response).then(bytes => {
-                    resolve({status, ok: status >= 200 && status < 300, headers: {'content-type': type}, body: bytes.toString()})
+                    resolve({
+                        status,
+                        ok: status >= 200 && status < 300,
+                        headers: {'content-type': type},
+                        body: bytes.toString()
+                    })
                 }, reject)
             })
             request.end()
@@ -77,7 +87,7 @@ export async function openBrowser(options: BrowserOptions, hosts: string[], pare
     isolated.on('will-download', event => {
         event.preventDefault();
     })
-    let visible: {win: BrowserWindow; collector: ResponseCollector; page?: string} | undefined
+    let visible: { win: BrowserWindow; collector: ResponseCollector; page?: string } | undefined
     let stopNetwork: (() => void) | undefined
     let cleanup: Promise<void> | undefined
     let waiting: { target: string; resolve: () => void; reject: (error: Error) => void } | undefined

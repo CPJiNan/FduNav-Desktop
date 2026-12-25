@@ -1,4 +1,5 @@
 export type IdentityProvider = 'fudan-uis' | 'campus-forum'
+
 export interface ExternalRequest {
     url: string
     requestId?: string

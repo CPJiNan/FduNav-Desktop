@@ -1,9 +1,9 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
 import {
-    type BuiltinSetting,
     type BuiltinPage,
-    pluginBuiltinPages,
+    type BuiltinSetting,
     isPluginSettingRoute,
+    pluginBuiltinPages,
     type PluginDragRegion,
     type PluginManagerTab,
     type PluginRoute,
@@ -137,7 +137,8 @@ export function ApplicationFrame({
     }
 
     return <>
-        <PluginFrame runtime={runtime} spec={spec} state={{...state, setup: session.setup}} pageActions={actions} pageNavigation={navigation}
+        <PluginFrame runtime={runtime} spec={spec} state={{...state, setup: session.setup}} pageActions={actions}
+                     pageNavigation={navigation}
                      settingsActions={settingsActions} onOpenSettings={onOpenSettings} onError={onError}/>
         {page && available && <div key={page.route}
                                    className={setting ? 'plugin-page-layer plugin-settings-layer' : 'plugin-page-layer'}
@@ -151,7 +152,7 @@ export function ApplicationFrame({
                 : builtin ? <AppWithSetup runtime={runtime} session={session} embeddedPage={builtin}/>
                     : page.route === 'settings.plugins' ? <PluginPanel/>
                         : pageSpec && <PluginFrame runtime={runtime} spec={pageSpec} onNavigate={navigate}
-                                           onOpenSettings={onOpenSettings}/>}
+                                                   onOpenSettings={onOpenSettings}/>}
         </div>}
     </>
 }

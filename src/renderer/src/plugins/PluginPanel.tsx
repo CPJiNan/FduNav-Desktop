@@ -166,6 +166,7 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
     const [restoring, setRestoring] = useState(!!pendingDownload)
     const downloading = !!download && !download.expiresAt
     const busy = working || restoring || downloading
+
     function openWidget(pluginId: string, widgetId: string) {
         if (!api) {
             setError('无法打开桌面组件。')
@@ -625,12 +626,13 @@ export function PluginPanel({startupError, initialTab = 'local', managerSequence
                                                                              disabled={blocked} onClick={() => {
                                         setPendingUpdate(info)
                                     }}>更新</button>}
-                                    {enabled && !plugin.error && manifest.widgets?.map(widget => <button key={widget.id} type="button"
-                                                                                        className="secondary-button"
-                                                                                        disabled={blocked}
-                                                                                        onClick={() => {
-                                                                                            openWidget(manifest.id, widget.id)
-                                                                                        }}>打开{widget.title}</button>)}
+                                    {enabled && !plugin.error && manifest.widgets?.map(widget => <button key={widget.id}
+                                                                                                         type="button"
+                                                                                                         className="secondary-button"
+                                                                                                         disabled={blocked}
+                                                                                                         onClick={() => {
+                                                                                                             openWidget(manifest.id, widget.id)
+                                                                                                         }}>打开{widget.title}</button>)}
                                     {enabled && !plugin.error && manifest.views?.app && !current &&
                                         <button type="button" className="secondary-button" disabled={blocked}
                                                 onClick={() => {

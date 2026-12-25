@@ -2,8 +2,9 @@ type Handler = (method: string, args: unknown[], signal: AbortSignal) => unknown
 type SignalHandler = (name: string, value: unknown) => void
 
 interface PendingRequest {
-    cleanup(): void
     timer: ReturnType<typeof setTimeout>
+
+    cleanup(): void
 
     resolve(value: unknown): void
 
@@ -12,7 +13,9 @@ interface PendingRequest {
 
 export interface Transport {
     listen(receive: (value: unknown) => void, close: () => void): void
+
     postMessage(value: unknown): void
+
     close(): void
 }
 

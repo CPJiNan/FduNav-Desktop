@@ -32,7 +32,12 @@ const connection = new PluginConnection({
     close: () => events.clear()
 }, async (method, [name, input, token], signal) => {
     if (method === 'start') {
-        const {manifest, entry, directory, data} = name as {manifest: PluginManifest; entry: string; directory: string; data: string}
+        const {manifest, entry, directory, data} = name as {
+            manifest: PluginManifest;
+            entry: string;
+            directory: string;
+            data: string
+        }
         const module = await import(pathToFileURL(entry).href)
         const activate: Activate = module.activate ?? module.default?.activate ?? module.default
         if (typeof activate !== 'function') throw new Error('插件后台缺少 activate。')

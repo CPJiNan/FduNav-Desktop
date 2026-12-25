@@ -13,7 +13,7 @@ import type {TaskProgress} from '../shared/plugin-tasks'
 import type {PluginMessage} from '../shared/desktop'
 
 type Original = (input: unknown) => Promise<Result<unknown>>
-type Registration = {overrides: string[]; tasks: string[]; daily: boolean}
+type Registration = { overrides: string[]; tasks: string[]; daily: boolean }
 type Backend = {
     process: UtilityProcess
     connection: PluginConnection
@@ -86,85 +86,6 @@ export class PluginRuntime {
         })
         this.queue = update.catch(() => undefined)
         return update
-    }
-
-    private async start(manifest: PluginManifest) {
-        const {id, main} = manifest
-        const entry = main && await this.options.asset(id, main)
-        if (!entry) throw new Error('后台入口不可用。')
-        const data = join(this.options.root, 'data', id)
-        await mkdir(data, {recursive: true})
-        if (this.disposed || this.options.state().safeMode) return
-        const directory = entry.slice(0, -main.length)
-        const child = utilityProcess.fork(join(__dirname, 'plugin-worker.js'), [], {
-            serviceName: manifest.name, cwd: directory, stdio: 'ignore'
-        })
-        const originals = new Map<string, Original>()
-        const running = new Map<string, AbortController>()
-        const connection = new PluginConnection({
-            listen: receive => child.on('message', receive),
-            postMessage: message => child.postMessage(message),
-            close: () => child.removeAllListeners('message')
-        }, async (method, args) => {
-            if (this.workers.get(id)?.connection !== connection) throw new Error('后台已退出。')
-            const [token, input] = args
-            if (method === 'original' && typeof token === 'string') {
-                const original = originals.get(token)
-                if (!original) throw new Error('原始调用已结束。')
-                return original(input)
-            }
-            if (method === 'progress' && typeof token === 'string' && running.has(token)) {
-                progressTask(id, token, input as TaskProgress)
-                this.options.publish({target: id, topic: 'host:tasks.progress', value: {taskId: token, progress: input}})
-                return {ok: true, data: undefined}
-            }
-            return this.options.request(id, method, args)
-        }, () => undefined)
-        const worker: Backend = {manifest, process: child, connection, originals, running}
-        this.workers.set(id, worker)
-        child.once('exit', () => {
-            connection.close()
-            if (this.workers.get(id) !== worker) return
-            this.detach(worker)
-            this.failures.set(id, manifest.name + ' 的后台意外退出。')
-            for (const dependent of dependencyOrder(this.options.state().installed)) {
-                if (!Object.keys(dependent.dependencies ?? {}).some(key => this.failures.has(key))) continue
-                this.failures.set(dependent.id, dependent.name + ' 的依赖后台已退出。')
-                const instance = this.workers.get(dependent.id)
-                if (instance) void this.stop(instance)
-            }
-            this.options.changed()
-        })
-        const registration = await connection.request('start', [{manifest, entry, directory, data}], 15000) as Registration
-        if (this.workers.get(id) !== worker) throw new Error('插件后台已停止。')
-        for (const name of registration.overrides) {
-            if (!canOverride(name) || this.overrides.has(name)) throw new Error('不可覆盖或已被覆盖的服务：' + name)
-        }
-        if (!registration.tasks.every(isTaskType)) throw new Error('任务类型无效。')
-        worker.registration = registration
-        for (const name of registration.overrides) this.overrides.set(name, worker)
-    }
-
-    private detach(worker: Backend) {
-        const id = worker.manifest.id
-        this.workers.delete(id)
-        for (const [key, call] of this.calls) if (key.startsWith(id + ':')) call.abort()
-        for (const [key, provider] of this.overrides) if (provider === worker) this.overrides.delete(key)
-        worker.originals.clear()
-        for (const task of worker.running.values()) task.abort()
-        closePluginTasks(id, '插件后台已停止。')
-        this.options.release(id)
-    }
-
-    private async stop(worker: Backend) {
-        this.detach(worker)
-        try {
-            await worker.connection.request('stop', [], 2000)
-        } catch {
-        } finally {
-            worker.connection.close()
-            worker.process.kill()
-        }
     }
 
     async stopAll() {
@@ -244,5 +165,93 @@ export class PluginRuntime {
 
     cancelTask(id: string, taskId: string) {
         this.workers.get(id)?.running.get(taskId)?.abort()
+    }
+
+    private async start(manifest: PluginManifest) {
+        const {id, main} = manifest
+        const entry = main && await this.options.asset(id, main)
+        if (!entry) throw new Error('后台入口不可用。')
+        const data = join(this.options.root, 'data', id)
+        await mkdir(data, {recursive: true})
+        if (this.disposed || this.options.state().safeMode) return
+        const directory = entry.slice(0, -main.length)
+        const child = utilityProcess.fork(join(__dirname, 'plugin-worker.js'), [], {
+            serviceName: manifest.name, cwd: directory, stdio: 'ignore'
+        })
+        const originals = new Map<string, Original>()
+        const running = new Map<string, AbortController>()
+        const connection = new PluginConnection({
+            listen: receive => child.on('message', receive),
+            postMessage: message => child.postMessage(message),
+            close: () => child.removeAllListeners('message')
+        }, async (method, args) => {
+            if (this.workers.get(id)?.connection !== connection) throw new Error('后台已退出。')
+            const [token, input] = args
+            if (method === 'original' && typeof token === 'string') {
+                const original = originals.get(token)
+                if (!original) throw new Error('原始调用已结束。')
+                return original(input)
+            }
+            if (method === 'progress' && typeof token === 'string' && running.has(token)) {
+                progressTask(id, token, input as TaskProgress)
+                this.options.publish({
+                    target: id,
+                    topic: 'host:tasks.progress',
+                    value: {taskId: token, progress: input}
+                })
+                return {ok: true, data: undefined}
+            }
+            return this.options.request(id, method, args)
+        }, () => undefined)
+        const worker: Backend = {manifest, process: child, connection, originals, running}
+        this.workers.set(id, worker)
+        child.once('exit', () => {
+            connection.close()
+            if (this.workers.get(id) !== worker) return
+            this.detach(worker)
+            this.failures.set(id, manifest.name + ' 的后台意外退出。')
+            for (const dependent of dependencyOrder(this.options.state().installed)) {
+                if (!Object.keys(dependent.dependencies ?? {}).some(key => this.failures.has(key))) continue
+                this.failures.set(dependent.id, dependent.name + ' 的依赖后台已退出。')
+                const instance = this.workers.get(dependent.id)
+                if (instance) void this.stop(instance)
+            }
+            this.options.changed()
+        })
+        const registration = await connection.request('start', [{
+            manifest,
+            entry,
+            directory,
+            data
+        }], 15000) as Registration
+        if (this.workers.get(id) !== worker) throw new Error('插件后台已停止。')
+        for (const name of registration.overrides) {
+            if (!canOverride(name) || this.overrides.has(name)) throw new Error('不可覆盖或已被覆盖的服务：' + name)
+        }
+        if (!registration.tasks.every(isTaskType)) throw new Error('任务类型无效。')
+        worker.registration = registration
+        for (const name of registration.overrides) this.overrides.set(name, worker)
+    }
+
+    private detach(worker: Backend) {
+        const id = worker.manifest.id
+        this.workers.delete(id)
+        for (const [key, call] of this.calls) if (key.startsWith(id + ':')) call.abort()
+        for (const [key, provider] of this.overrides) if (provider === worker) this.overrides.delete(key)
+        worker.originals.clear()
+        for (const task of worker.running.values()) task.abort()
+        closePluginTasks(id, '插件后台已停止。')
+        this.options.release(id)
+    }
+
+    private async stop(worker: Backend) {
+        this.detach(worker)
+        try {
+            await worker.connection.request('stop', [], 2000)
+        } catch {
+        } finally {
+            worker.connection.close()
+            worker.process.kill()
+        }
     }
 }

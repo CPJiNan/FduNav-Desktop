@@ -1,7 +1,7 @@
 import type {RegisterBusinessHandler} from './business-handlers'
 import type {AppDatabase} from './database'
 import type {Result} from '../shared/accounts'
-import {type LlmConnectionTest, type LlmSettings, type LlmProfiles, validateLlmSettings} from '../shared/llm'
+import {type LlmConnectionTest, type LlmProfiles, type LlmSettings, validateLlmSettings} from '../shared/llm'
 import {LlmSettingsService} from './llm-settings'
 import {fetchLlmModels, testLlmConnection} from './llm-connection'
 import {secureStorage} from './secure-storage'

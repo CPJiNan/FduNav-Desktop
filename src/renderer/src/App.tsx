@@ -78,8 +78,15 @@ export default function App(props: AppProps) {
 }
 
 export function AppWithSetup({
-                                 runtime, session, embeddedPage, openPlugins = false, pluginTab = 'local', managerRequest,
-                                 navigateRequest, pluginStartupError, onReturnToApplication
+                                 runtime,
+                                 session,
+                                 embeddedPage,
+                                 openPlugins = false,
+                                 pluginTab = 'local',
+                                 managerRequest,
+                                 navigateRequest,
+                                 pluginStartupError,
+                                 onReturnToApplication
                              }: AppProps & { session: AppSetup }) {
     const [settings, setSettings] = useState(openPlugins || isPluginSettingRoute(navigateRequest?.route))
     const [page, setPage] = useState<BuiltinPage | `plugin.${string}`>(embeddedPage ?? 'dashboard')
@@ -320,7 +327,8 @@ export function AppWithSetup({
                              setSettings(true)
                          }}/>, {mail: mailToOpen})}
         {!showSettings && pluginPage && <PluginFrame key={page + account?.username} runtime={runtime} spec={pluginPage}
-                                                     onNavigate={navigatePlugin} onOpenSettings={openSettings} state={{setup}}/>}
+                                                     onNavigate={navigatePlugin} onOpenSettings={openSettings}
+                                                     state={{setup}}/>}
     </>
     if (embeddedPage) return <main className="main-content">
         {showSettings ? tab === 'plugins' ? <PluginPanel/> :

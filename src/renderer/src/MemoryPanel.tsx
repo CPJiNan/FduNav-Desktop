@@ -140,7 +140,10 @@ export function MemoryPanel({active}: { active: boolean }) {
                               onRemove={item => {
                                   setDeleting(item.id);
                               }}
-                              onPin={item => void update(() => window.fdunav?.host.memory?.save({...item, pinned: !item.pinned}))}/>}
+                              onPin={item => void update(() => window.fdunav?.host.memory?.save({
+                                  ...item,
+                                  pinned: !item.pinned
+                              }))}/>}
         {deleting && <ConfirmDialog title="删除这条记忆" message="是否删除这条记忆？" confirmLabel="删除"
                                     danger busy={busy}
                                     onConfirm={() => void confirmRemove()}

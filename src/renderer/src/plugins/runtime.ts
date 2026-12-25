@@ -20,8 +20,8 @@ export const emptyPluginState: PluginState = {installed: [], application: null, 
 export class PluginRuntime {
     readonly views = new Map<PluginView, PluginFrameSpec>()
     readonly pages = new Map<string, PluginFrameSpec>()
-    private readonly histories = new Map<string, PageHistory>()
     readonly application?: PluginFrameSpec
+    private readonly histories = new Map<string, PageHistory>()
 
     constructor(readonly state: PluginState) {
         if (state.safeMode) return

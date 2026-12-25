@@ -10,11 +10,7 @@ import {
     type WebContents
 } from 'electron'
 import {join} from 'node:path'
-import {
-    type PluginManifest,
-    type PluginRoute,
-    type PluginState
-} from '../shared/plugins'
+import {type PluginManifest, type PluginRoute, type PluginState} from '../shared/plugins'
 import {
     minWidgetHeight,
     minWidgetWidth,

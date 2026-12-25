@@ -41,7 +41,11 @@ export class PageHistory {
     private listeners = new Set<(route: Location) => void>()
 
     get current(): Location {
-        return {...this.entries[this.index], canGoBack: this.index > 0, canGoForward: this.index < this.entries.length - 1}
+        return {
+            ...this.entries[this.index],
+            canGoBack: this.index > 0,
+            canGoForward: this.index < this.entries.length - 1
+        }
     }
 
     subscribe(listener: (route: Location) => void) {

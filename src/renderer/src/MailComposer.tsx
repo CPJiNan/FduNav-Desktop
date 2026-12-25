@@ -210,7 +210,10 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
         try {
             await persist();
             await queue.current
-            const result = await window.fdunav?.host.mail.send({draft: current.current.draft, requestId: requestId.current})
+            const result = await window.fdunav?.host.mail.send({
+                draft: current.current.draft,
+                requestId: requestId.current
+            })
             if (!mounted.current) return
             if (!result.ok) {
                 await syncSendState();

@@ -1,7 +1,14 @@
 import {isDeepStrictEqual} from 'node:util'
 import type {AppDatabase, SavedLlmSettings} from './database'
 import type {Connection} from './llm-connection'
-import {defaultLlmResponseLimitMiB, emptyLlmSettings, type LlmProfiles, type LlmSettings, validLlmProfileId, validateLlmSettings} from '../shared/llm.ts'
+import {
+    defaultLlmResponseLimitMiB,
+    emptyLlmSettings,
+    type LlmProfiles,
+    type LlmSettings,
+    validateLlmSettings,
+    validLlmProfileId
+} from '../shared/llm.ts'
 
 export interface SecretStorage {
     available(): Promise<boolean>
@@ -47,12 +54,6 @@ export class LlmSettingsService {
         return this.db.listLlmProfiles()
     }
 
-    private checkTarget(id: unknown): string {
-        if (this.saving) throw new Error('正在保存配置，请稍后再试。')
-        if (!validLlmProfileId(id)) throw new Error('配置标识无效。')
-        return id
-    }
-
     activateProfile(input: unknown): LlmSettings {
         const id = this.checkTarget(input)
         const previous = this.db.activeLlmProfileId()
@@ -68,25 +69,6 @@ export class LlmSettingsService {
         const id = this.checkTarget(input)
         this.db.removeLlmProfile(id)
         this.invalidateDraft(id)
-    }
-
-    private invalidateDraft(id: string) {
-        const controller = this.draftRequests.get(id)
-        this.draftRequests.delete(id)
-        controller?.abort('settings_changed')
-    }
-
-    private draftSignal(id: string): AbortSignal {
-        const existing = this.draftRequests.get(id)
-        if (existing) return existing.signal
-        const controller = new AbortController()
-        this.draftRequests.set(id, controller)
-        return controller.signal
-    }
-
-    private invalidateRequests() {
-        this.requests.abort('settings_changed')
-        if (this.db.getLlmEnabled()) this.requests = new AbortController()
     }
 
     setEnabled(enabled: unknown): LlmSettings {
@@ -114,12 +96,55 @@ export class LlmSettingsService {
         }
     }
 
-
     async getConnection(): Promise<Connection> {
         const signal = this.getRequestSignal()
         const saved = this.db.getLlmSettings()
         if (!saved) throw new Error('请先配置 LLM。')
         return this.openConnection(saved, signal)
+    }
+
+    async getDraftConnection(input: unknown, requireModel = true): Promise<Connection & { signal: AbortSignal }> {
+        this.assertEnabled()
+        const result = validateLlmSettings(input, requireModel)
+        if (!result.ok) throw new Error(result.error)
+        const {baseUrl, model, apiKey, clearApiKey, profileId} = result.data
+        const saved = this.db.getLlmSettings(profileId)
+        const signal = profileId === undefined || profileId === null ? this.requests.signal : this.draftSignal(profileId)
+        const responseLimitMiB = result.data.responseLimitMiB ?? saved?.responseLimitMiB ?? defaultLlmResponseLimitMiB
+        if (apiKey || clearApiKey || !saved?.encryptedApiKey?.length) {
+            return {baseUrl, model, apiKey: clearApiKey ? '' : apiKey, responseLimitMiB, signal}
+        }
+        if (new URL(saved.baseUrl).origin !== new URL(baseUrl).origin) {
+            throw new Error('更换接口站点时，请重新输入 API Key 或勾选清除已保存的密钥。')
+        }
+        const connection = await this.openConnection(saved, signal)
+        this.checkSignal(signal)
+        return {baseUrl, model, apiKey: connection.apiKey, responseLimitMiB, signal}
+    }
+
+    private checkTarget(id: unknown): string {
+        if (this.saving) throw new Error('正在保存配置，请稍后再试。')
+        if (!validLlmProfileId(id)) throw new Error('配置标识无效。')
+        return id
+    }
+
+    private invalidateDraft(id: string) {
+        const controller = this.draftRequests.get(id)
+        this.draftRequests.delete(id)
+        controller?.abort('settings_changed')
+    }
+
+    private draftSignal(id: string): AbortSignal {
+        const existing = this.draftRequests.get(id)
+        if (existing) return existing.signal
+        const controller = new AbortController()
+        this.draftRequests.set(id, controller)
+        return controller.signal
+    }
+
+    private invalidateRequests() {
+        this.requests.abort('settings_changed')
+        if (this.db.getLlmEnabled()) this.requests = new AbortController()
     }
 
     private async openConnection(saved: SavedLlmSettings, signal: AbortSignal) {
@@ -139,25 +164,6 @@ export class LlmSettingsService {
 
     private checkSignal(signal: AbortSignal) {
         if (signal.aborted) throw new Error('LLM 配置已变更，请重新发起请求。')
-    }
-
-    async getDraftConnection(input: unknown, requireModel = true): Promise<Connection & {signal: AbortSignal}> {
-        this.assertEnabled()
-        const result = validateLlmSettings(input, requireModel)
-        if (!result.ok) throw new Error(result.error)
-        const {baseUrl, model, apiKey, clearApiKey, profileId} = result.data
-        const saved = this.db.getLlmSettings(profileId)
-        const signal = profileId === undefined || profileId === null ? this.requests.signal : this.draftSignal(profileId)
-        const responseLimitMiB = result.data.responseLimitMiB ?? saved?.responseLimitMiB ?? defaultLlmResponseLimitMiB
-        if (apiKey || clearApiKey || !saved?.encryptedApiKey?.length) {
-            return {baseUrl, model, apiKey: clearApiKey ? '' : apiKey, responseLimitMiB, signal}
-        }
-        if (new URL(saved.baseUrl).origin !== new URL(baseUrl).origin) {
-            throw new Error('更换接口站点时，请重新输入 API Key 或勾选清除已保存的密钥。')
-        }
-        const connection = await this.openConnection(saved, signal)
-        this.checkSignal(signal)
-        return {baseUrl, model, apiKey: connection.apiKey, responseLimitMiB, signal}
     }
 
     private assertEnabled() {

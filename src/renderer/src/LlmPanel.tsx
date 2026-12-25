@@ -1,10 +1,10 @@
 import {type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState} from 'react'
 import {
-    emptyLlmSettings,
-    type LlmSettings,
-    type LlmProfiles,
-    type LlmProfile,
     defaultLlmResponseLimitMiB,
+    emptyLlmSettings,
+    type LlmProfile,
+    type LlmProfiles,
+    type LlmSettings,
     maxLlmResponseLimitMiB,
     minLlmResponseLimitMiB,
     summaryPromptMaxLength,
@@ -91,10 +91,12 @@ function ProfileFields({catalog, selected, profileName, changed, onSelect, onRen
                 {selected && selected.id !== catalog.activeProfileId && <>
                     <button type="button" className="secondary-button" onClick={() => {
                         void onManage('activate')
-                    }}>设为当前</button>
+                    }}>设为当前
+                    </button>
                     <button type="button" className="secondary-button" onClick={() => {
                         void onManage('remove')
-                    }}>删除</button>
+                    }}>删除
+                    </button>
                 </>}
             </div>
         </div>
@@ -102,8 +104,8 @@ function ProfileFields({catalog, selected, profileName, changed, onSelect, onRen
             <label htmlFor="llm-profile-name">配置名称</label>
             <input id="llm-profile-name" required maxLength={64} value={profileName}
                    placeholder="配置名称" onChange={event => {
-                       onRename(event.target.value)
-                   }}/>
+                onRename(event.target.value)
+            }}/>
         </div>
     </>
 }
@@ -128,7 +130,7 @@ function LlmStatus({available, loaded, busy, testing, fetchingModels, testResult
         {testResult && <p className="llm-status" role="status">{testResult}</p>}
         {error && <div><p className="account-error" role="alert">{error}</p>
             {!loaded && available && <button type="button" className="secondary-button" disabled={busy}
-                                       onClick={onRetry}>重试</button>}
+                                             onClick={onRetry}>重试</button>}
         </div>}
     </>
 }
@@ -406,23 +408,27 @@ export function LlmPanel({active}: { active: boolean }) {
     const saving = busy && loaded && !testing && !fetchingModels
     const disabled = !api || !loaded || toggling
     return <div className="llm-settings">
-        <form className="llm-panel" onSubmit={event => { void save(event) }} aria-busy={busy || toggling}>
+        <form className="llm-panel" onSubmit={event => {
+            void save(event)
+        }} aria-busy={busy || toggling}>
             <h3 className="llm-section-heading">常规</h3>
             <div className="llm-field llm-enable-field">
                 <label id="llm-enable-label" htmlFor="llm-enable">启用</label>
                 <button id="llm-enable" type="button" role="switch" className="llm-switch"
                         aria-labelledby="llm-enable-label" aria-checked={settings.enabled}
-                        disabled={disabled || saving} onClick={() => { void toggleEnabled() }}>
+                        disabled={disabled || saving} onClick={() => {
+                    void toggleEnabled()
+                }}>
                     <span className="llm-switch-track" aria-hidden="true"><span/></span>
                 </button>
             </div>
             <fieldset disabled={disabled || busy || !settings.enabled}>
                 {api && <ProfileFields catalog={catalog} selected={selected} profileName={profileName}
-                                           changed={changed}
-                                           onSelect={selectProfile} onManage={manageProfile} onRename={name => {
-                                               setProfileName(name)
-                                               edited()
-                                           }}/>}
+                                       changed={changed}
+                                       onSelect={selectProfile} onManage={manageProfile} onRename={name => {
+                    setProfileName(name)
+                    edited()
+                }}/>}
                 <div className="llm-field">
                     <label htmlFor="llm-base-url">接口地址</label>
                     <input id="llm-base-url" type="url" value={settings.baseUrl} required maxLength={2048}
@@ -467,7 +473,9 @@ export function LlmPanel({active}: { active: boolean }) {
                             {Array.from(modelOptions).map(model => <option key={model} value={model}>{model}</option>)}
                         </select>
                         <button type="button" className="secondary-button"
-                                onClick={() => { void loadModels() }}>{fetchingModels ? '获取中…' : '获取模型'}</button>
+                                onClick={() => {
+                                    void loadModels()
+                                }}>{fetchingModels ? '获取中…' : '获取模型'}</button>
                     </div>
                 </div>
                 <div className="llm-field">
@@ -578,11 +586,15 @@ export function LlmPanel({active}: { active: boolean }) {
                     <button type="submit"
                             className="primary-button">{saving ? '保存中…' : '保存'}</button>
                     <button type="button" className="secondary-button"
-                            onClick={() => { void testConnection() }}>{testing ? '测试中…' : '测试连接'}</button>
+                            onClick={() => {
+                                void testConnection()
+                            }}>{testing ? '测试中…' : '测试连接'}</button>
                 </div>
             </fieldset>
             <LlmStatus available={!!api} loaded={loaded} busy={busy} testing={testing} fetchingModels={fetchingModels}
-                       testResult={testResult} error={error} onRetry={() => { setRetry(value => value + 1) }}/>
+                       testResult={testResult} error={error} onRetry={() => {
+                setRetry(value => value + 1)
+            }}/>
         </form>
         <WebSearchPanel active={active}/>
         <UsagePanel active={active}/><MemoryPanel active={active}/></div>

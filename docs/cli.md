@@ -169,10 +169,6 @@
 
 ## plugins
 
-插件 API 2 对内置界面、插件和 CLI 的公开业务调用应用相同的服务覆盖。安全模式停用插件后台和覆盖。
-新装插件默认停用。通过 CLI 启用时需传入 `trustFullAccess: true`。
-请先手动安装并启用满足版本范围的依赖。禁用、卸载或更新会破坏已启用插件的依赖时，命令返回错误并保留原状态。
-
 | 命令                         | 摘要                         | 参数                                                                                          | 返回                             |
 |------------------------------|------------------------------|-----------------------------------------------------------------------------------------------|----------------------------------|
 | `plugins get`                | 查看本机插件及其启用状态。   | —                                                                                             | `PluginState`                    |
@@ -192,7 +188,7 @@
 | `plugins install-directory`  | 从本地目录安装插件。         | `string`（绝对路径）                                                                          | `PluginState`                    |
 | `plugins install-archive`    | 从本地压缩包安装插件。       | `string`（绝对路径）                                                                          | `PluginState`                    |
 | `plugins install-url`        | 从指定地址下载安装插件。     | `string`（URL）                                                                               | `PluginState`                    |
-| `plugins set-enabled`        | 启用或停用指定插件。         | `{id: string, enabled: boolean, trustFullAccess?: boolean}`                                    | `PluginState`                    |
+| `plugins set-enabled`        | 启用或停用指定插件。         | `{id: string, enabled: boolean, trustFullAccess?: boolean}`                                   | `PluginState`                    |
 | `plugins select-application` | 选择整窗插件或恢复默认界面。 | `string / null`                                                                               | `PluginState`                    |
 | `plugins remove`             | 卸载指定插件。               | `string`（插件 ID）                                                                           | `PluginState`                    |
 | `plugins open-manager`       | 打开插件管理或插件市场。     | `{tab?: "local" / "market", reload?: boolean, host?: boolean}`（可选）                        | `null`                           |

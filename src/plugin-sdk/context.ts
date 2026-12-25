@@ -1,7 +1,16 @@
 import type {AccountState, Result, Theme} from '../shared/accounts'
 import {createHost} from '../shared/host'
 import type {PluginManifest, PluginRoute, PluginViewState} from '../shared/plugins'
-import type {BrowserOptions, CaptureOptions, CaptureResult, ExternalRequest, IdentityProvider, MediaOpenOptions, MediaOpenResult, SessionResponse} from '../shared/plugin-access'
+import type {
+    BrowserOptions,
+    CaptureOptions,
+    CaptureResult,
+    ExternalRequest,
+    IdentityProvider,
+    MediaOpenOptions,
+    MediaOpenResult,
+    SessionResponse
+} from '../shared/plugin-access'
 import type {WidgetBounds, WidgetState} from '../shared/plugin-widgets'
 import type {PluginLlmRequest} from '../shared/plugin-llm'
 import type {Location} from '../shared/plugin-router'
@@ -16,15 +25,15 @@ export interface HostEvents {
     'host:view.changed': PluginViewState
     'host:widgets.changed': WidgetState
     'host:window.maximized': boolean
-    'host:tasks.progress': {taskId: string; progress: TaskProgress}
-    'host:tasks.finished': {taskId: string}
+    'host:tasks.progress': { taskId: string; progress: TaskProgress }
+    'host:tasks.finished': { taskId: string }
     'host:agenda.changed': void
     'host:daily.changed': void
     'host:chat.changed': import('../shared/chat').ChatPushState
     'host:preferences.messages-changed': import('../shared/message-preferences').MessagePreferences
     'host:settings.sidebar-changed': import('../shared/general-settings').SidebarItem[]
     'host:notices.changed': void
-    'host:notices.unread-changed': {username: string | null; unread: boolean}
+    'host:notices.unread-changed': { username: string | null; unread: boolean }
     'host:notices.summary-queue-changed': import('../shared/notices').SummaryTask[]
     'host:plugins.download-progress': import('../shared/plugins').PluginDownloadProgress
     'host:plugins.open-manager': import('../shared/plugins').OpenPluginManagerEvent
@@ -104,6 +113,7 @@ export function createContext(manifest: PluginManifest, connection: Pick<PluginC
     }
 
     const topic = (name: string) => name.startsWith('host:') ? name : 'internal:' + name
+
     function on<K extends keyof HostEvents>(name: K, callback: (value: HostEvents[K]) => void): () => void
     function on<T>(name: string, callback: (value: T) => void): () => void
     function on<T>(name: string, callback: (value: T) => void) {
@@ -144,15 +154,28 @@ export function createContext(manifest: PluginManifest, connection: Pick<PluginC
             cancel: (taskId: string) => host.tasks.cancel({pluginId: id, taskId})
         },
         sessions: {
-            status: (provider: IdentityProvider) => request<{signedIn: boolean; status: string; account: string | null}>('session', 'auth.status', provider),
-            fetch: (input: ExternalRequest & ({auth: IdentityProvider} | {sessionId: string})) =>
-                request<SessionResponse>('session', 'net.fetch', {...input, requestId: input.requestId ?? crypto.randomUUID()}),
+            status: (provider: IdentityProvider) => request<{
+                signedIn: boolean;
+                status: string;
+                account: string | null
+            }>('session', 'auth.status', provider),
+            fetch: (input: ExternalRequest & ({ auth: IdentityProvider } | { sessionId: string })) =>
+                request<SessionResponse>('session', 'net.fetch', {
+                    ...input,
+                    requestId: input.requestId ?? crypto.randomUUID()
+                }),
             abort: (requestId: string) => request<void>('session', 'net.abort', requestId),
             media: (input: MediaOpenOptions) => request<MediaOpenResult>('session', 'media.open', input),
-            open: (input: BrowserOptions | {sessionId: string; url: string}) =>
-                request<{sessionId: string}>('session', 'browser.open', input),
-            waitForReturn: (sessionId: string, url: string) => request<void>('session', 'browser.waitForReturn', {sessionId, url}),
-            capture: (sessionId: string, options: CaptureOptions) => request<CaptureResult>('session', 'browser.capture', {sessionId, options}),
+            open: (input: BrowserOptions | { sessionId: string; url: string }) =>
+                request<{ sessionId: string }>('session', 'browser.open', input),
+            waitForReturn: (sessionId: string, url: string) => request<void>('session', 'browser.waitForReturn', {
+                sessionId,
+                url
+            }),
+            capture: (sessionId: string, options: CaptureOptions) => request<CaptureResult>('session', 'browser.capture', {
+                sessionId,
+                options
+            }),
             close: (sessionId: string) => request<void>('session', 'browser.close', sessionId)
         },
         window: {

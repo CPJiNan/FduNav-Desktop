@@ -1,8 +1,15 @@
 import {PluginConnection} from './connection'
 import {createContext, Events} from './context'
 import {portTransport} from './transport'
-import {pluginApiVersion, pluginScheme, type PluginManifest, type PluginRoute, type PluginSurface,
-    type PluginDragRegion, type PluginViewState} from '../shared/plugins'
+import {
+    pluginApiVersion,
+    type PluginDragRegion,
+    type PluginManifest,
+    type PluginRoute,
+    pluginScheme,
+    type PluginSurface,
+    type PluginViewState
+} from '../shared/plugins'
 import type {Location} from '../shared/plugin-router'
 import type {Result, Theme} from '../shared/accounts'
 
@@ -10,13 +17,17 @@ export type {HostEvents} from './context'
 export type {OverrideName, OverrideInput, OverrideReturn} from '../shared/host'
 export type {Activate, BackendContext, Override, TaskHandler} from './backend'
 export type {Result, Theme} from '../shared/accounts'
-export type {PluginManifest, PluginServices, PluginViewState, PluginRoute, PluginSurface, IconName,
-    PluginDragRegion, PluginPageLink, PluginSettingLink} from '../shared/plugins'
+export type {
+    PluginManifest, PluginServices, PluginViewState, PluginRoute, PluginSurface, IconName,
+    PluginDragRegion, PluginPageLink, PluginSettingLink
+} from '../shared/plugins'
 export type {Location} from '../shared/plugin-router'
 export type {WidgetState, WidgetBounds, PluginWidget} from '../shared/plugin-widgets'
 export type {TaskProgress, TaskSnapshot} from '../shared/plugin-tasks'
 export type {PluginLlmMessage, PluginLlmRequest} from '../shared/plugin-llm'
-export type {BrowserOptions, CaptureOptions, CaptureResult, ExternalRequest, SessionResponse} from '../shared/plugin-access'
+export type {
+    BrowserOptions, CaptureOptions, CaptureResult, ExternalRequest, SessionResponse
+} from '../shared/plugin-access'
 export {pluginApiVersion} from '../shared/plugins'
 
 export interface PluginHandshake {
@@ -68,8 +79,12 @@ function createPage(handshake: PluginHandshake, port: MessagePort) {
         ...ctx,
         ui: {
             surface: handshake.surface,
-            get state() { return state },
-            get theme() { return theme },
+            get state() {
+                return state
+            },
+            get theme() {
+                return theme
+            },
             tokens: handshake.tokens,
             icons: handshake.icons,
             mount: (route: PluginRoute, region: PluginDragRegion) => local<void>('mount', route, region),
@@ -79,7 +94,9 @@ function createPage(handshake: PluginHandshake, port: MessagePort) {
         },
         router: {
             ...ctx.router,
-            get current() { return location },
+            get current() {
+                return location
+            },
             push: (path: string) => navigate('push', path),
             replace: (path: string) => navigate('replace', path),
             back: () => navigate('back'),

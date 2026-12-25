@@ -148,16 +148,24 @@ export function PluginFrame(props: Props) {
             const props = latest.current
             const ok = (data?: unknown) => ({ok: true, data})
             if (method === 'navigate') {
-                if (widgetSurface) return bridge.request({pluginId: manifest.id, method: 'widget', args: ['navigate', {route: action}]})
+                if (widgetSurface) return bridge.request({
+                    pluginId: manifest.id,
+                    method: 'widget',
+                    args: ['navigate', {route: action}]
+                })
                 if (!validRoute(action)) throw new Error('导航地址无效。')
                 if (isPluginSettingRoute(action) && props.onOpenSettings) return ok(props.onOpenSettings(action, manifest.id))
                 if (props.onNavigate) return ok(await props.onNavigate(action, manifest.id))
                 if (props.pageNavigation) return ok(props.pageNavigation.publish(action))
             }
             if (method !== 'ui') {
-                const forward = (method: string, args: unknown[]) => bridge.request({pluginId: manifest.id, method, args})
+                const forward = (method: string, args: unknown[]) => bridge.request({
+                    pluginId: manifest.id,
+                    method,
+                    args
+                })
                 const token = args[3]
-                const requestId = (input as {requestId?: string})?.requestId
+                const requestId = (input as { requestId?: string })?.requestId
                 let cancel: (() => void) | undefined
                 if (method === 'call' && typeof token === 'string') cancel = () => void forward('cancel', [token])
                 if (method === 'model' && requestId) cancel = () => void forward('model', ['cancel', requestId])

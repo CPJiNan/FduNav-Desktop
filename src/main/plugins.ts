@@ -23,14 +23,7 @@ import type {PluginSecrets} from './plugin-secrets'
 import {repositoryForArchive} from './plugin-readme'
 import {PluginStorage} from './plugin-storage'
 import {PluginStore} from './plugin-store'
-import {
-    cancelTask,
-    closeAllTasks,
-    closePluginTasks,
-    getTask,
-    listTasks,
-    reconcilePluginTasks,
-} from './plugin-tasks'
+import {cancelTask, closeAllTasks, closePluginTasks, getTask, listTasks, reconcilePluginTasks,} from './plugin-tasks'
 
 import type {AccountService} from './accounts'
 import type {CampusAuthService} from './campus-auth'
@@ -266,7 +259,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
             const success = (data?: unknown): Result<unknown> => ({ok: true, data})
             if (method === 'host' && typeof key === 'string' && operations.has(key)) {
                 if (key.startsWith('plugins:tasks.') && (key === 'plugins:tasks.list' ? input :
-                    (input as {pluginId?: string})?.pluginId) !== id) throw new Error('任务归属无效。')
+                    (input as { pluginId?: string })?.pluginId) !== id) throw new Error('任务归属无效。')
                 const result = await options.dispatch(key, context, key === 'plugins:get' ? false : input)
                 if (result.ok && result.data && ['plugins:reload', 'plugins:set-enabled', 'plugins:remove',
                     'plugins:select-application', 'plugins:install-market', 'plugins:install-directory',
@@ -381,7 +374,7 @@ export async function registerPluginHandlers(register: RegisterBusinessHandler, 
     }
 
     register('plugins:request', async (event, input) => {
-        const message = input as {pluginId: string; method: string; args: unknown[]}
+        const message = input as { pluginId: string; method: string; args: unknown[] }
         if (!isPluginId(message?.pluginId) || typeof message.method !== 'string' || !Array.isArray(message.args)) {
             return {ok: false, error: '插件请求无效。'}
         }
