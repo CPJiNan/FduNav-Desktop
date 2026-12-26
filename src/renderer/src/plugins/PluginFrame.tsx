@@ -125,7 +125,7 @@ export function PluginFrame(props: Props) {
         setError(message)
     }, [disconnect])
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         timer.current = setTimeout(() => {
             fail(`${spec.title} 未能启动。`);
         }, startupTimeout)
