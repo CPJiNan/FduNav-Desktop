@@ -1,3 +1,4 @@
+import {dismissPanel} from '../dialog-motion'
 import {createContext, type ReactNode, useContext, useEffect, useRef, useState} from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -10,6 +11,7 @@ const OpenReadme = createContext<(id: string, unavailable: (error?: string) => v
 const InsideReadmeLink = createContext(false)
 
 function ReadmeDialog({document, close}: { document: PluginReadme; close: () => void }) {
+    const dismiss = () => void dismissPanel(ref.current, close)
     const ref = useRef<HTMLDialogElement>(null)
     const [error, setError] = useState('')
     useEffect(() => {
@@ -39,16 +41,16 @@ function ReadmeDialog({document, close}: { document: PluginReadme; close: () => 
     return <dialog ref={ref} className="calendar-dialog plugin-readme-dialog" aria-labelledby="plugin-readme-title"
                    onCancel={event => {
                        event.preventDefault();
-                       close()
+                       dismiss()
                    }}
                    onClick={event => {
                        if (event.target !== ref.current) return
                        const box = ref.current.getBoundingClientRect()
-                       if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close()
+                       if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dismiss()
                    }}>
         <div className="calendar-dialog-header">
             <strong id="plugin-readme-title">{document.name} · 文档</strong>
-            <button type="button" className="icon-button" aria-label="关闭文档" onClick={close}><Icon name="close"/>
+            <button type="button" className="icon-button" aria-label="关闭文档" onClick={dismiss}><Icon name="close"/>
             </button>
         </div>
         <div className="chat-markdown plugin-readme-body">

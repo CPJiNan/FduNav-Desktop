@@ -1,0 +1,402 @@
+html {
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+}
+
+.plugin-host-titlebar + .app-shell {
+    height: calc(100dvh - var(--size-titlebar));
+}
+
+.sidebar-drag-handle, .source-drag-handle, .dashboard-drag-handle {
+    touch-action: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.chat-user {
+    border: var(--border-width) solid var(--color-border-subtle);
+    background: var(--panel-bg);
+}
+
+.calendar-event {
+    background: var(--panel-bg);
+}
+
+.icon-button,
+.icon-button:enabled:is(:hover, :active),
+.icon-button.rail-button.is-active,
+.chat-header .icon-button:hover:not(:disabled),
+.chat-header .chat-menu-trigger[aria-expanded=true],
+.chat-composer .chat-send:disabled,
+.dashboard-header .icon-button,
+.dashboard-header .icon-button:hover,
+.dashboard-header [aria-pressed=true].icon-button,
+.notice-actions .icon-button,
+.notice-actions .icon-button:hover:not(:disabled),
+.notice-actions .icon-button.is-active,
+.notice-actions .icon-button[aria-expanded=true],
+.calendar-actions .icon-button:not(:last-child),
+.calendar-actions .icon-button:not(:last-child):is(:hover, :active, [aria-expanded=true]) {
+    background: transparent;
+}
+
+.dashboard-header [aria-pressed=true].icon-button,
+.notice-actions .icon-button.is-active,
+.notice-actions .icon-button[aria-expanded=true],
+.calendar-actions .icon-button:not(:last-child)[aria-expanded=true] {
+    color: var(--color-accent);
+}
+
+.dashboard-header [aria-pressed=true]:not(.icon-button),
+.daily-filter.is-active,
+.todos-filter-toggle[aria-expanded=true],
+.todos-filter-toggle.is-active,
+.mailbox-filter.is-active,
+.mailbox-draft-sources > button[aria-pressed="true"],
+.plugins-tab[aria-pressed="true"],
+.plugins-filter[aria-pressed="true"],
+.mailbox-nav-item.is-active,
+.mail-row.is-selected,
+.chat-history-row[data-selected="true"],
+.chat-source.is-selected {
+    background: var(--panel-bg);
+    border-color: var(--color-accent);
+    color: var(--color-text-primary);
+}
+
+.mailbox-nav-item.is-active,
+.chat-history-row[data-selected="true"] {
+    border: var(--border-width) solid var(--color-border-default);
+}
+
+.mail-row.is-selected {
+    box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+@media (hover: none) {
+    .chat-history-row .chat-history-actions,
+    .turn-meta .chat-message-icon,
+    .turn-meta .turn-meta-button {
+        opacity: 1;
+        visibility: visible;
+    }
+
+    .app-rail {
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .app-rail .rail-button {
+        flex-shrink: 0;
+    }
+
+    .plugin-drag-region {
+        pointer-events: none;
+    }
+}
+
+@media screen {
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+        font-size: var(--font-size-md);
+    }
+
+    .account-status,
+    .account-time,
+    .save-status,
+    .dashboard-widget small,
+    .dashboard-widget p,
+    .dashboard-library-counts dd span,
+    .notice-source-badge,
+    .notice-open > time span,
+    .notice-open > div > span,
+    .notice-updated,
+    .notice-meta,
+    .todos-filters span,
+    .todo-due,
+    .mail-row-top time,
+    .mail-row-bottom,
+    .mail-row-preview,
+    .mail-message-account,
+    .mail-message-note,
+    .mail-attachment-row small,
+    .mail-settings-account-name p,
+    .mail-account-capability,
+    .mailbox-list-meta,
+    .mailbox-nav-count,
+    .chat-status-bar,
+    .chat-card small,
+    .chat-card em,
+    .chat-summary-request header span,
+    .chat-summary-request > p,
+    .chat-summary-notice small,
+    .chat-notice,
+    .chat-source small,
+    .turn-meta,
+    .turn-summary,
+    .turn-step,
+    .sidebar-item-info small,
+    .source-url,
+    .source-status,
+    .memory-row-meta,
+    .plugin-card-meta,
+    .plugin-stars,
+    .plugins-status,
+    .plugins-filter-count,
+    .summary-queue-card-status {
+        color: var(--color-text-secondary);
+    }
+}
+
+@media screen {
+    .app-rail {
+        background: var(--color-bg-glass);
+        -webkit-backdrop-filter: blur(var(--space-5)) saturate(140%);
+        backdrop-filter: blur(var(--space-5)) saturate(140%);
+    }
+
+    .app-rail + .workspace-shell {
+        --dock-fade: var(--space-6);
+        --dock-overlap: 0px;
+    }
+
+    .app-rail + .workspace-shell::after {
+        content: "";
+        position: absolute;
+        z-index: 9;
+        pointer-events: none;
+        inset: auto 0 0;
+        height: calc(var(--dock-overlap) + var(--dock-fade));
+        background: linear-gradient(transparent, var(--color-bg-canvas));
+        -webkit-backdrop-filter: blur(var(--space-3));
+        backdrop-filter: blur(var(--space-3));
+        -webkit-mask-image: linear-gradient(transparent, black 65%);
+        mask-image: linear-gradient(transparent, black 65%);
+    }
+
+    .app-rail + .workspace-shell:has(.dashboard-page, .daily-page, .todos-page, .notices-page, .calendar-page, .settings-page:not([hidden]), .mailbox-workspace) {
+        --dock-overlap: var(--dock-clearance);
+        --dock-fade: var(--space-8);
+        margin-bottom: 0;
+    }
+
+    .app-rail + .workspace-shell .main-content:has(.dashboard-page, .daily-page, .todos-page, .notices-page:not(.notice-detail)),
+    .app-rail + .workspace-shell :is(.settings-panel, .settings-tabs, .notice-detail-scroll, .calendar-time-scroll, .calendar-view:not(:has(.calendar-timeline)), .mailbox-message-list, .mailbox-reader-scroll, .mailbox-sidebar) {
+        padding-bottom: calc(var(--dock-overlap) + var(--space-4));
+        scroll-padding-bottom: calc(var(--dock-overlap) + var(--space-4));
+    }
+}
+
+@media screen {
+    .app-rail + .workspace-shell:has(.chat-workspace) {
+        --dock-fade: var(--space-4);
+    }
+
+    .chat-footer {
+        position: relative;
+    }
+
+    .chat-footer::before {
+        content: "";
+        position: absolute;
+        inset: auto 0 100%;
+        height: var(--space-5);
+        pointer-events: none;
+        -webkit-backdrop-filter: blur(var(--space-2));
+        backdrop-filter: blur(var(--space-2));
+        -webkit-mask-image: linear-gradient(transparent, black);
+        mask-image: linear-gradient(transparent, black);
+    }
+
+    .chat-messages {
+        padding-bottom: var(--space-6);
+    }
+}
+
+.queue-label { display: none; }
+
+@media screen {
+    .app-shell { --dock-clearance: calc(4.25rem + env(safe-area-inset-bottom, 0px)); }
+
+    .app-rail {
+        overflow: visible;
+        width: calc(100% - var(--space-6));
+        padding: var(--space-1) var(--space-2);
+    }
+
+    .app-rail > .rail-button {
+        flex: 1;
+        min-width: 0;
+        height: var(--space-12);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: .125rem;
+        color: var(--color-text-secondary);
+    }
+
+    .app-rail .rail-button.is-active { color: var(--color-accent); }
+    .app-rail .rail-button.is-active::after { display: none; }
+    .app-rail > .rail-button .icon { width: var(--space-5); height: var(--space-5); }
+    .app-rail > .rail-button.is-active .icon { stroke-width: 2.25; }
+    .dock-label {
+        font-size: var(--font-size-micro);
+        font-weight: var(--font-weight-medium);
+        line-height: 1.2;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+    }
+
+    .more-sheet {
+        position: fixed;
+        inset: auto 0 0;
+        width: 100%;
+        max-width: 100%;
+        max-height: 80dvh;
+        margin: 0;
+        padding: 0;
+        border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+        border: var(--panel-border);
+        color: var(--color-text-primary);
+        background: var(--color-bg-surface);
+    }
+
+    .more-sheet::backdrop, .calendar-dialog::backdrop {
+        background: var(--color-overlay);
+        -webkit-backdrop-filter: blur(var(--space-1));
+        backdrop-filter: blur(var(--space-1));
+    }
+
+    .more-content {
+        padding: var(--space-2) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+    }
+
+    .more-content header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: var(--font-size-lg);
+        margin-bottom: var(--space-2);
+    }
+
+    .more-links {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--space-2);
+    }
+
+    .more-links .rail-bottom { display: contents; }
+    .more-links .queue-label { display: inline; }
+    .app-rail .more-links .rail-button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: var(--space-2);
+        width: 100%;
+        height: 5rem;
+        border-radius: var(--radius-lg);
+        background: var(--color-bg-subtle);
+        font-size: var(--font-size-sm);
+    }
+    .more-links .dock-label { font-size: inherit; }
+    .more-links .rail-button.is-active { background: var(--color-bg-selected); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-navigation] .workspace-shell { view-transition-name: workspace; }
+    [data-navigation] .app-rail { view-transition-name: dock; }
+    ::view-transition { pointer-events: none; }
+    ::view-transition-group(root), ::view-transition-group(dock) { animation: none; }
+    ::view-transition-group(dock) { z-index: var(--z-dropdown); }
+    ::view-transition-old(root), ::view-transition-old(dock) { display: none; }
+    ::view-transition-new(root), ::view-transition-new(dock) {
+        animation: none;
+        mix-blend-mode: normal;
+    }
+
+    ::view-transition-group(workspace) {
+        animation-duration: var(--duration-page);
+        animation-timing-function: var(--ease-page);
+        overflow: clip;
+    }
+    ::view-transition-image-pair(workspace) { isolation: isolate; }
+    ::view-transition-old(workspace), ::view-transition-new(workspace) {
+        animation: leave-page var(--duration-page) var(--ease-page) both;
+        mix-blend-mode: plus-lighter;
+    }
+    ::view-transition-new(workspace) { animation-name: enter-page; }
+    [data-navigation=forward]::view-transition-new(workspace) { animation-name: push-page; }
+    [data-navigation=back]::view-transition-old(workspace) { animation-name: pop-page; }
+    .app-rail > .rail-button .icon {
+        transition: color var(--duration-fast) ease, transform var(--duration-normal) var(--ease-standard);
+    }
+    .app-rail > .rail-button.is-active .icon { transform: translateY(-1px) scale(1.06); }
+    .app-rail > .rail-button:active .icon { transform: scale(.9); }
+
+    .calendar-dialog[open] { animation: open-panel var(--duration-normal) var(--ease-standard); }
+    .app-rail button, .dashboard-page button {
+        transition: scale var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+    }
+    .app-rail button:enabled:active, .dashboard-page button:not(.dashboard-card-records):enabled:active { scale: .97; }
+}
+
+@keyframes enter-page { from { opacity: 0; transform: translateY(5px); } }
+@keyframes leave-page { to { opacity: 0; transform: translateY(-3px); } }
+@keyframes push-page { from { opacity: 0; transform: translateX(12%); } }
+@keyframes pop-page { to { opacity: 0; transform: translateX(12%); } }
+@keyframes rise-sheet { from { transform: translateY(100%); } }
+@keyframes open-panel { from { opacity: .65; transform: scale(.97); } }
+
+[data-motion-copy], [data-motion-copy] * {
+    pointer-events: none !important;
+    animation: none !important;
+    transition: none !important;
+}
+
+[data-motion-copy] { z-index: 10; }
+dialog[data-motion-copy] { z-index: var(--z-toast); }
+
+@media (prefers-reduced-motion: no-preference) {
+    :where(button, a, [role=tab], [role=option], [role=switch], input, select, textarea, summary, .icon) {
+        transition: color var(--duration-fast), background-color var(--duration-fast),
+            border-color var(--duration-fast), opacity var(--duration-fast), box-shadow var(--duration-fast);
+    }
+    dialog[open]::backdrop { animation: backdrop-in var(--duration-normal) ease-out; }
+    @keyframes backdrop-in { from { opacity: 0; } }
+}
+
+.calendar-dialog[data-closing] {
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .calendar-dialog[open][data-closing] {
+        --calendar-exit-transform: translateY(8px) scale(.97);
+        animation: calendar-event-exit 170ms cubic-bezier(.32, 0, .57, 1) both;
+    }
+    .calendar-dialog[open][data-closing]::backdrop {
+        animation: calendar-backdrop-exit 170ms ease-out both;
+    }
+    @media (max-width: 680px) {
+        .calendar-dialog[open][data-closing] {
+            --calendar-exit-transform: translateY(100%);
+        }
+    }
+}
+@keyframes calendar-event-exit {
+    to { transform: var(--calendar-exit-transform); opacity: 0; }
+}
+@keyframes calendar-backdrop-exit { to { opacity: 0; } }
+
+@media screen {
+    body:has(.calendar-dialog:modal) .app-rail {
+        visibility: hidden;
+        pointer-events: none;
+    }
+}

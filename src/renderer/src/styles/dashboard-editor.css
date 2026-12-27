@@ -1,0 +1,320 @@
+.dashboard-grid.is-editing .dashboard-widget {
+    position: relative;
+}
+
+.dashboard-widget-editor {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+}
+
+.dashboard-widget-editor .icon-button {
+    position: absolute;
+    top: calc(var(--size-touch-target) / -2 + 2px);
+    width: var(--size-touch-target);
+    height: var(--size-touch-target);
+    pointer-events: auto;
+    color: var(--color-text-primary);
+    background: transparent;
+}
+
+.dashboard-widget-editor .icon-button::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    background: var(--color-bg-elevated);
+    border: var(--border-width) solid var(--color-separator);
+    box-shadow: var(--shadow-sm);
+    border-radius: var(--radius-full);
+}
+
+.dashboard-widget-editor .widget-remove {
+    left: calc(-1 * var(--space-3));
+    isolation: isolate;
+}
+
+.widget-remove::before { width: var(--space-6); height: var(--space-6); }
+.widget-remove .icon { stroke-width: 2.8; width: var(--space-4); }
+.dashboard-widget-editor .dashboard-drag-handle {
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--color-text-secondary);
+    isolation: isolate;
+}
+.dashboard-drag-handle::before { width: var(--space-10); height: var(--space-5); }
+.dashboard-drag-handle .icon { transform: rotate(90deg); stroke-width: 3; }
+.dashboard-widget-editor button:focus-visible { outline: none; }
+.dashboard-widget-editor button:focus-visible::before {
+    outline: var(--focus-width) solid var(--color-accent);
+    outline-offset: 2px;
+}
+
+.dashboard-grid:has(.is-dragging, [data-widget-motion=lifted]) {
+    overflow-anchor: none;
+}
+
+.dashboard-grid:has(.is-dragging, [data-widget-motion=lifted]) .dashboard-widget-editor .icon-button {
+    opacity: 0;
+    pointer-events: none;
+}
+.dashboard-grid .is-dragging .dashboard-widget-editor .dashboard-drag-handle,
+.dashboard-grid [data-widget-motion=lifted] .dashboard-widget-editor .dashboard-drag-handle {
+    pointer-events: auto;
+    opacity: 1;
+    color: var(--brand-on-blue);
+}
+.dashboard-grid :is(.is-dragging, [data-widget-motion=lifted]) .dashboard-drag-handle::before {
+    background: var(--brand-blue);
+    border-color: transparent;
+    outline: none;
+}
+
+[data-widget-item].is-dragging, [data-widget-item][data-widget-motion=lifted] {
+    position: relative;
+    z-index: 6;
+    box-shadow: 0 10px 28px rgb(16 37 72 / 18%), 0 2px 6px rgb(16 37 72 / 8%);
+    cursor: grabbing;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.dashboard-grid.is-editing .dashboard-widget:is(.is-dragging, [data-widget-motion=lifted]) {
+    background-color: var(--color-bg-surface);
+}
+.widget-sheet li.is-dragging .sheet-grip { outline: none; }
+
+[data-widget-item][data-insert]::after {
+    content: "";
+    position: absolute;
+    z-index: 5;
+    pointer-events: none;
+    background: var(--brand-blue);
+    border-radius: var(--radius-full);
+}
+[data-insert=before]::after, [data-insert=after]::after {
+    left: var(--space-2);
+    right: var(--space-2);
+    height: 3px;
+}
+[data-insert=before]::after { top: -2px; }
+[data-insert=after]::after { bottom: -2px; }
+.dashboard-grid [data-insert=before]::after { top: -6px; }
+.dashboard-grid [data-insert=after]::after { bottom: -6px; }
+[data-insert=left]::after, [data-insert=right]::after {
+    top: var(--space-2);
+    bottom: var(--space-2);
+    width: 3px;
+}
+[data-insert=left]::after { left: -6px; }
+[data-insert=right]::after { right: -6px; }
+
+.dashboard-grid.is-editing .dashboard-widget > [inert] { pointer-events: none; }
+
+.dashboard-edit-dock {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: var(--z-toast);
+    width: min(30rem, calc(100% - var(--space-6)));
+    display: grid;
+    grid-template-columns: 1fr 1.28fr 1fr 1fr;
+    gap: var(--space-1);
+    align-items: center;
+    padding: var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-bg-glass);
+    -webkit-backdrop-filter: blur(var(--space-5)) saturate(150%);
+    backdrop-filter: blur(var(--space-5)) saturate(150%);
+    border: var(--panel-border);
+    box-shadow: var(--shadow-md);
+}
+
+.dashboard-edit-dock button, .widget-sheet button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--size-touch-target);
+    min-width: var(--size-touch-target);
+    gap: var(--space-1);
+    padding: 0;
+    border: none;
+    background: transparent;
+    border-radius: var(--radius-full);
+    color: var(--color-accent);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+}
+
+.dashboard-edit-dock .editor-done {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    font-weight: var(--font-weight-semibold);
+}
+
+.dashboard-edit-dock button:disabled, .widget-sheet button:disabled {
+    color: var(--color-text-disabled);
+    opacity: .65;
+}
+
+.widget-sheet {
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0 auto;
+    padding: 0;
+    width: min(100%, 32rem);
+    max-width: 100%;
+    max-height: 78dvh;
+    transform: translateY(var(--pull, 0px));
+    border: 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    background: var(--color-bg-canvas);
+    color: var(--color-text-primary);
+    overscroll-behavior: contain;
+}
+
+.widget-sheet::backdrop {
+    background: var(--color-overlay);
+    -webkit-backdrop-filter: blur(var(--space-1));
+    backdrop-filter: blur(var(--space-1));
+}
+
+.widget-sheet > div {
+    padding: 0 var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+}
+.widget-sheet header, .widget-sheet li {
+    display: flex;
+    align-items: center;
+}
+.widget-sheet header {
+    touch-action: none;
+    user-select: none;
+    position: sticky;
+    top: 0;
+    z-index: 9;
+    justify-content: space-between;
+    background: var(--color-bg-canvas);
+    padding-block: var(--space-4) var(--space-2);
+}
+.widget-sheet header::before {
+    content: "";
+    position: absolute;
+    top: var(--space-2);
+    left: 50%;
+    transform: translateX(-50%);
+    width: var(--space-10);
+    height: var(--space-1);
+    background: var(--color-separator);
+    border-radius: var(--radius-full);
+}
+.widget-sheet header button:last-child { margin-right: calc(-1 * var(--space-2)); }
+.widget-sheet header .icon {
+    width: var(--space-8);
+    height: var(--space-8);
+    border-radius: var(--radius-full);
+    background: var(--color-bg-pressed);
+    color: var(--color-text-secondary);
+    padding: var(--space-2);
+    stroke-width: 2.5;
+}
+.widget-sheet h2 { margin: 0; font-size: var(--font-size-xl); }
+.widget-sheet .widget-sort-toggle { margin-left: auto; }
+.widget-sort-toggle[aria-pressed=true] .icon {
+    background: var(--brand-blue);
+    color: var(--brand-on-blue);
+}
+.widget-add-list { margin-top: var(--space-3); }
+.widget-sheet ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    background: var(--color-bg-surface);
+    border-radius: var(--radius-lg);
+    overflow-anchor: none;
+}
+.widget-sheet li {
+    position: relative;
+    min-height: 3.5rem;
+    padding-right: var(--space-1);
+}
+.widget-sheet li + li::before {
+    content: "";
+    position: absolute;
+    inset: 0 var(--space-4) auto 5.5rem;
+    height: 1px;
+    transform: scaleY(.5);
+    background: var(--color-separator);
+}
+.widget-sheet li.is-dragging {
+    background: var(--color-bg-elevated);
+    border-radius: var(--radius-md);
+}
+.widget-name { flex: 1; font-size: var(--font-size-row); }
+.widget-symbol {
+    display: grid;
+    place-items: center;
+    width: var(--space-8);
+    height: var(--space-8);
+    margin-right: var(--space-3);
+    color: var(--color-home-ink);
+    border-radius: var(--radius-sm);
+    background: var(--color-home-symbol);
+}
+.widget-symbol .icon { width: var(--space-5); height: var(--space-5); }
+.widget-sheet .sheet-remove .icon {
+    background: var(--color-schedule);
+    color: var(--palette-white);
+    border-radius: var(--radius-full);
+    width: var(--space-5);
+    height: var(--space-5);
+    stroke-width: 2.5;
+}
+.widget-sheet .sheet-grip {
+    color: var(--color-icon-muted);
+    cursor: grab;
+    touch-action: none;
+    -webkit-touch-callout: none;
+    user-select: none;
+}
+.widget-sheet .sheet-grip .icon { width: var(--space-6); height: var(--space-6); }
+.widget-sheet .sheet-grip:active { cursor: grabbing; color: var(--color-accent); }
+.widget-sheet .widget-add {
+    padding-inline: var(--space-3);
+    background: var(--color-bg-surface);
+    margin: 0 var(--space-1) var(--space-2) 0;
+}
+
+@media screen {
+    body:has(> .dashboard-edit-dock:not([data-motion-copy])) .app-rail { visibility: hidden; }
+}
+
+
+@media (max-width: 380px) {
+    .dashboard-edit-dock button { flex-direction: column; gap: 0; font-size: var(--font-size-xs); }
+    .dashboard-edit-dock .editor-done { font-size: var(--font-size-sm); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .widget-sheet[open]:not([data-start]):not([data-closing]) { transition: transform var(--duration-normal) var(--ease-page); }
+    .widget-sheet[open] { animation: rise-sheet .3s var(--ease-page); }
+    .widget-sheet[open][data-closing] {
+        animation: widget-sheet-exit 230ms cubic-bezier(.4, 0, .85, .45) both;
+        pointer-events: none;
+    }
+    .widget-sheet[open][data-closing]::backdrop { animation: widget-dim-exit 230ms ease-in both; }
+    @keyframes widget-sheet-exit { from { transform: translateY(var(--pull, 0px)); } to { transform: translateY(100%); } }
+    @keyframes widget-dim-exit { to { opacity: 0; } }
+
+    .dashboard-edit-dock button, .widget-sheet button {
+        transition: scale var(--duration-fast) var(--ease-standard);
+    }
+    .dashboard-edit-dock button:active, .widget-sheet button:active { scale: .94; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-widget-item] { transition: box-shadow var(--duration-normal) var(--ease-page); }
+    .dashboard-widget-editor .icon-button,
+    .dashboard-widget-editor .icon-button::before {
+        transition: opacity 110ms ease, background-color var(--duration-fast), color var(--duration-fast);
+    }
+}

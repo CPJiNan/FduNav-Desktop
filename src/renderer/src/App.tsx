@@ -1,6 +1,10 @@
+import {WindowTitlebar} from './WindowTitlebar'
+import {navigate} from './motion'
 import {type ComponentProps, type KeyboardEvent, type ReactNode, useEffect, useRef, useState} from 'react'
 import {Icon} from './Icon'
-import {WindowTitlebar} from './WindowTitlebar'
+import {CampusIcon} from './CampusIcon'
+import {useToolSummaries} from './use-tool-summaries'
+import {readTheme} from './theme'
 import {NoticesPage} from './NoticesPage'
 import {CalendarPage} from './CalendarPage'
 import {TodosPage} from './TodosPage'
@@ -78,17 +82,11 @@ export default function App(props: AppProps) {
 }
 
 export function AppWithSetup({
-                                 runtime,
-                                 session,
-                                 embeddedPage,
-                                 openPlugins = false,
-                                 pluginTab = 'local',
-                                 managerRequest,
-                                 navigateRequest,
-                                 pluginStartupError,
-                                 onReturnToApplication
+                                 runtime, session, embeddedPage, openPlugins = false, pluginTab = 'local', managerRequest,
+                                 navigateRequest, pluginStartupError, onReturnToApplication
                              }: AppProps & { session: AppSetup }) {
     const [settings, setSettings] = useState(openPlugins || isPluginSettingRoute(navigateRequest?.route))
+    const [settingsDetail, setSettingsDetail] = useState(settings)
     const [page, setPage] = useState<BuiltinPage | `plugin.${string}`>(embeddedPage ?? 'dashboard')
     const [sidebarItems, setSidebarItems] = useState(readSidebarItems)
     const [noticeToOpen, setNoticeToOpen] = useState<Notice | null>(null)
@@ -114,13 +112,39 @@ export function AppWithSetup({
     const showDashboardPage = !showSettings && page === 'dashboard'
     const showChatPage = !showSettings && page === 'chat'
     const showMailPage = !showSettings && page === 'mail'
-    const settingsButton = useRef<HTMLButtonElement>(null)
+    const more = useRef<HTMLDialogElement>(null)
+    const [compact, setCompact] = useState(() => {
+        try {
+            return localStorage.getItem('fdunav.sidebar.compact') === 'true'
+        } catch {
+            return false
+        }
+    })
+    function toggleSidebar() {
+        setCompact(!compact)
+        try {
+            localStorage.setItem('fdunav.sidebar.compact', String(!compact))
+        } catch {
+            return
+        }
+    }
+    const [toolsOpen, setToolsOpen] = useState(false)
+    const summaries = useToolSummaries(toolsOpen, canShowPage ? account?.username : null)
+    const moreButton = useRef<HTMLButtonElement>(null)
     const settingsWasOpen = useRef(false)
+    const main = useRef<HTMLElement>(null)
+    useEffect(() => {
+        main.current?.scrollTo(0, 0)
+    }, [showSettings, page])
+    useEffect(() => {
+        if (showSettings) main.current?.querySelector('.settings-panel')?.scrollTo(0, 0)
+    }, [showSettings, tab])
 
     useEffect(() => {
         if (!managerRequest || managerRequest.seq === 0) return
         setTab('plugins')
         setSettings(true)
+        setSettingsDetail(true)
     }, [managerRequest])
 
     useEffect(() => {
@@ -139,6 +163,7 @@ export function AppWithSetup({
         if (!needsLogin && !needsPreferences) return
         const required = needsLogin ? 'account' : 'messages'
         setTab(current => current === 'plugins' || current === 'about' ? current : required)
+        setSettingsDetail(true)
     }, [needsLogin, needsPreferences, account?.username])
 
     const wasSettingPreferences = useRef(false)
@@ -167,10 +192,11 @@ export function AppWithSetup({
     }, [account?.status, account?.username])
 
     useEffect(() => {
-        if (showSettings) document.getElementById(`settings-tab-${tab}`)?.focus()
-        else if (settingsWasOpen.current) settingsButton.current?.focus()
+        if (showSettings && (!settingsDetail || window.matchMedia('(min-width: 840px)').matches)) {
+            document.getElementById(`settings-tab-${tab}`)?.focus()
+        } else if (!showSettings && settingsWasOpen.current) moreButton.current?.focus()
         settingsWasOpen.current = showSettings
-    }, [showSettings, tab, loading])
+    }, [showSettings, tab, settingsDetail, loading])
 
     useEffect(() => {
         const unsubscribe = onSidebarItemsChange(setSidebarItems)
@@ -203,15 +229,20 @@ export function AppWithSetup({
         }
     }, [needsSetup, pluginPage, onReturnToApplication])
 
-    function openPage(next: BuiltinPage | `plugin.${string}`, calendarView: CalendarView = 'week') {
-        if (next === 'calendar') setCalendarInitialView(calendarView)
+    function openPage(next: BuiltinPage | `plugin.${string}`, calendarView?: CalendarView) {
+        if (next === 'calendar') {
+            setCalendarInitialView(calendarView ?? 'week')
+        }
         setPage(next)
         if (runtime.pages.has(next)) setSettings(false)
         else if (needsLogin) {
             setTab('account')
             setSettings(true)
-        } else if (needsPreferences) setTab('messages')
-        else setSettings(false)
+            setSettingsDetail(true)
+        } else if (needsPreferences) {
+            setTab('messages')
+            setSettingsDetail(true)
+        } else setSettings(false)
     }
 
     function railMeta(id: SidebarItemKey): RailItem | undefined {
@@ -225,6 +256,7 @@ export function AppWithSetup({
         if (loading || tabAllowed(id)) setTab(id)
         else setTab(needsLogin ? 'account' : 'messages')
         setSettings(true)
+        setSettingsDetail(true)
     }
 
     function navigatePlugin(route: PluginRoute, pluginId: string) {
@@ -240,6 +272,7 @@ export function AppWithSetup({
             if ((id === 'plugins' || pluginBuiltinSettings.includes(id)) && tabAllowed(id)) {
                 setTab(id)
                 setSettings(true)
+                setSettingsDetail(true)
                 return
             }
         } else if (route.startsWith('plugin.')) {
@@ -272,47 +305,118 @@ export function AppWithSetup({
         if (!(event.key in offsets)) return
         event.preventDefault()
         const next = available[(index + offsets[event.key] + available.length) % available.length].id
-        setTab(next);
+        setTab(next)
         document.getElementById(`settings-tab-${next}`)?.focus()
     }
+
+    async function closeTools() {
+        const sheet = more.current
+        if (!sheet?.open || sheet.dataset.closing) return
+        sheet.dataset.closing = 'true'
+        const exit = sheet.getAnimations?.({subtree: true}).find(animation =>
+            'animationName' in animation && animation.animationName === 'hide-tools')
+        if (exit) await exit.finished.catch(() => {})
+        sheet.close()
+        delete sheet.dataset.closing
+    }
+
+    function chooseTool(action: () => void) {
+        if (!more.current?.open) return navigate(action)
+        if (!more.current.dataset.closing) void closeTools().then(() => navigate(action))
+    }
+
+    const available = sidebarItems.filter(item => item.enabled && railMeta(item.id))
+    const moreActive = showSettings || available.slice(4).some(item => item.id === page)
+    function railLink(item: typeof available[number], index: number, desktop = false) {
+        const config = railMeta(item.id)
+        if (!config) return null
+        const active = !showSettings && page === item.id
+        const summary = !desktop && index >= 4 && isSidebarItemId(item.id) ? summaries[item.id] : undefined
+        const unread = item.id === 'notices' && hasUnread
+        return <button type="button" key={item.id}
+                       className={`icon-button rail-button ${active ? 'is-active' : ''}`}
+                       aria-label={[config.label, unread && '有未读消息', summary].filter(Boolean).join('，')}
+                       title={unread ? `${config.label}（有未读消息）` : config.label}
+                       aria-current={active ? 'page' : undefined}
+                       onClick={() => chooseTool(() => {
+                           openPage(item.id);
+                       })}>
+            <span className="rail-notice-icon">
+                {desktop ? <Icon name={config.icon}/> : <CampusIcon name={config.icon}/>}
+                {unread && <span className="rail-unread-dot" aria-hidden="true"/>}
+            </span>
+            <span className="dock-label">{item.id === 'dashboard' ? '首页' : config.label}</span>
+            {!desktop && index >= 4 && <span className="tool-value">{summary}<Icon name="chevron"/></span>}
+        </button>
+    }
+    const links = available.map((item, index) => railLink(item, index))
+    const shortcuts = [
+        {id: 'general', icon: 'moon', label: '外观与导航', detail: {auto: '跟随系统', light: '浅色', dark: '深色'}[readTheme()]},
+        {id: 'notifications', icon: 'notices', label: '通知与提醒', detail: ''},
+        {id: 'account', icon: 'user', label: '账号管理', detail: account?.status === 'signed-in' ? '已登录' : '未登录'}
+    ] as const
+    const tools = <div className="rail-bottom">
+        <SummaryQueuePanel username={account?.username} onOpenNotice={async ref => {
+            const result = await window.fdunav?.host.notices?.getNotice(ref)
+            if (!result) throw new Error('通知服务不可用。')
+            if (!result.ok) throw new Error(result.error)
+            chooseTool(() => {
+                setNoticeToOpen(result.data)
+                setPage('notices')
+                setSettings(false)
+            })
+        }}/>
+    </div>
+    const settingsButton = <button type="button"
+                className={`icon-button rail-button ${showSettings ? 'is-active' : ''}`}
+                aria-label="设置" title="设置" aria-current={showSettings ? 'page' : undefined}
+                onClick={() => chooseTool(() => {
+                    if (showSettings && settingsDetail && !needsSetup) setSettingsDetail(false)
+                    else {
+                        setSettings(true)
+                        if (!needsSetup) setSettingsDetail(false)
+                    }
+                })}><Icon name="settings"/><span>全部设置</span><span className="tool-value"><Icon name="chevron"/></span></button>
 
     const content = <>
         {!showSettings && page === 'daily' && canShowPage && view('page.daily',
             <DailyReportPage key={account?.username}
-                             onMail={item => {
+                             onMail={item => navigate(() => {
                                  setMailToOpen(item);
                                  openPage('mail')
-                             }}/>)}
+                             })}/>)}
         {showDashboardPage && canShowPage && view('page.dashboard',
-            <DashboardPage key={`${account?.username}-${preferences?.educationLevel}`}
-                           onNavigate={openPage}
-                           onOpenNotice={notice => {
+            <DashboardPage campus={preferences?.campus} key={`${account?.username}-${preferences?.educationLevel}`}
+                           onNavigate={(next, view) => navigate(() => openPage(next, view))}
+                           onOpenNotice={notice => navigate(() => {
                                setNoticeToOpen(notice);
                                openPage('notices')
-                           }}
-                           onOpenMail={item => {
+                           })}
+                           onOpenMail={item => navigate(() => {
                                setMailToOpen(item);
                                openPage('mail')
-                           }}/>)}
+                           })}/>)}
         {showNoticesPage && canShowPage && view('page.notices',
             <NoticesPage key={account?.username} noticeToOpen={noticeToOpen}
                          onNoticeOpened={() => {
                              setNoticeToOpen(null);
                          }}
-                         onLogin={() => {
+                         onLogin={() => navigate(() => {
                              setTab('account');
-                             setSettings(true)
-                         }}/>, {notice: noticeToOpen})}
+                             setSettings(true);
+                             setSettingsDetail(true);
+                         })}/>, {notice: noticeToOpen})}
         {showChatPage && canShowPage && view('page.chat',
             <ChatPage key={account?.username} username={account?.username ?? ''}
-                      onOpenNotice={notice => {
+                      onOpenNotice={notice => navigate(() => {
                           setNoticeToOpen(notice);
                           openPage('notices')
-                      }}
-                      onSettings={() => {
+                      })}
+                      onSettings={() => navigate(() => {
                           setTab('llm');
-                          setSettings(true)
-                      }}/>)}
+                          setSettings(true);
+                          setSettingsDetail(true);
+                      })}/>)}
         {showCalendarPage && canShowPage && view('page.calendar',
             <CalendarPage key={`${account?.username}-${preferences?.educationLevel}`}
                           initialView={calendarInitialView}/>, {calendarView: calendarInitialView})}
@@ -322,12 +426,14 @@ export function AppWithSetup({
                          onInitialMailOpened={() => {
                              setMailToOpen(null);
                          }}
-                         onSettings={() => {
+                         onSettings={() => navigate(() => {
                              setTab('mail');
-                             setSettings(true)
-                         }}/>, {mail: mailToOpen})}
+                             setSettings(true);
+                             setSettingsDetail(true);
+                         })}/>, {mail: mailToOpen})}
         {!showSettings && pluginPage && <PluginFrame key={page + account?.username} runtime={runtime} spec={pluginPage}
-                                                     onNavigate={navigatePlugin} onOpenSettings={openSettings}
+                                                     onNavigate={navigatePlugin}
+                                                     onOpenSettings={openSettings}
                                                      state={{setup}}/>}
     </>
     if (embeddedPage) return <main className="main-content">
@@ -343,50 +449,95 @@ export function AppWithSetup({
                     onReturnToApplication()
                 }}>返回整窗界面
         </button>
-    </> : view('titlebar', <WindowTitlebar/>)}
-        <div className="app-shell">
+    </> : view('titlebar', <WindowTitlebar compact={compact} onToggle={toggleSidebar}/>)}
+        <div className="app-shell" data-compact={compact || undefined}>
             {!onReturnToApplication && <nav className="app-rail" aria-label="应用导航">
-                {sidebarItems.filter(item => item.enabled).map(item => {
-                    const config = railMeta(item.id)
-                    if (!config) return null
-                    const active = !showSettings && page === item.id
-                    const unread = item.id === 'notices' && hasUnread
-                    return <button type="button" key={item.id}
-                                   className={`icon-button rail-button ${active ? 'is-active' : ''}`}
-                                   aria-label={unread ? `${config.label}，有未读消息` : config.label}
-                                   title={unread ? `${config.label}（有未读消息）` : config.label}
-                                   aria-current={active ? 'page' : undefined}
-                                   onClick={() => {
-                                       openPage(item.id);
-                                   }}>
-                        {unread
-                            ? <span className="rail-notice-icon"><Icon name={config.icon}/>
-                                <span className="rail-unread-dot" aria-hidden="true"/></span>
-                            : <Icon name={config.icon}/>}
-                    </button>
-                })}
-                <div className="rail-bottom">
-                    <SummaryQueuePanel username={account?.username} onOpenNotice={async ref => {
-                        const result = await window.fdunav?.host.notices?.getNotice(ref)
-                        if (!result) throw new Error('通知服务不可用。')
-                        if (!result.ok) throw new Error(result.error)
-                        setNoticeToOpen(result.data)
-                        setPage('notices')
-                        setSettings(false)
-                    }}/>
-                    <button type="button" ref={settingsButton}
-                            className={`icon-button rail-button ${showSettings ? 'is-active' : ''}`}
-                            aria-label="设置" title="设置" aria-current={showSettings ? 'page' : undefined}
-                            onClick={() => {
-                                setSettings(true);
-                            }}><Icon name="settings"/></button>
+                <div className="campus-tabs">{links.slice(0, 4)}</div>
+                <div className="desktop-links">
+                    <div className="desktop-pages">
+                        {available.map((item, index) => railLink(item, index, true))}
+                    </div>
                 </div>
+                <button type="button" className={moreActive ? 'icon-button rail-button is-active' : 'icon-button rail-button'}
+                        ref={moreButton} aria-expanded={toolsOpen} aria-label="更多功能" title="工具箱" aria-haspopup="dialog" onClick={() => {
+                            setToolsOpen(true)
+                            more.current?.showModal()
+                            more.current?.scrollTo(0, 0)
+                            more.current?.querySelector('.more-content')?.scrollTo(0, 0)
+                        }}>
+                    <span className="rail-notice-icon"><CampusIcon name="more"/>
+                        {hasUnread && available.slice(4).some(item => item.id === 'notices') &&
+                            <span className="rail-unread-dot" aria-label="有未读通知"/>}
+                    </span>
+                    <span className="dock-label">工具箱</span>
+                </button>
+                <div className="desktop-links desktop-tools">
+                    <button type="button" className={showSettings && tab !== 'account' ? 'rail-button is-active' : 'rail-button'}
+                            aria-label="设置" title="设置" onClick={() => navigate(() => openSettings('settings.general'))}>
+                        <Icon name="settings"/><span>设置</span>
+                    </button>
+                    <button type="button" className={showSettings && tab === 'account' ? 'rail-button is-active' : 'rail-button'}
+                            aria-label="账号管理" title="账号管理" onClick={() => navigate(() => openSettings('settings.account'))}>
+                        <Icon name="user"/><span className="rail-account">{preferences?.campus || '账号管理'}
+                            <small>{account?.status === 'signed-in' ? '已登录' : '未登录'}</small></span>
+                    </button>
+                </div>
+                <dialog className="more-sheet" ref={more} aria-label="更多功能" onClose={() => setToolsOpen(false)} onCancel={event => {
+                    event.preventDefault()
+                    void closeTools()
+                }} onClick={event => {
+                    if (event.target === more.current || (event.target instanceof HTMLElement &&
+                        event.target.classList.contains('tool-footer'))) void closeTools()
+                }}>
+                    <div className="more-content">
+                        <header className="tool-banner">
+                            <div>
+                                <strong>工具箱</strong>
+                                <span>{preferences?.campus || 'FduNav'} · {new Date().toLocaleDateString('zh-CN', {
+                                    month: 'long', day: 'numeric'
+                                })}</span>
+                            </div>
+                            <button type="button" className="icon-button" aria-label="关闭" onClick={() => void closeTools()}>
+                                <Icon name="close"/>
+                            </button>
+                        </header>
+                        <div className="more-links">
+                            {links.length > 0 && <section className="tool-shortcuts">{links.slice(0, 4)}</section>}
+                            {links.length > 4 && <div className="tool-section tool-services">
+                                <h2>校园服务</h2>
+                                <section>{links.slice(4)}</section>
+                            </div>}
+                            <div className="tool-section tool-settings">
+                                <h2>常用设置</h2>
+                                <section>
+                                    {shortcuts.filter(item => tabAllowed(item.id)).map(item =>
+                                        <button key={item.id} type="button" className="rail-button tool-preference"
+                                                onClick={() => chooseTool(() => {
+                                                    openSettings(`settings.${item.id}`)
+                                                })}>
+                                            <Icon name={item.icon}/><span>{item.label}</span>
+                                            <span className="tool-value">{item.detail}<Icon name="chevron"/></span>
+                                        </button>)}
+                                    {tools}
+                                    <div className="wide-settings">{settingsButton}</div>
+                                </section>
+                            </div>
+                        </div>
+                    </div>
+                    <footer className="tool-footer">
+                        {settingsButton}
+                        <button type="button" className="tool-dismiss" aria-label="关闭" onClick={() => void closeTools()}>
+                            <CampusIcon name="more"/>
+                            <span aria-hidden="true"/>
+                        </button>
+                    </footer>
+                </dialog>
             </nav>}
 
             <div className="workspace-shell">
                 <div className="main-shell">
-                    <main className="main-content">
-                        <div className="settings-page" hidden={!showSettings}>
+                    <main ref={main} className="main-content">
+                        <div className={`settings-page${settingsDetail ? ' is-detail' : ''}`} hidden={!showSettings}>
                             <div className="settings-layout">
                                 <div className="settings-tabs" role="tablist" aria-label="设置分类"
                                      aria-orientation="vertical">
@@ -399,16 +550,25 @@ export function AppWithSetup({
                                                               onKeyDown={event => {
                                                                   tabKey(event, item.id);
                                                               }}
-                                                              onClick={() => {
+                                                              onClick={() => navigate(() => {
                                                                   setTab(item.id);
-                                                              }}
+                                                                  setSettingsDetail(true);
+                                                              })}
                                                               className={`settings-tab ${tab === item.id ? 'is-active' : ''}`}>
                                         <Icon name={item.icon}/>
                                         <span>{item.id === 'plugins' ? '插件' : builtinSettingLabels[item.id]}</span>
-                                    </button>)}
+                                        <Icon name="chevron" className="settings-tab-chevron"/></button>)}
                                 </div>
                                 <section className="settings-panel" role="tabpanel" id={`settings-panel-${tab}`}
                                          aria-labelledby={`settings-tab-${tab}`} tabIndex={0}>
+                                    <header className="settings-mobile-bar">
+                                        <button type="button" className="icon-button settings-back-button"
+                                                aria-label="设置" onClick={() => navigate(() => {
+                                            setSettingsDetail(false);
+                                        })}><Icon name="arrow"/></button>
+                                        <strong
+                                            className="settings-mobile-title">{tab === 'plugins' ? '插件' : builtinSettingLabels[tab]}</strong>
+                                    </header>
                                     {showSettings && (tab === 'plugins'
                                         ? <PluginPanel startupError={pluginStartupError} initialTab={pluginTab}
                                                        managerSequence={managerRequest?.seq}

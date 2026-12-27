@@ -1,3 +1,4 @@
+import {dismissPanel} from './dialog-motion'
 import {useEffect, useRef} from 'react'
 import type {Memory} from '../../shared/memory'
 import {Icon} from './Icon'
@@ -8,6 +9,7 @@ export function MemoryListDialog({items, busy, error, nestedOpen, onClose, onEdi
     items: Memory[]; busy: boolean; error: string; nestedOpen: boolean
     onClose: () => void; onEdit: (item: Memory) => void; onRemove: (item: Memory) => void; onPin: (item: Memory) => void
 }) {
+    const dismiss = () => void dismissPanel(dialog.current, onClose)
     const dialog = useRef<HTMLDialogElement>(null)
     const lastAction = useRef<HTMLButtonElement | null>(null)
     useEffect(() => {
@@ -29,23 +31,20 @@ export function MemoryListDialog({items, busy, error, nestedOpen, onClose, onEdi
     }, [items, nestedOpen])
     return <dialog ref={dialog} className="calendar-dialog memory-list-dialog" aria-labelledby="memory-list-title"
                    tabIndex={-1}
-                   onClose={() => {
-                       if (!dialog.current?.open) onClose()
-                   }}
                    onClickCapture={event => {
                        if (event.target instanceof Element) lastAction.current = event.target.closest('button')
                    }}
                    onCancel={event => {
                        event.preventDefault();
-                       if (!busy) onClose()
+                       if (!busy) dismiss()
                    }}
                    onClick={event => {
-                       if (!busy && event.target === dialog.current) onClose()
+                       if (!busy && event.target === dialog.current) dismiss()
                    }}>
         <div className="calendar-dialog-header memory-list-header">
             <h3 id="memory-list-title">记忆</h3>
             <button type="button" className="icon-button" title="关闭" aria-label="关闭记忆" disabled={busy}
-                    onClick={onClose}><Icon name="close"/></button>
+                    onClick={dismiss}><Icon name="close"/></button>
         </div>
         <div className="memory-list-body" aria-busy={busy}>
             {error && <p className="chat-error" role="alert">{error}</p>}

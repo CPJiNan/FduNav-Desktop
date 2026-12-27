@@ -1,0 +1,390 @@
+.window-titlebar {
+    border-bottom: var(--border-width) solid var(--color-border-subtle);
+    background: var(--color-bg-surface);
+}
+
+.window-brand {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-left: var(--space-4);
+    color: var(--color-text-primary);
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-semibold);
+}
+.window-brand svg { color: var(--brand-blue); width: var(--space-5); }
+.window-titlebar .window-button:hover:enabled { background: var(--color-bg-pressed); }
+.window-titlebar .window-close:hover:enabled { background: var(--color-danger); color: var(--palette-white); }
+.app-shell { --panel-border: var(--border-width) solid var(--color-border-default); }
+
+.app-shell :is(.dashboard-widget, .daily-card, .notice-list, .todo-list, .calendar-timeline,
+.chat-panel, .chat-history, .mailbox-sidebar, .mailbox-list-pane, .mailbox-reader, .settings-tabs, .settings-panel) {
+    border: var(--panel-border);
+}
+.app-shell :is(.daily-card, .dashboard-grid > .dashboard-widget, .todo-list, .notice-list, .chat-panel,
+.mailbox-list-pane, .mailbox-reader, .settings-panel, .settings-tabs) {
+    background-color: transparent;
+}
+.app-shell .dashboard-grid > :is(.dashboard-news, .dashboard-mail, .dashboard-weather) { border: 0; }
+.app-shell .dashboard-grid > .dashboard-widget:not(.dashboard-weather, .dashboard-news, .dashboard-mail) {
+    background-color: transparent;
+    border: var(--panel-border);
+}
+.dashboard-page .dashboard-header { margin-bottom: var(--panel-gap); }
+.dashboard-page .dashboard-actions .icon-button::before { border-radius: var(--radius-md); }
+.app-shell .campus-tabs .rail-button, .app-shell .app-rail > .rail-button,
+.more-sheet .more-links .tool-shortcuts .rail-notice-icon, .app-shell .message-symbol,
+.app-shell .notice-emblem, .notice-actions button .icon, .tool-banner .icon-button::before {
+    border-radius: var(--radius-md);
+}
+.app-shell .campus-tabs .rail-button { border-radius: var(--button-radius); }
+.app-shell .campus-tabs .rail-button:enabled:hover { background: var(--brand-soft); color: var(--brand-ink); }
+.app-shell .app-rail > .rail-button { border-radius: var(--radius-lg); }
+.app-shell .main-content { scrollbar-gutter: auto; }
+.window-titlebar + .app-shell:has(.plugin-frame) { min-height: 0; }
+
+.sidebar-toggle, .desktop-links, .desktop-title { display: none; }
+
+@media (min-width: 840px) {
+    :root { --size-titlebar: var(--desk-titlebar); }
+    .window-titlebar { background: var(--desk-paper); border: none; }
+    .window-brand {
+        margin: 0;
+        padding-left: var(--space-6);
+        width: var(--desk-nav-width);
+        height: 100%;
+        background: var(--rail-surface);
+        border-right: var(--desk-line);
+        font-size: var(--font-size-lg);
+        font-weight: 700;
+    }
+    .window-brand svg { width: var(--space-6); }
+    .app-shell {
+        --dock-clearance: 0px;
+        --panel-radius: var(--radius-md);
+        --panel-gap: var(--space-4);
+        --panel-border: var(--desk-line);
+        --button-radius: var(--radius-sm);
+        --color-bg-canvas: var(--desk-paper);
+        --color-text-muted: var(--desk-muted);
+        --color-border-default: var(--desk-rule);
+        --color-border-subtle: var(--desk-rule);
+        --color-home-track: var(--desk-rule);
+        --size-touch-target: var(--size-control-md);
+    }
+    .app-shell:has(> .app-rail) {
+        grid-template-columns: var(--desk-nav-width) minmax(0, 1fr);
+    }
+    .app-shell .app-rail {
+        grid-area: 1 / 1;
+        position: relative;
+        align-self: stretch;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: start;
+        inset: auto;
+        width: 100%;
+        height: 100%;
+        border-right: var(--desk-line);
+        border-radius: 0;
+        padding: var(--space-5) var(--space-3) var(--space-4);
+        background: linear-gradient(to bottom, var(--rail-surface) 55%, var(--rail-wash));
+        gap: var(--space-1);
+    }
+    .app-shell .app-rail + .workspace-shell { grid-column: 2; margin-bottom: 0; }
+    .app-rail + .workspace-shell::after, .app-rail .campus-tabs { display: none; }
+    .desktop-links, .desktop-pages, .desktop-tools {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+    }
+    .desktop-links { flex: 1; min-height: 0; }
+    .desktop-pages { flex: 1; overflow-y: auto; scrollbar-width: thin; }
+    .desktop-tools { flex: none; }
+    .desktop-pages { padding: var(--space-1); margin: calc(-1 * var(--space-1)); }
+    .desktop-tools button:has(.rail-account) { margin-top: var(--space-4); }
+    .desktop-tools button:has(.rail-account)::before {
+        content: "";
+        position: absolute;
+        inset: calc(-1 * var(--space-2)) var(--space-2) auto;
+        border-top: var(--desk-line);
+    }
+    .rail-account { text-align: left; }
+    .rail-account small { display: block; font-size: var(--font-size-xs); color: var(--desk-muted); }
+    .app-shell .app-rail :is(.desktop-links .rail-button, .app-rail > .rail-button) {
+        display: flex;
+        flex-direction: row;
+        flex: none;
+        justify-content: flex-start;
+        align-items: center;
+        gap: var(--space-3);
+        width: 100%;
+        height: var(--rail-row);
+        padding: 0 var(--space-4);
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--rail-label);
+        font: inherit;
+        font-size: var(--font-size-row);
+        font-weight: var(--font-weight-medium);
+        box-shadow: none;
+    }
+    .app-shell .app-rail :is(.desktop-links .rail-button, .app-rail > .rail-button) .icon {
+        width: var(--space-5);
+        height: var(--space-5);
+        flex-shrink: 0;
+    }
+    .app-shell .app-rail :is(.desktop-links .rail-button, .app-rail > .rail-button) > span:not(.rail-notice-icon) {
+        display: block;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+    .app-shell .app-rail :is(.desktop-links .rail-button, .app-rail > .rail-button):hover { background: var(--color-bg-hover); }
+    .app-shell .app-rail .desktop-links .rail-button.is-active {
+        color: var(--brand-ink);
+        background: var(--rail-selected);
+        box-shadow: var(--rail-shadow);
+        font-weight: var(--font-weight-semibold);
+    }
+    .app-shell .app-rail .desktop-links .rail-button.is-active .icon { stroke-width: 2.2; }
+    .app-shell .app-rail .rail-unread-dot { top: 0; right: calc(-1 * var(--space-1)); }
+    .app-shell .app-rail .desktop-links .rail-button:focus-visible { outline-offset: calc(-1 * var(--focus-width)); }
+    .app-shell .main-content { padding: 0 var(--desk-gutter) var(--space-5); }
+    .app-shell .main-content:has(.dashboard-page) { padding: 0 var(--desk-gutter) var(--space-5); }
+    .dashboard-page {
+        --home-gutter: 0px;
+        margin-inline: auto;
+        max-width: var(--desk-workspace);
+    }
+    .app-shell .dashboard-page .dashboard-header {
+        padding: var(--space-5) var(--space-8);
+        min-height: var(--desk-hero);
+        border-radius: var(--radius-lg);
+        background-position: center 52%;
+        margin-bottom: var(--space-5);
+    }
+    .dashboard-page .dashboard-intro h1 { font-size: var(--font-size-3xl); }
+    .dashboard-page .dashboard-intro :is(time, .day-weather) { font-size: var(--font-size-sm); gap: var(--space-2); }
+    .dashboard-page .dashboard-header .dashboard-actions {
+        flex-direction: row;
+        gap: 0;
+        top: var(--space-3);
+        right: var(--space-3);
+        background: var(--campus-control);
+        backdrop-filter: blur(var(--space-3));
+        border-radius: var(--radius-md);
+    }
+    .dashboard-actions .icon-button::before { display: none; }
+    .dashboard-actions .icon-button:hover { background: var(--color-bg-hover); }
+    .app-shell .dashboard-grid > .dashboard-widget:not(.dashboard-weather, .dashboard-news, .dashboard-mail) {
+        padding: var(--space-2) var(--space-5) var(--space-3);
+        box-shadow: var(--desk-shadow);
+    }
+    .app-shell .dashboard-grid .dashboard-widget-heading { min-height: var(--size-touch-target); }
+    .app-shell .dashboard-widget-heading h2 .campus-icon { color: var(--brand-ink); }
+    .app-shell .dashboard-grid .dashboard-widget-heading > button:hover { color: var(--brand-ink); }
+    .app-shell .dashboard-grid .dashboard-widget-heading h2 { font-size: var(--font-size-section); }
+    .app-shell .dashboard-grid .dashboard-todo-list li button { min-height: var(--desk-row-height); }
+    .app-shell .dashboard-grid :is(.dashboard-mail, .dashboard-news) ul { border: var(--desk-line); }
+    .app-shell .dashboard-grid :is(.dashboard-mail, .dashboard-news) h2 { padding-left: 0; }
+    .app-shell .dashboard-grid .campus-metric :is(.dashboard-card-records, .library-toggle) { color: var(--brand-ink); }
+    .desktop-title { display: block; margin: 0 0 var(--space-5); font-size: var(--desk-heading); }
+    .app-shell .main-content:has(.daily-page, .notices-page:not(.notice-detail), .todos-page) { padding-top: var(--space-2); }
+    .app-shell .campus-notice-tabs { justify-content: start; margin-bottom: var(--space-2); }
+    .app-shell .campus-notice-tabs button { font-size: var(--font-size-row); }
+    .app-shell .campus-notice-tabs button[aria-pressed=true] {
+        color: var(--brand-ink);
+        box-shadow: inset 0 calc(-1 * var(--focus-width)) var(--brand-blue);
+    }
+    .app-shell .notices-filter { flex-wrap: wrap; gap: var(--space-3); }
+    .app-shell .notices-page .notice-actions {
+        width: auto;
+        flex: 0 0 auto;
+        padding: 0;
+        gap: var(--space-2);
+        background: transparent;
+    }
+    .app-shell .notices-page .notice-actions .icon-button {
+        width: auto;
+        white-space: nowrap;
+        flex-direction: row;
+        padding: var(--space-2);
+        gap: var(--space-2);
+        color: var(--desk-ink);
+    }
+    .app-shell .notices-page .notice-actions .icon-button .icon {
+        width: var(--space-5);
+        height: var(--space-5);
+        background: transparent;
+        padding: 0;
+        color: inherit;
+    }
+    .app-shell .notices-page .notice-actions .icon-button:is(:hover, .is-active, [aria-expanded=true]) {
+        color: var(--brand-ink);
+        background: var(--brand-soft);
+    }
+    .app-shell .notice-action-label { font-size: var(--font-size-sm); }
+    .app-shell .notice-list .notice-row + .notice-row, .app-shell .todo-list > li + li { border-top: var(--panel-border); }
+    .app-shell .settings-page .settings-layout { grid-template-columns: var(--desk-nav-width) minmax(0,1fr); }
+    .app-shell .settings-page .settings-layout .settings-tabs { padding: 0 var(--space-3) 0 0; border: 0; }
+    .app-shell .settings-page .settings-layout .settings-tab { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
+    .app-shell .settings-page .settings-panel { padding: var(--space-5) var(--space-6); }
+    .app-shell .settings-layout .settings-mobile-title { font-size: var(--font-size-xl); }
+    .app-shell .mailbox-workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 3fr); }
+    .app-shell .mailbox-workspace .mailbox-sidebar, .app-shell .chat-history { background: var(--desk-paper); border: none; }
+    .app-shell .chat-workspace, .app-shell .mailbox-workspace { gap: var(--space-3); }
+    .app-shell .chat-panel { background: transparent; }
+    .app-shell .chat-footer .chat-composer { background: var(--desk-sidebar); border-radius: var(--radius-md); }
+    .app-shell .daily-card .daily-row { border-radius: var(--radius-sm); }
+    .app-shell .daily-filters .daily-filter, .app-shell .daily-history-select { border-radius: var(--radius-sm); }
+}
+
+@media (min-width: 840px) and (max-width: 1099px) {
+    :root { --desk-nav-width: var(--desk-nav-compact); }
+    .window-brand { font-size: 0; }
+    .app-shell .app-rail :is(.desktop-links .rail-button, .app-rail > .rail-button) { justify-content: center; padding: 0; }
+    .app-shell .app-rail :is(.desktop-links .rail-button, .app-rail > .rail-button) > span:not(.rail-notice-icon) { display: none; }
+    .app-shell .settings-page .settings-layout { grid-template-columns: var(--settings-rail) minmax(0,1fr); }
+}
+
+@media (min-width: 840px) and (max-width: 900px) {
+    .app-shell .mailbox-workspace { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
+
+@media (min-width: 840px) {
+    .app-shell .dashboard-grid .campus-metric { position: relative; }
+    .dashboard-grid .campus-metric::after {
+        content: "";
+        position: absolute;
+        right: var(--space-6);
+        top: 50%;
+        transform: translateY(-40%);
+        width: var(--desk-motif-size);
+        height: var(--desk-motif-size);
+        mask: var(--desk-pass) center / contain no-repeat;
+        background: var(--desk-motif-ink);
+        opacity: .33;
+        pointer-events: none;
+    }
+    .dashboard-grid .dashboard-library .campus-metric::after { mask-image: var(--desk-books); }
+    .dashboard-grid .campus-metric:has([aria-expanded=true], .dashboard-error, .dashboard-skeleton, .dashboard-empty)::after { display: none; }
+    .dashboard-grid .dashboard-card .dashboard-card-balance { justify-content: start; align-items: center; gap: var(--space-3); }
+    .dashboard-grid .library-share { width: 50%; }
+    .app-shell .dashboard-grid .day-timeline [data-state=active]::after { left: calc(-1 * var(--space-5)); }
+    .app-shell .dashboard-grid .dashboard-count { color: var(--desk-muted); font-size: var(--font-size-caption); }
+    .app-shell .dashboard-grid .dashboard-widget-heading h2 .campus-icon { color: var(--brand-ink); }
+    .app-shell .calendar-view-tabs {
+        flex: 0 1 var(--desk-calendar-tabs);
+        padding: var(--space-1);
+        border-radius: var(--radius-sm);
+        background: var(--desk-sidebar);
+    }
+    .app-shell .calendar-view-tabs button { min-height: var(--size-control-sm); border-radius: var(--radius-xs); }
+    .app-shell .calendar-view-tabs button[aria-selected=true] { background: var(--desk-paper); color: var(--brand-ink); box-shadow: var(--desk-shadow); }
+    .app-shell .calendar-view-tabs button::after { display: none; }
+    .app-shell .chat-history-brand { font-size: var(--font-size-lg); }
+    .app-shell .chat-panel :is(.chat-thread, .chat-footer) { max-width: var(--desk-thread); margin-inline: auto; }
+    .app-shell .chat-messages { padding: var(--space-4) var(--space-6); }
+    .app-shell .chat-panel .chat-assistant {
+        padding: var(--space-2) 0;
+        margin-top: var(--space-2);
+        background: transparent;
+    }
+    .app-shell .chat-user { padding: var(--space-2) var(--space-4); }
+    .app-shell .chat-turn { margin-bottom: var(--space-4); }
+    .app-shell .chat-panel .chat-header { border-bottom: var(--desk-line); padding-inline: var(--space-5); }
+    .app-shell .chat-panel .chat-footer { padding: var(--space-3) var(--space-5) var(--space-5); }
+    .app-shell .chat-panel .chat-composer { border: var(--desk-line); }
+    .app-shell .chat-panel .chat-composer:focus-within { border-color: var(--brand-line); }
+    .app-shell .settings-tabs { box-shadow: none; }
+    .app-shell .settings-tab.is-active:not(:focus-visible) { outline: none; }
+    .app-shell .settings-tab.is-active { box-shadow: none; }
+    .app-shell .settings-panel :is(.account-form input, select, textarea) { border-radius: var(--radius-sm); }
+    .app-shell .notices-page .notice-row { border-radius: 0; }
+    .app-shell .notice-list .notice-row .notice-open h2 { font-size: var(--font-size-row); }
+    .app-shell .notice-search { max-width: var(--desk-thread); border-radius: var(--radius-sm); }
+    .app-shell .app-rail .more-sheet { inset: 0; height: fit-content; max-height: calc(100dvh - var(--space-10)); max-width: var(--reading-narrow); margin: auto; border-radius: var(--radius-lg); }
+    .app-shell .app-rail .more-sheet .more-content { border-radius: var(--radius-lg); }
+    .app-shell .app-rail .rail-button .dock-label { font-size: inherit; font-weight: inherit; }
+    .app-shell .desktop-links .rail-button::after {
+        opacity: 0;
+        transform: scaleY(.35);
+        transition: opacity var(--duration-fast), transform var(--duration-normal) var(--ease-page);
+        display: block;
+        content: "";
+        position: absolute;
+        inset: auto auto auto var(--space-1);
+        width: var(--rail-marker);
+        height: var(--space-4);
+        border-radius: var(--radius-full);
+        background: var(--brand-line);
+    }
+    .app-shell .desktop-links .rail-button.is-active::after { display: block; opacity: 1; transform: scaleY(1); }
+    .app-shell .desktop-links .rail-button .icon { stroke-width: 1.75; }
+    .desktop-links .rail-button { transition: color var(--duration-fast), background-color var(--duration-normal), box-shadow var(--duration-normal); }
+    .desktop-links .rail-button:enabled:hover .icon { transform: translateY(calc(-1 * var(--border-width))); }
+    .desktop-links .icon { transition: transform var(--duration-fast); }
+    body:has(> .dashboard-edit-dock:not([data-motion-copy])) .app-shell .app-rail {
+        visibility: visible;
+        pointer-events: none;
+        opacity: .6;
+    }
+}
+@media (min-width: 840px) and (max-height: 540px) {
+    .desktop-links { overflow-y: auto; }
+    .desktop-links:not(.desktop-tools) { overflow: hidden; }
+    .app-shell .app-rail { padding-block: var(--space-2); }
+}
+
+@media (min-width: 840px) {
+    body > .dashboard-edit-dock {
+        top: 0;
+        bottom: auto;
+        height: var(--size-titlebar);
+        background: var(--desk-paper);
+        box-shadow: none;
+        border: none;
+        padding-block: var(--space-1);
+        border-radius: 0;
+        -webkit-app-region: no-drag;
+    }
+    body > .dashboard-edit-dock button {
+        min-height: var(--size-control-sm);
+        border-radius: var(--radius-sm);
+    }
+    body > .dashboard-edit-dock button:not(:disabled, .editor-done):hover { background: var(--desk-accent); }
+}
+
+@media (min-width: 1100px) {
+    .sidebar-toggle {
+        -webkit-app-region: no-drag;
+        display: grid;
+        place-items: center;
+        width: var(--space-8);
+        height: var(--space-8);
+        padding: 0;
+        margin-left: var(--space-5);
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        color: var(--desk-muted);
+    }
+    .sidebar-toggle:hover { color: var(--brand-ink); background: var(--desk-sidebar); }
+    .sidebar-toggle .icon { width: var(--space-5); }
+    .window-brand, .app-shell { transition: width var(--duration-normal) var(--ease-page), grid-template-columns var(--duration-normal) var(--ease-page); }
+    :root:has(.app-shell[data-compact]) { --desk-nav-width: var(--desk-nav-compact); }
+    .window-titlebar:has(+ .app-shell[data-compact]) .window-brand { font-size: 0; }
+    .app-shell[data-compact] .app-rail :is(.desktop-links .rail-button, .app-rail > .rail-button) { justify-content: center; padding: 0; }
+    .app-shell[data-compact] .app-rail :is(.desktop-links .rail-button, .app-rail > .rail-button) > span:not(.rail-notice-icon) { display: none; }
+    .app-shell:not([data-compact]) .desktop-pages .rail-notice-icon { position: static; }
+    .app-shell:not([data-compact]) .desktop-pages .rail-unread-dot {
+        top: 50%;
+        right: var(--space-4);
+        transform: translateY(-50%);
+        width: var(--space-2);
+        height: var(--space-2);
+        box-shadow: none;
+    }
+}

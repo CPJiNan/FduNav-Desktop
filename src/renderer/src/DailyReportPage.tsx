@@ -1,4 +1,6 @@
-import {type ComponentProps, useCallback, useEffect, useRef, useState} from 'react'
+import {DailyHistory} from './DailyHistory'
+import {CampusEmpty} from './CampusIcon'
+import {type ComponentProps, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {
     dailyEndDate,
     type DailyItem,
@@ -206,6 +208,30 @@ function kindMeta(kind: DailyItem['kind']): { label: string; icon: IconName } {
     return {label: '动态', icon: 'notices'}
 }
 
+function TodayList({filter, children}: {filter: Filter; children: ReactNode}) {
+    const panel = useRef<HTMLDivElement>(null)
+    const previous = useRef<{filter: Filter; height: number} | null>(null)
+    useLayoutEffect(() => {
+        const node = panel.current
+        const list = node?.firstElementChild
+        if (!node || !list || !node.animate) return
+        const before = previous.current
+        const height = list.getBoundingClientRect().height
+        previous.current = {filter, height}
+        if (!before || filter === before.filter && height === before.height) return
+        const running = node.getAnimations().find(animation => animation.id === 'today-resize')
+        const start = running ? node.getBoundingClientRect().height : before.height
+        running?.cancel()
+        if (start === height || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+        node.animate([{height: start + 'px'}, {height: height + 'px'}], {
+            id: 'today-resize', duration: 220, easing: 'cubic-bezier(.22,.75,.25,1)'
+        })
+    })
+    return <div className="daily-results" ref={panel} data-local-motion="">
+        <div className="daily-list" key={filter}>{children}</div>
+    </div>
+}
+
 export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
     const [history, setHistory] = useState(''), [view, setView] = useState<DailyView | null>(null)
     const [error, setError] = useState(''), [working, setWorking] = useState(false), [filter, setFilter] = useState<Filter>('全部')
@@ -355,7 +381,8 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         const {todo} = i
         const completed = !!todo?.completed
         const kind = kindMeta(i.kind)
-        const sources = [...new Set(i.citations.map(c => c.label))]
+        const sources = [...new Set(i.citations.map(c => c.label))].filter(label =>
+            label !== kind.label && !(i.kind === 'event' && label === '日历'))
         const inlineAdvice = (i.conflict || overdue || (i.date === today && i.kind === 'todo'))
             ? report?.advice.find(a => a.itemId === i.id)?.text
             : undefined
@@ -365,6 +392,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
             pending && 'is-pending',
             completed && 'is-completed',
             i.kind === 'news' && 'is-news',
+            i.kind === 'event' && 'is-event',
             highlightedId === i.id && 'is-highlighted'
         ].filter(Boolean).join(' ')
 
@@ -374,7 +402,9 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     ? <strong>{i.date ? shortDateText(i.date) : '动态'}</strong>
                     : <>
                         {i.date && i.date < today && <span className="daily-time-date">{dayText(i.date)}</span>}
-                        <strong>{timeText(i)}</strong>
+                        {i.kind === 'event' && !i.allDay && i.time && i.end
+                            ? <><strong>{i.time}</strong><span className="daily-time-end">{i.end}</span></>
+                            : <strong>{timeText(i)}</strong>}
                     </>}
             </div>
             <div className="daily-row-main">
@@ -392,13 +422,13 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     <strong className="daily-item-title">{i.title}</strong>
                     <span className="daily-badges">
                         {pending && <b className="daily-badge is-pending">待确认</b>}
-                        {overdue && <b className="daily-badge is-overdue">逾期</b>}
+                        {overdue && <span className="sr-only">已逾期</span>}
                         {i.conflict && <b className="daily-badge is-warning">时间冲突</b>}
                         {i.sourceConflict && <b className="daily-badge is-warning">来源时间不同</b>}
                     </span>
                 </div>
                 <div className="daily-meta">
-                    <span className="daily-kind-label"><Icon name={kind.icon}/>{kind.label}</span>
+                    {i.kind !== 'event' && <span className="daily-kind-label"><Icon name={kind.icon}/>{kind.label}</span>}
                     {i.place && <span className="daily-place"><Icon name="map-pin"/>{i.place}</span>}
                     {sources.length > 0 && <span className="daily-sources">
                         {sources.map(label => <span key={label} className="daily-source-tag">{label}</span>)}
@@ -440,7 +470,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                                                 })}>
                         <Icon name="external"/>查看作业
                     </button>}
-                    {!history && !pending && (i.todo || i.event) && <button type="button" className="daily-action-btn"
+                    {!history && !pending && i.todo && <button type="button" className="daily-action-btn"
                                                                             onClick={() => {
                                                                                 edit(i);
                                                                             }}>
@@ -452,13 +482,17 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                     </button>}
                 </div>
             </div>
+            {!history && !pending && i.event && <button type="button" className="daily-edit-event"
+                    aria-label={'编辑日程：' + i.title} onClick={() => edit(i)}>
+                <Icon name="pencil"/>
+            </button>}
         </article>
     }
 
     const filteredToday = todayItems.filter(i => matches(i, filter))
 
     const saveTodo = async () => {
-        if (!draft) return
+        if (!draft) return false
         setSaving(true)
         setDialogError('')
         try {
@@ -469,9 +503,10 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                 draft: value
             }))
             else unwrap(await window.fdunav?.host.todos?.save(value))
-            close()
+            return true
         } catch (e) {
             setDialogError(message(e))
+            return false
         } finally {
             setSaving(false)
         }
@@ -496,24 +531,16 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                 </div>
             </div>
             <div className="daily-toolbar">
-                <label className="daily-history-select">
-                    <Icon name="calendar"/>
-                    <span className="sr-only">历史日报</span>
-                    <select aria-label="选择历史日报" value={history} onChange={event => {
-                        selectedDate.current = event.target.value
-                        request.current++
-                        setHistory(selectedDate.current)
-                        setLoadError('')
-                        setView(null)
-                        setIgnored(false)
-                        setFilter('全部')
-                        setError('')
-                    }}>
-                        <option value="">当前日报</option>
-                        {(history && !dates.includes(history) ? [history, ...dates] : dates).map(date => <option
-                            key={date} value={date}>{date}</option>)}
-                    </select>
-                </label>
+                <DailyHistory value={history} dates={dates} onChange={date => {
+                    selectedDate.current = date
+                    request.current++
+                    setHistory(date)
+                    setLoadError('')
+                    setView(null)
+                    setIgnored(false)
+                    setFilter('全部')
+                    setError('')
+                }}/>
                 {!history && (report || busy) &&
                     <button type="button" className="primary-button daily-generate-btn" disabled={busy || !view}
                             onClick={() => void generate()}>
@@ -538,7 +565,7 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         </div>}
 
         {view && !report && !busy && <div className="daily-empty">
-            <Icon name="news"/>
+            <CampusEmpty/>
             <h2>暂无日报</h2>
             {!history && <button type="button" className="primary-button" onClick={() => void generate()}>
                 <Icon name="sparkles"/>生成日报
@@ -648,10 +675,10 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
                                 })}
                             </div>
                         </div>
-                        <div className="daily-list">
+                        <TodayList filter={filter}>
                             {filteredToday.map(row)}
                             {!filteredToday.length && <p className="daily-empty-line">没有符合条件的事项</p>}
-                        </div>
+                        </TodayList>
                     </section>
 
                     <section className="daily-card" aria-label="未来七天">
@@ -765,13 +792,13 @@ export function DailyReportPage({onMail}: { onMail: (m: MailItem) => void }) {
         </section>}
 
         {draft && <TodoDialog draft={draft} busy={saving} error={dialogError} onChange={setDraft} onClose={close}
-                              onSave={() => void saveTodo()}/>}
+                              onSave={saveTodo}/>}
         {event && <CalendarEventDialog date={event.startDate} item={null} initial={event} create={!event.id}
                                        confirmDraft={selected?.candidateIds.length && api ? d => api.confirm({
                                            ids: selected.candidateIds,
                                            kind: 'event',
                                            draft: d
                                        }) : undefined}
-                                       onSaved={close} onRemoved={close} onClose={close}/>}
+                                       onClose={close}/>}
     </section>
 }

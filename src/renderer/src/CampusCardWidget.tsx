@@ -1,9 +1,13 @@
+import {widgetNames} from './widget-names'
 import {useCallback, useEffect, useRef, useState} from 'react'
 import type {CampusCardBalance} from '../../shared/campus-card'
+import {CampusIcon} from './CampusIcon'
 import {Icon} from './Icon'
+import {DashboardSkeleton} from './DashboardSkeleton'
 
 export function CampusCardWidget({refreshVersion}: { refreshVersion: number }) {
     const [data, setData] = useState<CampusCardBalance | null>(null)
+    const [revealed, setRevealed] = useState(false)
     const [busy, setBusy] = useState(true)
     const [refreshing, setRefreshing] = useState(false)
     const [error, setError] = useState('')
@@ -15,6 +19,19 @@ export function CampusCardWidget({refreshVersion}: { refreshVersion: number }) {
     const queuedRefresh = useRef(false)
     const previousVersion = useRef(refreshVersion)
     const api = window.fdunav?.host.campusCard
+
+    useEffect(() => {
+        const hide = () => setRevealed(false)
+        const visibility = () => { if (document.hidden) hide() }
+        document.addEventListener('visibilitychange', visibility)
+        window.addEventListener('pagehide', hide)
+        window.addEventListener('blur', hide)
+        return () => {
+            document.removeEventListener('visibilitychange', visibility)
+            window.removeEventListener('pagehide', hide)
+            window.removeEventListener('blur', hide)
+        }
+    }, [])
 
     async function openRecords() {
         if (!api || opening.current) return
@@ -82,19 +99,31 @@ export function CampusCardWidget({refreshVersion}: { refreshVersion: number }) {
         void load(true)
     }, [refreshVersion, load])
 
-    return <div aria-busy={busy}>
+    return <div className="campus-metric" aria-busy={busy}>
         <div className="dashboard-widget-heading">
-            <h2><Icon name="card"/>校园卡余额</h2>
-            <button type="button" className="dashboard-card-refresh" disabled={refreshing || !api}
+            <h2><CampusIcon name="card"/>{widgetNames.card}</h2>
+            <button type="button" className="dashboard-card-refresh" aria-busy={busy} disabled={refreshing || !api}
                     onClick={() => void load(true)} aria-label="刷新校园卡余额">
-                <Icon name="refresh"/>{refreshing ? '查询中…' : '刷新'}
+                <Icon name="refresh"/>刷新
             </button>
         </div>
-        <div className="dashboard-card-balance"
-             aria-label={data ? `校园卡余额 ${data.balance} 元` : '校园卡余额暂不可用'}>
-            {data && <span aria-hidden="true">¥</span>}<strong aria-hidden="true">{data?.balance ?? '—'}</strong>
-        </div>
-        {busy && <p className="dashboard-widget-caption" role="status">正在查询校园卡余额…</p>}
+        {busy && !data ? <DashboardSkeleton label="读取校园卡"/> :
+            <div className="dashboard-card-balance" data-private-balance="">
+                <span className="balance-amount" aria-live="polite">
+                    {data && <span aria-hidden="true">¥</span>}
+                    <strong aria-hidden="true" key={revealed ? 'visible' : 'masked'}
+                            data-long={revealed && !!data && data.balance.length > 6}>
+                        {!data ? '—' : revealed ? data.balance : '••••'}
+                    </strong>
+                    <span className="sr-only">{!data ? '余额暂不可用' :
+                        revealed ? '余额 ' + data.balance + ' 元' : '余额已隐藏'}</span>
+                </span>
+                {data && <button type="button" className="icon-button balance-toggle"
+                        aria-label={revealed ? '隐藏余额' : '显示余额'} aria-pressed={revealed}
+                        onClick={() => setRevealed(value => !value)}>
+                    <Icon name={revealed ? 'eye' : 'eye-off'}/>
+                </button>}
+            </div>}
         {data && <p className="dashboard-widget-caption">上次查询：
             <time dateTime={data.updatedAt}>
                 {new Date(data.updatedAt).toLocaleString('zh-CN', {

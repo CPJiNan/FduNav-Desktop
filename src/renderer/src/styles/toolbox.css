@@ -1,0 +1,258 @@
+.tool-footer { display: none; }
+@media screen and (max-width: 839px) {
+    .app-shell .app-rail {
+        --tool-diameter: 3.625rem;
+        --tool-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+        --tool-screen: color-mix(in srgb, var(--color-bg-canvas) 91%, transparent);
+        --tool-span: min(29rem, 100vw - var(--space-10));
+        --tool-spring: cubic-bezier(.21, .94, .32, 1.06);
+        width: var(--tool-span);
+        bottom: var(--tool-bottom);
+    }
+    @media (max-width: 365px) {
+        .app-shell .app-rail { --tool-span: min(29rem, 100vw - var(--space-6)); }
+    }
+    @media (min-width: 681px) {
+        .app-shell .app-rail { --tool-span: 32rem; }
+    }
+
+    .app-shell .app-rail .more-sheet {
+        position: fixed;
+        inset: auto 0 var(--tool-bottom);
+        width: var(--tool-span);
+        margin: 0 auto;
+        padding: 0;
+        max-height: calc(100dvh - var(--tool-bottom) - env(safe-area-inset-top, 0px) - var(--space-3));
+        height: auto;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        overflow: visible;
+        box-shadow: none;
+        animation: none;
+    }
+    .app-shell .app-rail .more-sheet[open] {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-5);
+    }
+    .app-rail .more-sheet::backdrop {
+        background: var(--tool-screen);
+        -webkit-backdrop-filter: blur(var(--space-4));
+        backdrop-filter: blur(var(--space-4));
+    }
+    .app-rail:has(.more-sheet[open]) > :is(.campus-tabs, .rail-button) {
+        opacity: 0;
+        pointer-events: none;
+    }
+    .app-shell .app-rail .more-content {
+        padding: 0;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: none;
+        border-radius: var(--radius-xl);
+    }
+    .app-shell .app-rail .tool-banner {
+        min-height: 0;
+        margin: 0;
+        padding: var(--space-4) var(--space-4) var(--space-3);
+        color: var(--color-text-primary);
+        background: var(--color-bg-surface);
+        border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    }
+    .app-rail .tool-banner > div {
+        display: flex;
+        max-width: none;
+        width: 100%;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: var(--space-2);
+    }
+    .app-rail .tool-banner strong { font-size: var(--font-size-lg); }
+    .app-rail .tool-banner span { color: var(--color-text-muted); font-size: var(--font-size-xs); }
+    .app-rail .tool-banner button, .wide-settings, .app-rail .tool-section h2 { display: none; }
+    .app-rail .more-links { gap: 0; }
+    .app-rail .more-links .tool-shortcuts {
+        border-radius: 0;
+        box-shadow: none;
+        padding: 0 var(--space-2) var(--space-3);
+    }
+    .app-rail .more-links .tool-shortcuts .rail-notice-icon {
+        background: transparent;
+        padding: var(--space-1);
+        color: var(--color-text-secondary);
+    }
+    .app-rail .more-links .tool-shortcuts .is-active .rail-notice-icon { color: var(--brand-ink); background: transparent; }
+    .app-rail .more-links .tool-shortcuts .dock-label { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .app-rail .more-links .tool-shortcuts .rail-unread-dot { top: 0; right: 0; }
+    .app-rail .tool-settings section {
+        border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+        border-top: var(--border-width) solid var(--color-border-subtle);
+        padding: var(--space-1) var(--space-2) var(--space-2);
+    }
+    .app-rail .more-sheet .more-links .tool-settings .rail-button {
+        min-height: var(--size-touch-target);
+        padding: var(--space-1) var(--space-2);
+        font-size: var(--font-size-sm);
+    }
+    .app-rail .tool-settings .rail-button > .icon {
+        background: transparent;
+        color: var(--color-text-secondary);
+    }
+    .app-rail .tool-services { order: 1; margin-top: var(--space-6); }
+    .app-rail .tool-services section {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(28%, 8rem), 1fr));
+        gap: var(--space-3) var(--space-1);
+        background: transparent;
+    }
+    .app-rail .more-sheet .more-links .tool-services .rail-button {
+        flex-direction: column;
+        padding: 0;
+        gap: var(--space-1);
+        min-width: 0;
+        font-size: var(--font-size-sm);
+        background: transparent;
+    }
+    .app-rail .tool-services .rail-notice-icon {
+        width: var(--tool-diameter);
+        height: var(--tool-diameter);
+        display: grid;
+        place-items: center;
+        background: var(--color-bg-surface);
+        color: var(--brand-ink);
+        border-radius: var(--radius-full);
+        margin-bottom: var(--space-1);
+    }
+    .app-rail .tool-services .rail-notice-icon .icon { width: var(--space-6); height: var(--space-6); }
+    .app-rail .tool-services .rail-button:is(:hover, .is-active) .rail-notice-icon { background: var(--brand-soft); }
+    .app-rail .tool-services .rail-button::before, .app-rail .tool-services .rail-button::after,
+    .app-rail .tool-services .tool-value .icon, .tool-footer .tool-value { display: none; }
+    .app-rail .tool-services :is(.dock-label, .tool-value) {
+        display: block;
+        max-width: 100%;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        margin: 0;
+    }
+    .app-rail .tool-services .tool-value { min-height: var(--space-5); }
+    .app-rail .tool-footer {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        flex: none;
+    }
+    .app-rail .tool-footer .rail-button {
+        display: inline-flex;
+        grid-column: 2;
+        width: auto;
+        gap: var(--space-2);
+        padding: 0 var(--space-4);
+        border: 0;
+        border-radius: var(--radius-full);
+        background: var(--color-bg-surface);
+        color: var(--color-text-primary);
+        font-size: var(--font-size-sm);
+    }
+    .app-rail .tool-footer .rail-button .icon { width: var(--space-4); }
+    .tool-dismiss {
+        justify-self: end;
+        display: grid;
+        place-items: center;
+        width: var(--tool-diameter);
+        height: var(--tool-diameter);
+        padding: 0;
+        border: none;
+        border-radius: var(--radius-full);
+        color: var(--brand-on-blue);
+        background: var(--brand-blue);
+    }
+    .tool-dismiss .campus-icon, .tool-dismiss span { grid-area: 1 / 1; width: var(--space-6); height: var(--space-6); }
+    .tool-dismiss .campus-icon { opacity: 0; }
+    .tool-dismiss span { display: grid; place-items: center; transform: rotate(45deg); }
+    .tool-dismiss span::before, .tool-dismiss span::after {
+        content: "";
+        grid-area: 1 / 1;
+        background: currentColor;
+        width: var(--space-6);
+        height: var(--focus-width);
+        border-radius: var(--radius-full);
+    }
+    .tool-dismiss span::after { transform: rotate(90deg); }
+    .more-sheet[data-closing] { pointer-events: none; }
+    @media (max-height: 600px) {
+        .app-shell .app-rail .more-sheet[open] { gap: var(--space-3); }
+        .app-rail .tool-services { margin-top: var(--space-3); }
+        .app-rail .more-content .tool-banner { display: none; }
+        .app-rail .more-links .tool-shortcuts { padding-block: var(--space-1); }
+    }
+    @media (min-width: 500px) and (max-height: 540px) {
+        .app-rail .more-content .more-links {
+            display: grid;
+            grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+            column-gap: var(--space-4);
+        }
+        .app-rail .more-links .tool-shortcuts {
+            grid-area: 1 / 1;
+            border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+        }
+        .app-rail .tool-settings { grid-area: 2 / 1; }
+        .app-rail .tool-services {
+            grid-area: 1 / 2 / 3 / 3;
+            margin: 0;
+            align-self: center;
+        }
+        .app-rail .tool-services section { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+        .app-rail .more-sheet .more-links .tool-services .rail-button {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
+            column-gap: var(--space-3);
+            row-gap: 0;
+            text-align: left;
+        }
+        .app-rail .tool-services .rail-notice-icon {
+            grid-row: 1 / 3;
+            width: var(--size-touch-target);
+            height: var(--size-touch-target);
+            margin: 0;
+        }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        .app-rail > .campus-tabs { transition: opacity var(--duration-fast) ease; }
+        .app-rail .more-sheet[open]::backdrop { animation: backdrop-in var(--duration-page) ease-out; }
+        .app-rail .more-sheet[open][data-closing]::backdrop { animation: dim-tools var(--duration-normal) ease-in both; }
+        .app-rail .more-sheet[open] :is(.tool-services .rail-button, .tool-footer .rail-button, .tool-banner, .tool-settings, .tool-shortcuts) {
+            animation: float-tool 330ms var(--tool-spring) both;
+        }
+        .app-rail .more-sheet[open] .tool-services .rail-button:nth-child(2) { animation-delay: 35ms; }
+        .app-rail .more-sheet[open] .tool-services .rail-button:nth-child(n+3) { animation-delay: 70ms; }
+        .app-rail .more-sheet[open] :is(.tool-banner, .tool-settings, .tool-shortcuts) { animation-delay: 85ms; }
+        .app-rail .more-sheet[open] .tool-footer .rail-button { animation-delay: 120ms; }
+        .more-sheet[open] .tool-dismiss .campus-icon { animation: tool-symbol-out 150ms ease-in both; }
+        .more-sheet[open] .tool-dismiss span { animation: tool-cross-in 300ms 90ms var(--tool-spring) both; }
+        .more-sheet[open] .tool-dismiss span::after { animation: tool-cross-arm 180ms 180ms var(--tool-spring) both; }
+        .more-sheet[open][data-closing] .tool-dismiss .campus-icon { animation: tool-symbol-out 130ms 70ms ease-out reverse both; }
+        .more-sheet[open][data-closing] .tool-dismiss span { animation: tool-cross-in 160ms ease-in reverse both; }
+        .app-rail .more-sheet[open][data-closing] :is(.more-content, .tool-footer .rail-button) {
+            animation: hide-tools var(--duration-normal) ease-in both;
+        }
+    }
+}
+
+@keyframes float-tool {
+    from { opacity: 0; transform: translateY(var(--space-8)) scale(.97); }
+    70% { opacity: 1; }
+    to { opacity: 1; transform: none; }
+}
+@keyframes tool-symbol-out {
+    from { opacity: 1; transform: scale(1); }
+    to { opacity: 0; transform: rotate(45deg) scale(.25); }
+}
+@keyframes tool-cross-in {
+    from { opacity: 0; transform: scale(.2); }
+    42% { opacity: 1; transform: scale(.87); }
+    to { opacity: 1; transform: rotate(45deg); }
+}
+@keyframes tool-cross-arm { from { transform: rotate(0); } to { transform: rotate(90deg); } }

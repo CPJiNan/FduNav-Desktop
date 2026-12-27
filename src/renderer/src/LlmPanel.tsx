@@ -38,7 +38,7 @@ function PromptSection({id, label, onReset, children}: {
     id: string; label: string; onReset?: () => void; children: ReactNode
 }) {
     const [expanded, setExpanded] = useState(false)
-    return <section className={`llm-prompt-section${expanded ? ' is-expanded' : ''}`}>
+    return <section data-local-motion="" className={`llm-prompt-section${expanded ? ' is-expanded' : ''}`}>
         <div className="llm-prompt-heading">
             <h4>
                 <button type="button" id={`${id}-label`} className="llm-prompt-toggle"
@@ -51,7 +51,9 @@ function PromptSection({id, label, onReset, children}: {
             </h4>
             {onReset && <ResetPromptButton label={label} onReset={onReset}/>}
         </div>
-        <div id={`${id}-body`} className="llm-prompt-body" hidden={!expanded}>{children}</div>
+        <div id={`${id}-body`} className="llm-prompt-body" inert={!expanded} aria-hidden={!expanded}>
+            <div><div className="llm-prompt-inner">{children}</div></div>
+        </div>
     </section>
 }
 
@@ -128,7 +130,7 @@ function LlmStatus({available, loaded, busy, testing, fetchingModels, testResult
         {testing && <p className="llm-status" role="status">正在测试连接…</p>}
         {fetchingModels && <p className="llm-status" role="status">正在获取模型…</p>}
         {testResult && <p className="llm-status" role="status">{testResult}</p>}
-        {error && <div><p className="account-error" role="alert">{error}</p>
+        {error && <div className="llm-error"><p className="account-error" role="alert">{error}</p>
             {!loaded && available && <button type="button" className="secondary-button" disabled={busy}
                                              onClick={onRetry}>重试</button>}
         </div>}

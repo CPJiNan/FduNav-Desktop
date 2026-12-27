@@ -1,0 +1,534 @@
+:root {
+    --campus-day: url('./campus-day.webp');
+    --campus-night: url('./campus-night.webp');
+    --campus-banner: var(--campus-day);
+}
+:root[data-theme="dark"] { --campus-banner: var(--campus-night); }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --campus-banner: var(--campus-night); }
+}
+
+.campus-notice-tabs, .notice-action-label, .notice-emblem { display: none; }
+.campus-empty { width: 7.5rem; height: auto; flex: none; }
+.campus-icon { fill: currentColor; flex: none; }
+
+.main-content:has(> .dashboard-page) {
+    padding-inline: 0;
+    padding-top: 0;
+    scrollbar-width: none;
+}
+
+.main-content:has(> .dashboard-page)::-webkit-scrollbar { display: none; }
+
+.dashboard-page {
+    --home-gutter: clamp(var(--space-4), 3.2%, var(--space-10));
+}
+
+.dashboard-page > :is(.dashboard-grid, .dashboard-layout-empty, .dashboard-layout-error) {
+    margin-inline: var(--home-gutter);
+}
+
+.dashboard-page .dashboard-header {
+    position: relative;
+    margin: 0 0 calc(-1 * var(--space-4));
+    padding: var(--space-4) var(--home-gutter) var(--space-5);
+    min-height: clamp(9.75rem, 30cqw, min(26rem, 44dvh));
+    background: var(--campus-sky) var(--campus-banner) 70% 42% / cover no-repeat;
+    color: var(--campus-ink);
+}
+
+.dashboard-page .dashboard-grid { position: relative; }
+
+@media screen {
+    .app-shell {
+        --panel-radius: 1.125rem;
+        --panel-gap: .625rem;
+        --panel-border: none;
+        --dock-clearance: calc(4.8rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    .dashboard-page .dashboard-intro {
+        position: relative;
+        color: inherit;
+        padding: 0;
+        max-width: 49%;
+    }
+    .dashboard-intro h1 { color: inherit; font-size: clamp(1.625rem, 7.4vw, 2rem); }
+    .dashboard-intro time { font-size: var(--font-size-xs); color: var(--campus-caption); gap: var(--space-1); }
+    .dashboard-intro .term-week { gap: var(--space-1); }
+    .dashboard-intro .term-week::before { background: var(--campus-caption); }
+    .dashboard-intro .greeting-line { display: block; margin-top: var(--space-2); }
+    .dashboard-intro .day-weather {
+        font-weight: var(--font-weight-semibold);
+        color: var(--campus-caption);
+        min-height: var(--size-touch-target);
+        font-size: var(--font-size-caption);
+        margin-bottom: calc(-1 * var(--space-2));
+    }
+    .dashboard-intro .day-weather .dashboard-weather-glyph { color: var(--campus-caption); width: 1.05rem; }
+    .dashboard-page .dashboard-header .dashboard-actions {
+        position: absolute;
+        flex-direction: column;
+        right: var(--space-2);
+        top: var(--space-2);
+        margin: 0;
+        align-self: start;
+    }
+    .dashboard-page .dashboard-actions .icon-button {
+        position: relative;
+        color: var(--campus-ink);
+        isolation: isolate;
+    }
+    .dashboard-actions .icon-button::before {
+        content: "";
+        position: absolute;
+        inset: .25rem;
+        border-radius: 50%;
+        z-index: -1;
+        background: var(--campus-control);
+        -webkit-backdrop-filter: blur(9px);
+        backdrop-filter: blur(9px);
+    }
+    .dashboard-page .dashboard-grid {
+        position: relative;
+        gap: var(--panel-gap);
+    }
+    .dashboard-grid .dashboard-widget { border-radius: var(--panel-radius); }
+    .dashboard-page .dashboard-widget-heading h2 { font-size: var(--font-size-section); font-weight: 650; }
+    .dashboard-page .dashboard-widget-heading > button { color: var(--color-text-muted); }
+    .dashboard-grid :is(.dashboard-card, .dashboard-library) .dashboard-widget-heading h2 { font-size: var(--font-size-sm); }
+    .dashboard-grid .dashboard-widget-heading h2 .campus-icon { color: var(--color-text-primary); width: 1.15rem; }
+    .dashboard-grid .dashboard-widget-heading h2 .campus-icon, .agenda-count { flex-shrink: 0; }
+    .dashboard-grid .campus-metric :is(.dashboard-card-records, .library-toggle) {
+        color: var(--color-text-secondary);
+        gap: 0;
+    }
+    .dashboard-grid .dashboard-card-balance strong, .dashboard-grid .library-total {
+        color: var(--color-text-primary);
+        font-weight: 700;
+    }
+    .dashboard-grid .balance-amount, .dashboard-grid .balance-amount > span:first-child,
+    .dashboard-grid .balance-toggle { color: var(--color-text-secondary); }
+    .dashboard-grid .library-share { height: 4px; }
+    .dashboard-grid .library-share span { background: var(--brand-line); }
+    .dashboard-grid .todo-ring circle + circle { stroke: var(--brand-line); }
+    .dashboard-grid .dashboard-widget li + li::before { background: var(--color-border-subtle); }
+    .day-agenda .day-timeline li + li { border-top-color: var(--color-bg-subtle); }
+    .day-agenda .day-timeline [data-state=active]::after { width: 4px; }
+    .day-agenda .day-timeline [data-state=active] :is(.agenda-time, .agenda-body strong) { color: var(--color-text-primary); }
+    .day-agenda .day-timeline [data-state=active] .agenda-status {
+        background: var(--brand-blue);
+        color: var(--brand-on-blue);
+        padding: .15rem .45rem;
+        border-radius: var(--radius-full);
+    }
+    .agenda-status svg { color: var(--brand-on-blue); }
+
+    .dashboard-grid .message-preview { --symbol-size: var(--space-10); }
+    .dashboard-grid .message-symbol, .notice-emblem {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: 50%;
+        background: var(--brand-blue);
+        color: var(--brand-on-blue);
+    }
+    .dashboard-grid .message-symbol[data-symbol=sender] { background: var(--brand-soft); color: var(--brand-ink); }
+    .dashboard-grid .message-sender { color: var(--color-text-primary); font-weight: 600; font-size: var(--font-size-row); }
+    .dashboard-grid .message-preview .message-copy strong { font-size: var(--font-size-sm); font-weight: 400; color: var(--color-text-secondary); }
+    .dashboard-grid .message-preview:hover .message-copy strong { color: var(--color-text-primary); }
+    .dashboard-grid .message-unread { background: var(--campus-alert); }
+    .dashboard-grid .message-preview .message-line { margin-bottom: 2px; }
+    .dashboard-grid .dashboard-widget:is(.dashboard-mail, .dashboard-news) li + li::before { display: none; }
+
+    .app-shell .app-rail {
+        width: calc(100% - 2.5rem);
+        max-width: 29rem;
+        padding: 0;
+        gap: .625rem;
+        overflow: visible;
+        border: 0;
+        bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+        background: transparent;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+    .campus-tabs, .app-shell .app-rail > .rail-button {
+        box-shadow: 0 6px 24px rgb(29 36 48 / 9%);
+        border-radius: var(--radius-full);
+        height: 3.625rem;
+    }
+    .campus-tabs {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        align-items: center;
+        padding: .3125rem;
+        background: var(--color-bg-glass);
+        -webkit-backdrop-filter: saturate(150%) blur(22px);
+        backdrop-filter: saturate(150%) blur(22px);
+    }
+    .app-rail .campus-tabs .rail-button {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        color: var(--color-icon-muted);
+        background: transparent;
+        border: 0;
+        transition: background-color var(--duration-normal), color var(--duration-normal);
+    }
+    .app-rail .campus-tabs .rail-button.is-active {
+        color: var(--brand-ink);
+        background: var(--brand-soft);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-blue) 10%, transparent);
+    }
+    .app-shell .app-rail > .rail-button {
+        flex: 0 0 3.625rem;
+        background: var(--brand-blue);
+        color: var(--brand-on-blue);
+    }
+    .app-rail .campus-tabs .icon, .app-rail > .rail-button .campus-icon { width: 1.5rem; height: 1.5rem; }
+    .campus-tabs .dock-label, .app-rail > .rail-button .dock-label { display: none; }
+    .app-rail .rail-notice-icon { display: inline-flex; align-items: center; }
+    .app-rail .rail-unread-dot { top: -4px; right: -6px; width: 9px; height: 9px; background: var(--campus-alert); }
+
+    .app-rail .more-sheet {
+        margin: 0 auto 0 0;
+        inset: 0 auto 0 0;
+        width: min(87%, 25rem);
+        height: 100dvh;
+        max-height: 100dvh;
+        border: 0;
+        border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
+        background: var(--color-bg-canvas);
+    }
+    .app-rail .more-content {
+        padding: 0 var(--space-3) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+    }
+    .more-content .tool-banner {
+        margin: 0 calc(-1 * var(--space-3)) calc(-1 * var(--space-3));
+        padding: var(--space-4) var(--space-2) var(--space-6) var(--space-5);
+        min-height: clamp(7rem, 32vw, 8.5rem);
+        color: var(--campus-ink);
+        background: var(--campus-sky) var(--campus-banner) 65% center / cover no-repeat;
+    }
+    .tool-banner > div { display: grid; gap: var(--space-1); max-width: 56%; }
+    .tool-banner strong { font-size: var(--font-size-banner); line-height: var(--line-height-tight); }
+    .tool-banner span { font-size: var(--font-size-xs); color: var(--campus-caption); }
+    .app-rail .tool-banner .icon-button {
+        position: relative;
+        align-self: start;
+        color: var(--campus-ink);
+        isolation: isolate;
+    }
+    .tool-banner .icon-button::before {
+        content: "";
+        position: absolute;
+        inset: 6px;
+        background: var(--campus-control);
+        border-radius: 50%;
+        z-index: -1;
+    }
+    .more-sheet .more-links {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+        position: relative;
+    }
+    .more-links .tool-shortcuts {
+        display: flex;
+        padding: var(--space-1);
+        box-shadow: var(--shadow-sm);
+    }
+    .tool-section h2 {
+        margin: 0 var(--space-2) var(--space-2);
+        color: var(--color-text-secondary);
+        font-size: var(--font-size-caption);
+        font-weight: var(--font-weight-medium);
+    }
+    .app-rail .more-sheet .more-links .tool-section .rail-button {
+        padding: var(--space-2) var(--space-3);
+        min-height: 3.125rem;
+        width: 100%;
+        display: flex;
+        border: 0;
+        border-radius: var(--radius-md);
+        gap: var(--space-2);
+        font-weight: var(--font-weight-medium);
+        font-size: var(--font-size-row);
+        align-items: center;
+        text-align: left;
+    }
+    .tool-section .rail-button + .rail-button::after {
+        content: "";
+        position: absolute;
+        inset: 0 var(--space-3) auto 3.125rem;
+        height: 1px;
+        background: var(--color-border-subtle);
+        transform: scaleY(.5);
+    }
+    .tool-section .rail-notice-icon, .tool-section .rail-button > .icon {
+        box-sizing: border-box;
+        width: var(--space-8);
+        height: var(--space-8);
+        padding: 6px;
+        justify-content: center;
+        background: var(--brand-soft);
+        color: var(--brand-ink);
+        border-radius: var(--radius-sm);
+        flex: none;
+    }
+    .tool-section .rail-button > .icon {
+        background: var(--color-bg-subtle);
+        color: var(--color-text-secondary);
+    }
+    .tool-section .rail-notice-icon .icon { width: var(--space-5); height: var(--space-5); }
+    .tool-section .tool-value {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        margin-left: auto;
+        font-size: var(--font-size-xs);
+        color: var(--color-text-muted);
+        font-weight: var(--font-weight-regular);
+        white-space: nowrap;
+    }
+    .tool-section .tool-value .icon {
+        width: var(--space-4);
+        height: var(--space-4);
+        color: var(--color-icon-muted);
+    }
+    .tool-section .rail-button:hover:enabled, .tool-section .rail-button:active:enabled {
+        background: var(--color-bg-hover);
+    }
+    .app-rail .more-sheet .more-links .tool-shortcuts .rail-button {
+        flex: 1;
+        flex-direction: column;
+        min-width: 0;
+        padding: var(--space-2) 0;
+        gap: var(--space-1);
+        font-size: var(--font-size-caption);
+    }
+    .more-links .tool-shortcuts .rail-button.is-active::before { display: none; }
+    .more-links .tool-shortcuts .rail-notice-icon {
+        background: var(--brand-soft);
+        color: var(--brand-ink);
+        padding: .55rem;
+        border-radius: 50%;
+    }
+    .more-links .tool-shortcuts .is-active .rail-notice-icon { background: var(--brand-blue); color: var(--brand-on-blue); }
+    .more-links section { background: var(--color-bg-surface); border-radius: var(--radius-lg); padding-block: var(--space-1); }
+    .app-rail .more-sheet .more-links .rail-button {
+        background: transparent;
+        height: auto;
+        min-height: 3.5rem;
+        padding: var(--space-3) var(--space-4);
+        justify-content: flex-start;
+        flex-direction: row;
+        gap: var(--space-3);
+        font-size: var(--font-size-md);
+        color: var(--color-text-primary);
+        font-weight: var(--font-weight-semibold);
+    }
+    .app-rail .more-links .rail-button.is-active { color: var(--brand-ink); }
+    .app-rail .more-links .rail-button.is-active::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        width: 4px;
+        height: 1.5rem;
+        background: var(--brand-line);
+        border-radius: var(--radius-full);
+    }
+    .app-rail .more-links .summary-queue-count { top: 8px; right: 12px; }
+    .app-shell :is(.primary-button, .editor-done), .dashboard-edit-dock .editor-done {
+        background: var(--brand-blue);
+        color: var(--brand-on-blue);
+        border: 0;
+    }
+    .app-shell .primary-button:hover:not(:disabled) { background: var(--brand-blue-hover); color: var(--brand-on-blue); }
+}
+
+@media (max-width: 365px) {
+    .dashboard-page .dashboard-header .dashboard-actions { right: 4px; top: 2px; }
+    .dashboard-intro time { font-size: var(--font-size-micro); }
+    .dashboard-intro .term-week { flex-basis: 100%; }
+    .dashboard-intro .term-week::before { display: none; }
+    .dashboard-page .dashboard-header { background-position: 72% center; }
+    .app-shell .app-rail { width: calc(100% - 1.5rem); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .app-rail .more-sheet[open] { animation: reveal-tools .3s var(--ease-page); }
+    .app-rail .more-sheet[data-closing] { animation: hide-tools .23s ease-in both; }
+    .app-rail .more-sheet[data-closing]::backdrop { animation: dim-tools .23s ease-in both; }
+    .campus-tabs .rail-button:active, .app-shell .app-rail > .rail-button:active { scale: .93; }
+}
+@keyframes reveal-tools { from { opacity: 0; transform: translateY(var(--space-4)) scale(.98); } }
+@keyframes hide-tools { to { opacity: 0; transform: translateY(var(--space-5)) scale(.98); } }
+@keyframes dim-tools { to { opacity: 0; } }
+
+
+@media screen {
+    .main-content:has(.notices-page:not(.notice-detail)) { padding: var(--space-4); }
+    .campus-notice-tabs {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: var(--space-5);
+        margin-bottom: var(--space-3);
+    }
+    .campus-notice-tabs button {
+        min-height: var(--size-touch-target);
+        padding: 0 var(--space-1);
+        background: transparent;
+        border: 0;
+        color: var(--color-text-muted);
+        font-size: var(--font-size-lg);
+        font-weight: var(--font-weight-semibold);
+    }
+    .campus-notice-tabs button[aria-pressed=true] { color: var(--color-text-primary); }
+    .notices-page .notice-actions {
+        gap: 0;
+        padding: var(--space-3) var(--space-1);
+        border: 0;
+        border-radius: var(--panel-radius);
+    }
+    .notices-page .notice-actions .icon-button {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+        color: var(--color-text-secondary);
+        height: auto;
+        border-radius: var(--radius-md);
+    }
+    .notice-actions .icon-button .icon {
+        width: var(--size-touch-target);
+        height: var(--size-touch-target);
+        padding: .65rem;
+        color: var(--brand-ink);
+        border-radius: 50%;
+        background: var(--brand-soft);
+        stroke-width: 2;
+    }
+    .notice-actions .icon-button:is(.is-active, [aria-expanded=true]) .icon {
+        color: var(--brand-on-blue);
+        background: var(--brand-blue);
+    }
+    .notice-action-label { display: block; font-size: var(--font-size-xs); }
+    .notices-page .notice-search { background: var(--panel-bg); }
+    .notices-page .notice-list {
+        background: var(--panel-bg);
+        border-radius: var(--panel-radius);
+        border: 0;
+        margin-top: var(--space-2);
+        padding: var(--space-1) var(--space-3);
+    }
+    .notice-list .notice-row { position: relative; padding: 0; }
+    .notice-list .notice-open {
+        display: grid;
+        grid-template-columns: 2.875rem minmax(0, 1fr) auto;
+        grid-template-rows: auto auto;
+        gap: .2rem var(--space-3);
+        padding: var(--space-3) 0;
+    }
+    .notice-list .notice-open > div { display: contents; }
+    .notice-list .notice-open > .notice-emblem { align-self: center; }
+    .chat-welcome > .campus-empty { display: block; margin-inline: auto; }
+    .chat-welcome:has(.campus-empty) { text-align: center; }
+    .app-rail .more-links .summary-queue-anchor { width: 100%; }
+    .notice-list .notice-emblem {
+        grid-area: 1 / 1 / 3 / 2;
+        width: 2.875rem;
+        height: 2.875rem;
+    }
+    .notice-list .notice-open > div > .notice-source-badge {
+        grid-area: 1 / 2;
+        margin: 0;
+        padding: 0;
+        background: none;
+        max-width: none;
+        border: 0;
+        color: var(--color-text-primary);
+        font-size: var(--font-size-md);
+        font-weight: var(--font-weight-semibold);
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+    }
+    .notice-list .notice-row .notice-open h2 {
+        grid-area: 2 / 2 / 3 / 4;
+        margin: 0;
+        padding-right: var(--space-3);
+        font-size: var(--font-size-sm);
+        font-weight: var(--font-weight-regular);
+        color: var(--color-text-secondary);
+        line-height: 1.45;
+    }
+    .notice-list .notice-open > time {
+        grid-area: 1 / 3;
+        padding: 0;
+        min-width: 0;
+        background: transparent;
+    }
+    .notice-list .notice-open > time strong { font-size: var(--font-size-xs); font-weight: 400; color: var(--color-text-muted); }
+    .notice-list .notice-open > time span, .notice-list .notice-open > .icon { display: none; }
+    .notice-list .notice-relevance { font-size: var(--font-size-xs); color: var(--brand-ink); }
+    .notice-list .notice-read-indicator {
+        position: absolute;
+        width: .5rem;
+        height: .5rem;
+        right: .125rem;
+        top: 58%;
+    }
+    .notice-list .notice-read-indicator.is-unread { background: var(--campus-alert); }
+    .notice-empty { min-height: 42dvh; justify-content: center; padding: var(--space-6); }
+    .notice-empty h2 { color: var(--color-text-muted); font-size: var(--font-size-sm); font-weight: 400; }
+    .settings-layout .settings-tabs { border: none; border-radius: var(--radius-lg); }
+    .settings-layout .settings-tab { min-height: 3.5rem; font-weight: 550; }
+    .settings-layout .settings-tab .icon:first-child { color: var(--color-text-primary); }
+    .todos-page .todos-filters button[aria-pressed=true] span { color: inherit; }
+    .todos-page .todos-filters button[aria-pressed=true], .calendar-view-tabs button[aria-selected=true],
+    .daily-page .daily-filter.is-active {
+        background: var(--brand-blue);
+        color: var(--brand-on-blue);
+        border-color: transparent;
+    }
+    .chat-workspace .chat-send:enabled { color: var(--brand-on-blue); background: var(--brand-blue); }
+}
+
+
+@media (max-width: 380px) {
+    .dashboard-grid.is-paired :is(.dashboard-card, .dashboard-library) .dashboard-widget-heading h2 .campus-icon {
+        display: none;
+    }
+}
+
+@media (min-width: 681px) {
+    .app-shell .main-content:has(.notices-page:not(.notice-detail)),
+    .app-shell .main-content:has(.daily-page) {
+        padding-inline: max(var(--space-6), (100% - 60rem) / 2);
+    }
+
+    .dashboard-page .dashboard-grid { gap: var(--space-4); }
+    .dashboard-page .dashboard-grid :is(.dashboard-card, .dashboard-library, .dashboard-todos) { padding-inline: var(--space-5); }
+    .dashboard-page .dashboard-grid :is(.dashboard-mail, .dashboard-news, .dashboard-weather) { padding-inline: 0; }
+    .notices-page .notices-filter { flex-wrap: nowrap; }
+    .notices-page .notices-filter .notice-search { flex: 1; }
+    .notices-page .notices-filter .notice-actions {
+        flex: 0 0 54%;
+        padding: var(--space-2);
+    }
+
+    .calendar-dialog:not(.mail-compose-dialog) {
+        width: min(90vw, 38rem);
+        margin-inline: auto;
+    }
+    .app-shell .app-rail { max-width: 32rem; }
+    .daily-page .daily-toolbar { width: auto; }
+    .daily-page .daily-history { min-width: 12rem; }
+}

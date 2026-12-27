@@ -1,0 +1,405 @@
+.app-shell .dashboard-grid :is(.dashboard-mail, .dashboard-news) ul {
+    margin-inline: 0;
+}
+
+.app-shell .dashboard-grid :is(.dashboard-mail, .dashboard-news) {
+    padding-inline: 0;
+}
+
+.dashboard-page .dashboard-actions .icon-button:focus-visible {
+    outline-offset: calc(-1 * var(--space-1));
+}
+
+.main-content > :is(.daily-page, .todos-page, .notices-page:not(.notice-detail)) {
+    max-width: var(--reading-width);
+    margin-inline: auto;
+}
+
+.notice-list .notice-open time span {
+    display: inline;
+    font-size: var(--font-size-xs);
+}
+
+.notice-list .notice-open > time {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-direction: row-reverse;
+    gap: var(--space-1);
+}
+
+.notice-row .notice-relevance {
+    display: inline;
+    white-space: nowrap;
+}
+
+.app-shell .notice-list .notice-row .notice-open h2 {
+    color: var(--color-text-secondary);
+}
+
+.notices-page .notice-actions button:not(:disabled):hover .icon {
+    background: var(--brand-blue);
+    color: var(--brand-on-blue);
+}
+
+.app-shell .chat-user {
+    background: var(--brand-soft);
+    color: var(--color-text-primary);
+    border: var(--border-width) solid var(--color-border-subtle);
+    border-radius: var(--radius-lg) var(--radius-xs) var(--radius-lg) var(--radius-lg);
+}
+.chat-message, .chat-user, .chat-markdown, .mailbox-message, .mailbox-message-body {
+    overflow-wrap: anywhere;
+}
+
+.chat-panel .chat-composer {
+    border-color: var(--color-border-default);
+}
+
+.chat-panel .chat-composer:focus-within {
+    border-color: var(--brand-line);
+    box-shadow: 0 0 0 var(--focus-width) var(--brand-soft);
+}
+
+.mailbox-nav-item.is-active, .mail-row.is-selected, .chat-history-row[data-selected=true] {
+    background: var(--brand-soft);
+    color: var(--brand-ink);
+}
+
+.app-shell .mailbox-workspace .mail-row.is-selected {
+    border-color: var(--brand-line);
+    background: var(--brand-soft);
+}
+
+.mail-row .mail-unread-dot, .dashboard-page .message-unread {
+    background-color: var(--campus-alert);
+}
+
+.settings-panel .account-summary {
+    padding: var(--space-4);
+    border: var(--border-width) solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+}
+
+.settings-panel .account-symbol {
+    color: var(--brand-ink);
+}
+
+.account-form, .settings-panel :is(.preference-form, .research-panel, .web-search-panel, .mail-panel) {
+    min-width: 0;
+}
+
+.settings-panel .settings-mobile-bar {
+    color: var(--color-text-primary);
+}
+
+.settings-panel .settings-back-button {
+    color: var(--brand-ink);
+}
+
+.theme-option:has(:checked) {
+    border-color: var(--brand-line);
+    box-shadow: 0 0 0 var(--border-width) var(--brand-line);
+}
+
+.app-shell .settings-tab:focus-visible {
+    outline-offset: calc(-1 * var(--focus-width));
+}
+
+.app-shell :is(.primary-button, .secondary-button, .text-button, .daily-action-btn, .calendar-event, .mail-row-open, .notice-open, .todo-content, .settings-tab) {
+    touch-action: manipulation;
+}
+.app-shell :is(.todo-content, .mail-row-open, .notice-open, .settings-tab) {
+    min-height: var(--size-touch-target);
+}
+
+@media (min-width: 681px) {
+    .app-shell .main-content:has(.daily-page, .notices-page:not(.notice-detail), .todos-page) {
+        padding-inline: var(--space-6);
+        padding-top: var(--space-5);
+    }
+    .app-shell .main-content:has(.dashboard-page) { padding-inline: 0; padding-top: 0; }
+    .app-shell .dashboard-page .dashboard-header { min-height: clamp(11rem, 27cqw, min(21rem, 36dvh)); }
+    .app-shell .todos-actions { width: auto; margin-left: auto; }
+    .app-shell .todos-toolbar { flex-wrap: wrap; gap: var(--space-3); }
+    .app-shell .todos-elearning-tools { flex-direction: row; align-items: end; }
+    .app-shell .todos-elearning-tools .todos-search { flex: 1; }
+    .app-shell .todos-actions > button { flex: 0 0 auto; }
+    .app-shell .calendar-dialog:not(.mail-compose-dialog, .mail-attachment-dialog, .size-sheet) {
+        margin: auto;
+        border-radius: var(--radius-xl);
+        max-height: calc(100dvh - var(--space-16));
+    }
+    .app-shell .notice-list .notice-open { padding: var(--space-4) var(--space-3); }
+    .notices-page .notice-row:hover { background-color: var(--color-bg-hover); }
+    .app-shell .notice-settings { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; align-items: end; }
+    .notice-settings .notice-date-range { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+    .notice-settings .notice-date-range > span { text-align: center; }
+    .app-shell .notices-page.notice-detail { width: 100%; max-width: var(--reading-width); margin-inline: auto; }
+    .notice-detail-scroll, .notice-detail-bar { padding-inline: var(--space-8); }
+    .app-shell .daily-header { align-items: center; }
+    .app-shell .daily-toolbar { margin-left: auto; }
+    .app-shell .daily-filters { flex-wrap: wrap; }
+    .app-shell .daily-card { padding: var(--space-5); }
+    .app-shell .dashboard-grid .agenda-row { padding-block: var(--space-3); }
+    .app-shell .dashboard-grid .dashboard-widget-heading { min-height: var(--space-12); }
+    .app-shell .dashboard-grid .dashboard-todo-list li button { min-height: var(--space-12); }
+    .app-shell .dashboard-grid .dashboard-widget-heading > button { padding-inline: var(--space-2); }
+    .app-shell .dashboard-grid .campus-metric .dashboard-widget-heading > button { margin-right: calc(-1 * var(--space-2)); }
+    .app-shell .dashboard-grid .forecast-scene { padding: var(--space-6) var(--space-8); }
+    .app-shell .dashboard-grid .forecast-days button { flex-direction: row; justify-content: center; flex-wrap: wrap; gap: var(--space-2); }
+    .app-shell .dashboard-grid .forecast-days button span:last-child { flex-basis: 100%; }
+    .app-shell .dashboard-grid .campus-switch { max-width: var(--reading-narrow); }
+    .main-content .settings-panel :is(.account-form, .account-actions, .account-summary, .account-time) {
+        max-width: var(--reading-narrow);
+    }
+    .main-content .settings-panel .account-form button, .main-content .settings-panel .account-actions button {
+        flex: 0 1 auto;
+        width: auto;
+        min-width: var(--size-action-wide);
+    }
+}
+
+@media (min-width: 840px) {
+    .app-shell .settings-layout {
+        grid-template-columns: var(--settings-rail) minmax(0, 1fr);
+        gap: var(--panel-gap);
+        max-width: var(--workspace-width);
+        margin-inline: auto;
+    }
+    .app-shell .settings-page .settings-layout .settings-tabs {
+        display: flex;
+        align-self: start;
+        padding: var(--space-2);
+        gap: var(--space-1);
+    }
+    .app-shell .settings-page .settings-panel {
+        display: block;
+        padding: var(--space-5) var(--space-6) calc(var(--dock-clearance) + var(--space-4));
+    }
+    .app-shell .settings-tab-chevron, .app-shell .settings-mobile-bar .settings-back-button { display: none; }
+    .app-shell .settings-mobile-bar {
+        padding: 0 0 var(--space-4);
+        margin: 0 0 var(--space-5);
+        position: static;
+    }
+    .app-shell .settings-layout .settings-tab {
+        border: none;
+        padding: var(--space-3);
+        border-radius: var(--radius-md);
+        font-size: var(--font-size-row);
+        min-height: var(--size-touch-target);
+    }
+    .app-shell .settings-layout .settings-tab.is-active {
+        background: var(--brand-soft);
+        color: var(--brand-ink);
+        font-weight: var(--font-weight-semibold);
+    }
+    .app-shell .settings-layout .settings-tab.is-active .icon { color: inherit; }
+    .app-shell .settings-layout .settings-tab:not(.is-active):hover { background: var(--color-bg-hover); }
+    .app-shell .settings-layout .settings-tabs { max-height: calc(100dvh - var(--space-16)); }
+    .app-shell .settings-panel .general-panel, .app-shell .settings-panel .llm-settings {
+        max-width: var(--reading-width);
+        margin-inline: auto;
+    }
+    .app-shell .settings-panel > :is(.account-panel, .about-panel, .research-panel) {
+        margin-inline: auto;
+        max-width: var(--reading-width);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    :where(.app-shell, .calendar-dialog) :is(.primary-button, .secondary-button, .text-button, .settings-tab,
+    .notice-open, .todo-content, .daily-action-btn, .mail-row-open, .mailbox-nav-item, .chat-suggestions button) {
+        transition: background-color var(--duration-fast), color var(--duration-fast), border-color var(--duration-fast),
+            box-shadow var(--duration-fast), scale var(--duration-fast) var(--ease-page);
+    }
+    :where(.app-shell, .calendar-dialog) :is(.primary-button, .secondary-button, .text-button,
+    .notice-open, .daily-action-btn, .settings-tab, .mail-row-open, .mailbox-nav-item, .chat-suggestions button):enabled:active {
+        scale: .98;
+    }
+    .app-shell :is(.chat-drawer-backdrop, .mailbox-folder-backdrop) { animation: backdrop-in var(--duration-normal) ease-out; }
+    .app-shell .settings-panel > :not(.settings-mobile-bar) { animation: panel-entry var(--duration-normal) var(--ease-page); }
+    .app-shell :is(.chat-messages, .daily-list, .notice-list, .todo-list, .mailbox-reader-scroll) {
+        scroll-behavior: auto;
+    }
+    .app-shell .forecast-days button:focus-visible, .app-shell .campus-switch button:focus-visible {
+        outline-offset: calc(-1 * var(--focus-width));
+    }
+    @keyframes panel-entry { from { opacity: .4; translate: 0 var(--space-1); } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0s !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0s !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+.account-welcome {
+    display: grid;
+    gap: var(--space-1);
+    align-content: center;
+    min-height: clamp(9rem, 25cqw, 14rem);
+    padding: var(--space-5);
+    background: var(--campus-sky) var(--campus-banner) 70% 42% / cover no-repeat;
+    border-radius: var(--panel-radius);
+    color: var(--campus-ink);
+    margin-bottom: var(--space-5);
+}
+.account-welcome strong {
+    font-size: var(--font-size-2xl);
+    font-weight: 700;
+    letter-spacing: -.025em;
+}
+.account-welcome span { font-size: var(--font-size-caption); color: var(--campus-caption); }
+.account-panel .account-form input {
+    background: var(--color-bg-elevated);
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+}
+.account-panel .account-form :is(input, button) { min-height: var(--space-12); }
+.settings-panel .account-panel .account-form {
+    margin-inline: auto;
+}
+.account-panel .account-form button[type=submit] { width: 100%; }
+.settings-panel:has(.account-form) .account-panel {
+    max-width: var(--account-width);
+    margin: var(--space-3) auto;
+}
+.account-panel .account-error { margin-block: var(--space-3); }
+
+@media (min-width: 840px) {
+    .settings-panel .account-panel .account-summary, .settings-panel .account-panel .account-actions,
+    .settings-panel .account-panel .account-time { max-width: none; }
+    .settings-page .settings-panel .settings-mobile-bar {
+        background: transparent;
+        align-items: center;
+        padding-block: var(--space-1) var(--space-4);
+    }
+    .settings-page .settings-panel .settings-mobile-title {
+        font-size: var(--font-size-xl);
+    }
+    .app-shell .settings-layout .settings-tab.is-active:focus:not(:focus-visible) { outline: 0; }
+    .app-shell .settings-layout .settings-tab:focus-visible { outline-color: var(--brand-line); }
+    .settings-panel .preference-grid { gap: var(--space-4); }
+    .settings-panel .preference-profile .preference-field {
+        grid-template-columns: var(--field-label) minmax(0, 1fr);
+    }
+    .settings-panel .preference-profile .preference-error { grid-column: 2; }
+    .settings-panel .general-setting-row { gap: var(--space-4); }
+    .settings-panel .llm-field { gap: var(--space-4); }
+    .settings-panel .llm-actions { justify-content: flex-start; }
+    .settings-panel .llm-actions button { min-width: var(--size-action-wide); }
+    .settings-panel .message-preferences { max-width: var(--reading-width); margin-inline: auto; }
+    .calendar-dialog:not(.mail-compose-dialog, .mail-attachment-dialog, .size-sheet) {
+        border-radius: var(--panel-radius);
+        margin: auto;
+        width: min(var(--dialog-width), 90vw);
+        max-height: calc(100dvh - var(--space-16));
+    }
+}
+
+@media (max-width: 680px) {
+    .notice-list .notice-open > time span { display: none; }
+    .account-welcome { padding: var(--space-4); }
+    .app-shell .settings-layout .settings-tab.is-active {
+        color: var(--brand-ink);
+    }
+    .settings-tab .settings-tab-chevron { color: var(--color-icon-muted); }
+    .settings-panel .llm-model-control { flex-wrap: wrap; }
+    .settings-panel .llm-model-control > select { flex: 1 1 auto; min-width: 0; }
+    .settings-panel .llm-model-control button { flex: 1; }
+}
+
+.app-shell .daily-page .daily-actions:empty, .app-shell .daily-page .daily-meta:empty {
+    display: none;
+}
+.app-shell .daily-page .daily-time strong, .app-shell .daily-page .daily-time-date {
+    font-variant-numeric: tabular-nums;
+}
+.daily-page .daily-row.is-overdue .daily-time :is(strong, .daily-time-date) {
+    color: var(--color-overdue);
+}
+
+@media (max-width: 380px) {
+    .campus-metric .dashboard-widget-heading h2 { font-size: var(--font-size-caption); }
+    .dashboard-grid .dashboard-widget-heading { flex-wrap: wrap; }
+    .campus-metric .dashboard-widget-heading { flex-wrap: nowrap; }
+    .app-shell .notice-list .notice-open { column-gap: var(--space-2); }
+    .app-shell .daily-page .daily-toolbar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .daily-toolbar .daily-history-select { gap: var(--space-1); padding-inline: var(--space-2); }
+    .daily-toolbar .daily-generate-btn { padding-inline: var(--space-3); }
+}
+
+.app-shell .notice-open .notice-read-indicator { margin: 0; }
+.app-shell .notice-open > time { white-space: nowrap; }
+.app-shell .notice-list .notice-row .notice-open h2 { overflow-wrap: anywhere; }
+.app-shell .settings-panel .mail-settings-account-name h3 { overflow-wrap: anywhere; }
+.app-shell .settings-panel .account-form input, .app-shell .chat-composer {
+    background-color: var(--color-bg-surface);
+    border-color: var(--color-border-default);
+}
+.app-shell .settings-panel .account-form input:focus { border-color: var(--brand-line); }
+
+@media (max-width: 680px) {
+    .app-shell .daily-card .daily-filters {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        overflow: visible;
+        gap: var(--space-1);
+        padding: 0;
+    }
+    .app-shell .daily-card .daily-filter {
+        flex-direction: column;
+        justify-content: center;
+        gap: 0;
+        min-width: 0;
+        padding: var(--space-1) 0;
+        font-size: var(--font-size-caption);
+        line-height: var(--line-height-normal);
+        border-radius: var(--radius-sm);
+        border-color: transparent;
+    }
+    .app-shell .daily-card .daily-filter:not(.is-active) { background-color: var(--color-bg-canvas); }
+    .app-shell .daily-card .daily-filter-count { font-size: var(--font-size-xs); color: inherit; }
+    .app-shell .daily-card .daily-filter.is-active .daily-filter-count { color: var(--brand-on-blue); }
+    .app-shell .settings-panel .mail-settings-account-top {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: var(--space-1);
+    }
+    .mail-settings-account-top .mail-account-avatar { display: none; }
+    .mail-settings-account-top .mail-account-capability { grid-area: 2 / 1 / 3 / -1; }
+    .app-shell .settings-panel .mail-settings-account { padding: var(--space-3); }
+    .app-shell .notice-open > time span { display: none; }
+    .app-shell .chat-panel .chat-assistant { padding: var(--space-3); }
+    .app-shell .chat-turn { margin-bottom: var(--space-4); }
+}
+@media (max-width: 380px) {
+    .app-shell .todos-toolbar .todos-actions { display: grid; grid-template-columns: auto auto 1fr; gap: var(--space-1); }
+    .app-shell .todos-toolbar .todos-actions > button { padding-inline: var(--space-2); min-width: 0; }
+    .app-shell .notice-list .notice-open { grid-template-columns: var(--space-10) minmax(0,1fr) auto; }
+    .app-shell .notice-list .notice-emblem { width: var(--space-10); height: var(--space-10); }
+    .app-shell .settings-panel .mail-settings-account { padding-inline: var(--space-2); }
+}
+
+@media (max-width: 380px) {
+    .app-shell .daily-stat-card { padding: var(--space-2); }
+    .app-shell .daily-stat-head .icon { display: none; }
+    .app-shell .todos-page .todo-row { gap: var(--space-1); padding-inline: 0; }
+    .app-shell .todos-page .todo-due { flex-wrap: wrap; gap: var(--space-1); }
+    .app-shell .todos-page .todo-due time { white-space: nowrap; }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+    .app-shell .calendar-page .calendar-view-bar { margin-block: 0; }
+    .app-shell .calendar-page .calendar-view-tabs button { min-height: var(--size-control-sm); }
+    .app-shell .chat-panel .chat-composer textarea { max-height: var(--space-12); }
+    .app-shell .settings-page .settings-layout .settings-tabs { align-self: stretch; }
+}

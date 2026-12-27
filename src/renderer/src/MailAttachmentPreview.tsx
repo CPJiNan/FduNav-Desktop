@@ -1,3 +1,4 @@
+import {dismissPanel} from './dialog-motion'
 import {useEffect, useRef, useState} from 'react'
 import type {PDFDocumentProxy, RenderTask} from 'pdfjs-dist'
 import {Icon} from './Icon'
@@ -6,6 +7,7 @@ export function MailAttachmentPreview({attachment, onClose}: {
     attachment: { data: string; name: string; type: string };
     onClose: () => void
 }) {
+    const dismiss = () => void dismissPanel(dialog.current, onClose)
     const dialog = useRef<HTMLDialogElement>(null), canvas = useRef<HTMLCanvasElement>(null),
         container = useRef<HTMLDivElement>(null)
     const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null), [page, setPage] = useState(1), [width, setWidth] = useState(600)
@@ -93,10 +95,10 @@ export function MailAttachmentPreview({attachment, onClose}: {
     return <dialog ref={dialog} className="calendar-dialog mail-attachment-dialog"
                    aria-labelledby="mail-attachment-title" onCancel={event => {
         event.preventDefault();
-        onClose()
+        dismiss()
     }}>
         <header className="mail-attachment-heading"><h3 id="mail-attachment-title">{attachment.name}</h3>
-            <button type="button" className="icon-button" title="关闭预览" aria-label="关闭预览" onClick={onClose}><Icon
+            <button type="button" className="icon-button" title="关闭预览" aria-label="关闭预览" onClick={dismiss}><Icon
                 name="close"/></button>
         </header>
         <div ref={container} className="mail-attachment-content">{loading &&

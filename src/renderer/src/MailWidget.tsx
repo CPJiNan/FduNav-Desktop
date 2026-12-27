@@ -1,6 +1,9 @@
+import {widgetNames} from './widget-names'
 import {useCallback, useEffect, useRef, useState} from 'react'
 import type {MailItem, MailOverview} from '../../shared/mail'
 import {Icon} from './Icon'
+import {DashboardSkeleton} from './DashboardSkeleton'
+import {DashboardMessage} from './DashboardMessage'
 
 function senderName(from: string) {
     const match = /^([^<]*?)\s*</.exec(from)
@@ -14,19 +17,6 @@ function mailTime(value: string) {
         return date.toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'})
     }
     return date.toLocaleDateString('zh-CN', {month: 'numeric', day: 'numeric'})
-}
-
-function MailRow({item, onOpen}: { item: MailItem; onOpen: () => void }) {
-    return <li>
-        <button type="button" onClick={onOpen} title={`${item.from || '未知发件人'}：${item.subject}`}>
-            <span className="dashboard-mail-meta">
-                <span className="dashboard-mail-from">{senderName(item.from)}</span>
-                {item.receivedAt && <time dateTime={item.receivedAt}>{mailTime(item.receivedAt)}</time>}
-            </span>
-            <strong>{!item.read && <span className="dashboard-mail-dot" role="img" aria-label="未读"/>}
-                {item.subject}</strong>
-        </button>
-    </li>
 }
 
 export function MailWidget({refreshVersion, onOpenMail, onOpenMailbox}: {
@@ -94,10 +84,10 @@ export function MailWidget({refreshVersion, onOpenMail, onOpenMailbox}: {
 
     return <div aria-busy={busy}>
         <div className="dashboard-widget-heading">
-            <h2><Icon name="mail"/>邮件速览</h2>
+            <h2><Icon name="mail"/>{widgetNames.mail}</h2>
             <button type="button" onClick={onOpenMailbox}>全部<Icon name="chevron"/></button>
         </div>
-        {busy && !overview && <p className="dashboard-widget-caption" role="status">正在读取邮件…</p>}
+        {busy && !overview && <DashboardSkeleton label="读取邮件" rows={3}/>}
         {error && <p className="dashboard-error" role="alert">{error}</p>}
         {overview && !overview.configured &&
             <p className="dashboard-empty">尚未配置邮箱，
@@ -107,10 +97,12 @@ export function MailWidget({refreshVersion, onOpenMail, onOpenMailbox}: {
             <p className="dashboard-empty">收件箱暂无邮件</p>}
         {overview?.configured && !items.length && failures > 0 &&
             <p className="dashboard-error" role="alert">{overview.errors[0].message}</p>}
-        {items.length > 0 && <ul className="dashboard-mail-list">
-            {items.map(item => <MailRow key={item.id} item={item} onOpen={() => {
-                onOpenMail(item);
-            }}/>)}
+        {items.length > 0 && <ul>
+            {items.map(item => <DashboardMessage key={item.id} sender={senderName(item.from)}
+                                                title={item.subject} date={item.receivedAt ?? ''}
+                                                timestamp={item.receivedAt ? mailTime(item.receivedAt) : ''}
+                                                unread={!item.read} attachment={item.hasAttachments}
+                                                onOpen={() => onOpenMail(item)}/>)}
         </ul>}
         {items.length > 0 && failures > 0 &&
             <p className="dashboard-widget-caption">部分邮箱暂时无法读取。</p>}

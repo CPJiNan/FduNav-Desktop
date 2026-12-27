@@ -1,35 +1,97 @@
 :root {
     color-scheme: light dark;
 
+    --brand-blue-hover: #194fbe;
+    --font-size-micro: .6875rem;
+    --font-size-banner: 1.5rem;
+    --weather-fair-zenith: #2168ac;
+    --weather-fair-horizon: #9fd6ff;
+    --weather-cloudy-zenith: #5081af;
+    --weather-cloudy-horizon: #b9d7ed;
+    --weather-overcast-zenith: #54677c;
+    --weather-overcast-horizon: #bbc7d3;
+    --weather-fog-zenith: #8897a2;
+    --weather-fog-horizon: #cdd2d5;
+    --weather-snow-zenith: #7293b1;
+    --weather-snow-horizon: #c8e0f1;
+    --weather-rain-zenith: #3e5978;
+    --weather-rain-horizon: #7e9db3;
+    --weather-storm-zenith: #172940;
+    --weather-storm-horizon: #506b85;
+    --weather-base: #315f95;
+    --weather-sun: linear-gradient(150deg, #fffef0, #ffe998);
+    --weather-sun-shadow: 0 0 22px 5px #fff2b29c, 0 0 70px 35px #ffeec04d;
+    --weather-cloud-bank: radial-gradient(ellipse 21% 19% at 73% 45%, #ffffffba 0%, #ffffff87 54%, transparent 85%),
+        radial-gradient(ellipse 17% 16% at 59% 54%, #ffffffab 0%, #ffffff73 50%, transparent 91%),
+        radial-gradient(ellipse 38% 18% at 83% 57%, #ffffffba, transparent);
+    --weather-glow: radial-gradient(ellipse at 80% 0, #ddeaff, transparent 65%);
+    --weather-rain-streak: linear-gradient(transparent, #effaff);
+    --weather-snowflake: #fff;
+    --weather-snow-glow: 0 0 3px #fff8;
+    --weather-clear-sky: radial-gradient(ellipse at 78% 42%, #b8edff, transparent 43%),
+                linear-gradient(150deg, #1462cc, #2da9f2 54%, #a6e2ff);
+    --weather-clear-sun: radial-gradient(circle at 35% 22%, #fffce4, #ffe373 55%, #ffbd3c);
+    --weather-clear-shadow: inset 0 0 0 2px #fff6ba, 0 0 18px #ffdf70, 0 0 40px #ffe99899;
+    --weather-halo: #fff6b842;
+    --weather-halo-shadow: 0 0 0 12px #fff8c529, 0 0 0 28px #fff8c51c;
+    --weather-ray: #fff8c2;
+    --weather-ray-glow: drop-shadow(0 0 2px #ffbd39);
+
+    --color-schedule: light-dark(#ff3b30, #ff6961);
+    --brand-blue: #2563eb;
+    --brand-ink: light-dark(#1d57c6, #99bfff);
+    --brand-soft: light-dark(#eaf2ff, #223858);
+    --brand-line: light-dark(#3578ed, #76adff);
+    --brand-on-blue: #ffffff;
+    --campus-ink: light-dark(#102e55, #f2f7ff);
+    --campus-caption: light-dark(#23466d, #d0e5ff);
+    --campus-control: light-dark(rgb(255 255 255 / 79%), rgb(14 33 68 / 78%));
+    --campus-sky: light-dark(#cde5ff, #061433);
+    --campus-alert: #ff941f;
+    --color-home-accent: var(--brand-ink);
+    --color-home-red: light-dark(#bd4b32, #ffae88);
+    --color-overdue: light-dark(#d52232, #ff737c);
+    --color-home-heading: var(--color-text-primary);
+    --color-home-track: var(--color-border-subtle);
+    --color-home-symbol: var(--color-bg-subtle);
+    --color-home-ink: var(--color-text-secondary);
+    --color-home-canvas: light-dark(#f2f5fa, #101723);
+    --color-home-surface: light-dark(#ffffff, #1b2535);
+    --color-sun: light-dark(#f49b00, #ffcc00);
+    --color-tab: light-dark(#747478, #aaaab0);
+    --color-separator: light-dark(rgb(60 60 67 / 19%), rgb(235 235 245 / 18%));
+    --font-size-row: .9375rem;
+    --font-size-caption: .8125rem;
+    --font-size-section: 1.0625rem;
     --palette-white: #fff;
-    --color-bg-canvas: light-dark(#ebedf0, #242529);
-    --color-bg-surface: light-dark(#fefefe, #2c2d32);
-    --color-bg-elevated: light-dark(var(--palette-white), #383a42);
-    --color-bg-subtle: light-dark(#f4f5f7, #333439);
+    --color-bg-canvas: light-dark(#f2f5fa, #101723);
+    --color-bg-surface: light-dark(#ffffff, #1b2535);
+    --color-bg-elevated: light-dark(var(--palette-white), #253348);
+    --color-bg-subtle: light-dark(#f4f5f7, #202c3e);
     --color-bg-hover: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
     --color-bg-pressed: light-dark(#e3e5e9, #484a52);
-    --color-bg-selected: light-dark(#edeff2, #3c3e46);
+    --color-bg-selected: light-dark(#edeff2, #2c3e56);
     --color-bg-disabled: light-dark(#f2f2f3, #303136);
-    --color-bg-glass: light-dark(rgb(255 255 255 / 80%), rgb(53 56 63 / 94%));
-    --color-text-primary: light-dark(#212733, #e9eaee);
-    --color-text-secondary: light-dark(#5c6169, #bcbec7);
-    --color-text-muted: light-dark(#676a71, #a7a9b3);
+    --color-bg-glass: light-dark(rgb(250 250 252 / 80%), rgb(24 35 52 / 87%));
+    --color-text-primary: light-dark(#1c2a40, #f1f6ff);
+    --color-text-secondary: light-dark(#616976, #b4bac4);
+    --color-text-muted: light-dark(#647287, #b4c3d9);
     --color-text-placeholder: var(--color-text-muted);
     --color-text-disabled: light-dark(#9c9ea4, #80828b);
     --color-icon: var(--color-text-primary);
-    --color-icon-muted: light-dark(#84878d, #878a94);
-    --color-border-subtle: light-dark(#e8eaee, #3b3d45);
-    --color-border-default: light-dark(#d6d9df, #50525b);
+    --color-icon-muted: light-dark(#717e91, #a3afc3);
+    --color-border-subtle: light-dark(#e8eaee, #344259);
+    --color-border-default: light-dark(#d6d9df, #465970);
     --color-border-control: light-dark(#9599a2, #797d87);
     --color-action: var(--color-text-primary);
     --color-on-action: light-dark(var(--palette-white), #202124);
     --color-link: var(--color-text-primary);
-    --color-accent: light-dark(#3567d6, #92b4fa);
-    --color-accent-hover: light-dark(#2956ba, #a4c2ff);
-    --color-accent-pressed: light-dark(#234b9f, #82a7ed);
+    --color-accent: light-dark(#205cda, #91bbff);
+    --color-accent-hover: light-dark(#194fbe, #b6d2ff);
+    --color-accent-pressed: light-dark(#123f9e, #74a7fc);
     --color-on-accent: light-dark(var(--palette-white), #192334);
     --color-info: light-dark(#2d5cb9, #9ebdff);
-    --color-dot: var(--color-accent);
+    --color-dot: var(--campus-alert);
     --color-dot-warning: light-dark(#d4a000, #f4c542);
     --color-focus: var(--color-border-control);
     --color-selection: light-dark(#dcdde0, #505155);
@@ -42,7 +104,7 @@
     --color-danger-subtle: light-dark(#fef1f2, #3e2429);
     --color-overlay: light-dark(rgb(25 26 29 / 28%), rgb(0 0 0 / 62%));
 
-    --font-family-sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --font-family-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, "Microsoft YaHei", sans-serif;
     --font-family-mono: "Cascadia Code", Consolas, monospace;
     --font-size-xs: .75rem;
     --font-size-sm: .875rem;
@@ -85,6 +147,8 @@
 
     --duration-fast: 140ms;
     --duration-normal: 200ms;
+    --duration-page: 260ms;
+    --ease-page: cubic-bezier(.25, .75, .25, 1);
     --ease-standard: cubic-bezier(.22, .68, .22, 1);
     --z-dropdown: 20;
     --z-toast: 50;
@@ -92,6 +156,14 @@
     --size-icon-sm: 1rem;
     --size-icon-md: 1.25rem;
     --size-update-pill: 1.375rem;
+    --account-width: 40rem;
+    --field-label: 6rem;
+    --dialog-width: 38rem;
+    --reading-width: 60rem;
+    --workspace-width: 78rem;
+    --reading-narrow: 32rem;
+    --settings-rail: clamp(11rem, 19vw, 14rem);
+    --size-action-wide: 9rem;
     --size-control-sm: 2rem;
     --size-control-md: 2.5rem;
     --size-touch-target: 2.75rem;
@@ -105,7 +177,7 @@
     --panel-padding: clamp(.9375rem, 1.75vw, 1.5rem);
     --panel-gap: clamp(.5rem, .85vw, .8125rem);
     --nav-item-radius: var(--radius-full);
-    --nav-item-active-bg: light-dark(#f7f7f7, #3c3e46);
+    --nav-item-active-bg: var(--brand-soft);
     --nav-item-active-text: light-dark(#212733, #e3e4e8);
     --message-user-bg: light-dark(#e1e4e9, #3a3c44);
     --message-user-text: var(--color-text-primary);
@@ -134,5 +206,42 @@
     :root {
         --duration-fast: 0ms;
         --duration-normal: 0ms;
+        --duration-page: 0ms;
     }
+}
+
+:root {
+    --desk-sidebar: light-dark(#f0f5fc, #121c2b);
+    --desk-paper: light-dark(#fff, #182332);
+    --desk-rule: light-dark(#dae3ef, #35475d);
+    --desk-accent: light-dark(#dce9ff, #203e6c);
+    --desk-ink: light-dark(#38506e, #b7cbe5);
+    --desk-muted: light-dark(#60728a, #a3b6d0);
+    --desk-line: var(--border-width) solid var(--desk-rule);
+    --desk-nav-width: clamp(11rem, 14vw, 14rem);
+    --desk-nav-compact: 4.5rem;
+    --desk-gutter: clamp(1.25rem, 2.2cqw, 2.25rem);
+    --desk-heading: clamp(1.5rem, 2cqw, 2rem);
+    --desk-hero: clamp(10rem, 19cqw, 27dvh);
+    --desk-workspace: 90rem;
+    --desk-titlebar: 3rem;
+    --rail-surface: light-dark(#f6f8fc, #111a28);
+    --rail-wash: light-dark(#e8f0ff, #192a45);
+    --rail-label: light-dark(#495971, #bdcbe0);
+    --rail-selected: light-dark(#ffffff, #253958);
+    --rail-shadow: 0 0 0 var(--border-width) light-dark(#e4eaf4, #2f4568), 0 var(--space-1) var(--space-3) var(--desk-shade);
+    --rail-marker: .1875rem;
+    --rail-row: 2.75rem;
+    --desk-shade: light-dark(rgb(40 75 132 / 5%), rgb(0 0 0 / 12%));
+    --desk-shadow: 0 var(--space-1) var(--space-3) var(--desk-shade);
+}
+
+:root {
+    --desk-pass: url('./pass.svg');
+    --desk-books: url('./books.svg');
+    --desk-motif-size: 7rem;
+    --desk-motif-ink: light-dark(#366ad5, #a5c8ff);
+    --desk-thread: 48rem;
+    --desk-calendar-tabs: 22rem;
+    --desk-row-height: 4.125rem;
 }

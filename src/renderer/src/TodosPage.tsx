@@ -1,3 +1,4 @@
+import {CampusEmpty} from './CampusIcon'
 import {useEffect, useRef, useState} from 'react'
 import {defaultTodoDueTime, type Todo, type TodoInput, validateTodo} from '../../shared/todos'
 import {localToday} from '../../shared/calendar'
@@ -10,7 +11,11 @@ const filters = [{value: 'pending', label: '未完成'}, {value: 'completed', la
     label: '全部'
 }] as const
 type Filter = typeof filters[number]['value']
-type TodoTransition = { todo: Todo; stage: 'line' | 'exit' }
+async function waitForAnimation(node: Element | null, name: string) {
+    const animation = node?.getAnimations?.().find(item => 'animationName' in item && item.animationName === name)
+    await animation?.finished.catch(() => {})
+}
+
 const emptyTodo = (): TodoInput => ({
     title: '',
     notes: '',
@@ -32,7 +37,7 @@ export function TodosPage() {
     const [loading, setLoading] = useState(true)
     const [loaded, setLoaded] = useState(false)
     const [busy, setBusy] = useState(false)
-    const [transitions, setTransitions] = useState<Partial<Record<string, TodoTransition>>>({})
+    const refreshPending = useRef(false)
     const [toggling, setToggling] = useState<Set<string>>(new Set())
     const [error, setError] = useState('')
     const [editor, setEditor] = useState<TodoInput | null>(null)
@@ -77,6 +82,10 @@ export function TodosPage() {
     }
 
     async function load() {
+        if (pendingToggles.current.size) {
+            refreshPending.current = true
+            return
+        }
         if (!api) {
             setLoading(false);
             return
@@ -86,6 +95,10 @@ export function TodosPage() {
         try {
             const result = await api.list()
             if (!active.current) return
+            if (pendingToggles.current.size) {
+                refreshPending.current = true
+                return
+            }
             if (result.ok) {
                 setTodos(result.data);
                 setLoaded(true)
@@ -167,25 +180,23 @@ export function TodosPage() {
         setEditor(null)
     }
 
-    async function save(input: TodoInput, close = false) {
-        if (!api || pending.current) return
+    async function save(input: TodoInput) {
+        if (!api || pending.current) return false
         const checked = validateTodo(input)
         if (!checked.ok) {
             setError(checked.error);
-            return
+            return false
         }
         pending.current = true
         setBusy(true)
         setError('')
         try {
             const result = await api.save(checked.data)
-            if (!active.current) return
+            if (!active.current) return false
             if (result.ok) {
                 setTodos(current => [result.data, ...current.filter(todo => todo.id !== result.data.id)])
-                if (close) {
-                    if (!input.id) setFilter('pending')
-                    closeEditor()
-                }
+                if (!input.id) setFilter('pending')
+                return true
             } else setError(result.error)
         } catch {
             if (active.current) setError('无法保存待办，请重试。')
@@ -193,19 +204,21 @@ export function TodosPage() {
             pending.current = false;
             if (active.current) setBusy(false)
         }
+        return false
     }
 
     async function remove(todo: Todo) {
-        if (!api || pending.current) return
+        if (!api || pending.current) return false
         pending.current = true
         setBusy(true)
         setError('')
         try {
             const result = await api.remove(todo.id)
-            if (!active.current) return
+            if (!active.current) return false
             if (result.ok) {
                 setTodos(current => current.filter(item => item.id !== todo.id))
                 restoreFocus.current = true
+                return true
             } else setError(result.error)
         } catch {
             if (active.current) setError('无法删除待办，请重试。')
@@ -213,49 +226,48 @@ export function TodosPage() {
             pending.current = false;
             if (active.current) setBusy(false)
         }
+        return false
     }
 
-    function unlockToggle(id: string) {
-        pendingToggles.current.delete(id)
-        setToggling(new Set(pendingToggles.current))
-    }
-
-    async function toggleCompleted(todo: Todo) {
+    async function toggleCompleted(todo: Todo, row: HTMLLIElement | null) {
         if (!api || pending.current || pendingToggles.current.has(todo.id)) return
         pendingToggles.current.add(todo.id)
         setToggling(new Set(pendingToggles.current))
         setError('')
-        let animating = false
         try {
             const result = await api.save({...todo, completed: !todo.completed})
             if (!active.current) return
-            if (result.ok) {
-                animating = true
-                setTransitions(current => ({...current, [todo.id]: {todo: result.data, stage: 'line'}}))
-            } else setError(result.error)
+            if (!result.ok) {
+                setError(result.error)
+                return
+            }
+            if (row?.isConnected && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                row.dataset.toggle = result.data.completed ? 'complete' : 'reopen'
+                await waitForAnimation(row.querySelector('.todo-title-text'), result.data.completed ? 'todo-strike-in' : 'todo-strike-out')
+                if (row.isConnected && filter !== 'all') {
+                    row.dataset.localMotion = 'exit'
+                    await waitForAnimation(row, 'todo-row-exit')
+                }
+            }
+            if (!active.current) return
+            if (filter !== 'all' && row?.contains(document.activeElement)) {
+                previousFocus.current = null
+                restoreFocus.current = true
+            }
+            setTodos(current => current.map(item => item.id === todo.id ? result.data : item))
         } catch {
             if (active.current) setError('无法更新待办状态，请重试。')
         } finally {
-            if (!animating) {
-                if (active.current) unlockToggle(todo.id)
-                else pendingToggles.current.delete(todo.id)
+            if (row) delete row.dataset.toggle
+            pendingToggles.current.delete(todo.id)
+            if (active.current) {
+                setToggling(new Set(pendingToggles.current))
+                if (!pendingToggles.current.size && refreshPending.current) {
+                    refreshPending.current = false
+                    void load()
+                }
             }
         }
-    }
-
-    function finishTransition(id: string, row: HTMLLIElement) {
-        const transition = transitions[id]
-        if (!transition || transition.stage !== 'exit' || !pendingToggles.current.has(id)) return
-        if (filter !== 'all' && row.contains(document.activeElement)) {
-            previousFocus.current = null
-            restoreFocus.current = true
-        }
-        setTodos(current => current.map(todo => todo.id === transition.todo.id ? transition.todo : todo))
-        setTransitions(current => {
-            const {[id]: _removed, ...next} = current
-            return next
-        })
-        unlockToggle(id)
     }
 
     const matching = todos.filter(todo => (source === 'all' || (source === 'elearning' ? !!todo.elearning : !todo.elearning)) &&
@@ -267,6 +279,7 @@ export function TodosPage() {
                 right.dueDate ? `${right.dueDate}T${right.dueTime}` : '9999') || right.createdAt.localeCompare(left.createdAt))
 
     return <section className="todos-page" aria-label="待办">
+        <h1 className="desktop-title">待办事项</h1>
         <div className="todos-toolbar">
             <div className="todos-filters" role="group" aria-label="筛选待办">
                 {filters.map(item => <button key={item.value} type="button" aria-pressed={filter === item.value}
@@ -323,46 +336,36 @@ export function TodosPage() {
                                    setEditor(draft);
                                    setError('')
                                }}
-                               onSave={() => void save(editor, true)} onClose={closeEditor}/>}
+                               onRemove={editor.id ? async () => {
+                                   const target = todos.find(item => item.id === editor.id)
+                                   return target ? remove(target) : false
+                               } : undefined}
+                               onSave={() => save(editor)} onClose={closeEditor}/>}
         {loading && <p className="todos-empty" role="status">正在读取待办…</p>}
         {loaded && !loading && <>
             <ul className="todo-list" aria-label="待办列表" aria-busy={busy || toggling.size > 0}>
                 {visible.map(todo => {
-                    const transition = transitions[todo.id]
                     const dueAt = `${todo.dueDate}T${todo.dueTime}`
                     const overdue = !todo.completed && new Date(dueAt).getTime() < now
-                    return <li key={todo.id} className={`todo-row${todo.completed ? ' is-completed' : ''}${
-                        transition ? ` is-transitioning ${transition.todo.completed ? 'is-completing' : 'is-reopening'}${transition.stage === 'exit' ? ' is-leaving' : ''}` : ''}`}
-                               onAnimationEnd={event => {
-                                   if (event.target === event.currentTarget && event.animationName === 'todo-row-exit') finishTransition(todo.id, event.currentTarget)
-                               }}>
+                    return <li key={todo.id} className={todo.completed ? 'todo-row is-completed' : 'todo-row'}>
                         <button className="icon-button todo-check" type="button" aria-pressed={todo.completed}
                                 aria-disabled={busy || editing || syncing || toggling.has(todo.id)}
                                 disabled={busy || editing || syncing}
                                 title={todo.completed ? '标记为待完成' : '标记为已完成'}
-                                aria-label={`${todo.completed ? '标记为待完成' : '标记为已完成'}：${todo.title}`}
-                                onClick={() => void toggleCompleted(todo)}><Icon name="check"/></button>
+                                aria-label={`${todo.completed ? '标记为待完成' : '标记为已完成'}：${todo.title}${overdue ? '，已逾期' : ''}`}
+                                onClick={event => void toggleCompleted(todo, event.currentTarget.closest('li'))}><Icon name="check"/></button>
                         <button className="todo-content" type="button"
                                 disabled={busy || syncing || editing || toggling.size > 0}
-                                aria-label={`${todo.elearning ? '打开作业' : '编辑待办'}：${todo.title}`}
+                                aria-label={`${todo.elearning ? '打开作业' : '编辑待办'}：${todo.title}${overdue ? '，已逾期' : ''}`}
                                 onClick={() => {
                                     todo.elearning ? void openAssignment(todo) : openEditor(todo);
                                 }}>
-                        <span className="todo-title"><span className="todo-title-text" onAnimationEnd={event => {
-                            if (event.target === event.currentTarget && transition?.todo.id === todo.id && transition.stage === 'line' &&
-                                (event.animationName === 'todo-strike-in' || event.animationName === 'todo-strike-out')) {
-                                setTransitions(current => {
-                                    const pending = current[todo.id]
-                                    return pending?.stage === 'line'
-                                        ? {...current, [todo.id]: {...pending, stage: 'exit'}} : current
-                                })
-                            }
-                        }}>{todo.title}</span></span>
+                        <span className="todo-title"><span className="todo-title-text">{todo.title}</span></span>
                             {todo.notes && <span className="todo-notes">{todo.notes}</span>}
                             {todo.dueDate && <span
                                 className={`todo-due${overdue ? ' is-overdue' : ''}`}>
                             <Icon name="calendar"/><time dateTime={dueAt}>{todo.dueDate} {todo.dueTime}</time>
-                                {!todo.completed && (overdue ? '已逾期' : todo.dueDate === today ? '今天截止' : '')}
+                                {!todo.completed && !overdue && todo.dueDate === today && '今天截止'}
                         </span>}
                         </button>
                         <button type="button" className="icon-button todo-delete"
@@ -372,7 +375,7 @@ export function TodosPage() {
                     </li>
                 })}
             </ul>
-            {!visible.length && <div className="todos-empty" role="status"><Icon name="todo"/>
+            {!visible.length && <div className="todos-empty" role="status"><CampusEmpty/>
                 <p>{filter === 'completed' ? '暂无已完成的待办' : filter === 'pending' ? '暂无待完成的待办' : '暂无待办'}</p>
             </div>}
         </>}

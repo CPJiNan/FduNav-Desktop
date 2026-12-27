@@ -1,3 +1,5 @@
+import {CampusEmpty, CampusIcon} from './CampusIcon'
+import {navigate} from './motion'
 import {useEffect, useRef, useState} from 'react'
 import Markdown from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
@@ -35,6 +37,7 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
     const [summaryError, setSummaryError] = useState('')
     const [summaryOpen, setSummaryOpen] = useState(false)
     const relevanceChoices = useRef(new Map<string, NoticeRelevance | null>())
+    const [unreadOnly, setUnreadOnly] = useState(false)
     const [query, setQuery] = useState('')
     const [sourceId, setSourceId] = useState('')
     const [fromDate, setFromDate] = useState('')
@@ -49,6 +52,7 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
         relevanceChoices.current.has(noticeKey(notice)) ? relevanceChoices.current.get(noticeKey(notice)) : predicted
     const listVersion = useRef(0)
     const summaryRequest = useRef(0)
+    const detailScroll = useRef<HTMLDivElement>(null)
     const api = window.fdunav?.host.notices
 
     useEffect(() => {
@@ -158,6 +162,10 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
             cancelled = true
         }
     }, [api])
+
+    useEffect(() => {
+        detailScroll.current?.scrollTo(0, 0)
+    }, [selected?.sourceId, selected?.url])
 
     useEffect(() => {
         if (!selected || !api) return
@@ -277,15 +285,15 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
     }
 
     async function markAllRead() {
-        if (!api || !readCandidates?.length || markingRead) return
+        if (!api || !readCandidates?.length || markingRead) return false
         setMarkingRead(true)
         setBatchReadError('')
         try {
             const result = await api.markManyRead(readCandidates.map(({sourceId, url}) => ({sourceId, url})))
-            if (!mounted.current) return
+            if (!mounted.current) return false
             if (!result.ok) {
                 setBatchReadError(result.error)
-                return
+                return false
             }
             const keys = new Set(readCandidates.map(noticeKey))
             keys.forEach(key => readNotices.current.add(key))
@@ -294,9 +302,10 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
             }))
             setReadStatus(`已将 ${keys.size} 条通知标记为已读。`)
             setReadError('')
-            setReadCandidates(null)
+            return true
         } catch {
             if (mounted.current) setBatchReadError('已读状态保存失败，请重试。')
+            return false
         } finally {
             if (mounted.current) setMarkingRead(false)
         }
@@ -316,67 +325,80 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
     const selectedRelevance = listedNotice ? listedNotice.relevance : selected?.relevance
     const relevance = selected ? effectiveRelevance(selected, summary ? summary.relevance : selectedRelevance) : null
     if (selected) return <article className="notices-page notice-detail">
-        <button type="button" className="text-button" onClick={() => {
-            setSelected(null);
-        }}><Icon name="arrow"/>返回通知列表
-        </button>
-        <h1>{relevance && <span
-            className={`notice-relevance notice-relevance--${relevance}`}>{relevanceText(relevance)}</span>}{selected.title}</h1>
-        <div className="notice-meta">
-            <time dateTime={selected.published}>{selected.published}</time>
-            <span>{selected.sourceName}</span>
-            <NoticeRelevanceMenu key={noticeKey(selected)} notice={selected} relevance={relevance}
-                                 onChanged={updateRelevance}/>
-            <button type="button" className="text-button" onClick={() => void openSource()}>查看原文<Icon
-                name="external"/>
+        <div className="notice-detail-bar">
+            <button type="button" className="text-button" aria-label="返回通知列表" onClick={() => navigate(() => {
+                setSelected(null)
+            }, 'back')}><Icon name="arrow"/>返回通知列表</button>
+            <button type="button" className="text-button" onClick={() => void openSource()}>
+                查看原文<Icon name="external"/>
             </button>
-            <button type="button" className="icon-button notice-summary-button" aria-label="AI 摘要" title="AI 摘要"
-                    aria-expanded={summaryOpen} aria-controls="notice-summary"
-                    disabled={!api}
-                    onClick={() => void summarize()}><Icon name="sparkles"/></button>
         </div>
-        {summaryOpen && <section id="notice-summary" className="notice-summary" aria-label="AI 摘要">
-            <div className="notice-summary-head"><Icon name="sparkles"/><strong>AI 摘要</strong>
-                <div className="notice-summary-actions">
-                    <button type="button" className="text-button" disabled={summaryLoading}
-                            onClick={() => void summarize(true)}>重新摘要
-                    </button>
-                    <button type="button" className="text-button" onClick={() => {
-                        setSummaryOpen(false);
-                    }}>收起
-                    </button>
-                </div>
+        <div className="notice-detail-scroll" ref={detailScroll}>
+            <h1>{selected.title}</h1>
+            <div className="notice-meta">
+                <span className="notice-publisher"><CampusIcon name="news"/>{selected.sourceName}</span>
+                <time dateTime={selected.published}>{selected.published}</time>
             </div>
-            {summaryLoading && <p className="notice-summary-status" role="status">正在生成摘要…</p>}
-            {summaryError && <p className="account-error" role="alert">{summaryError}</p>}
-            {summary && <div className="notice-summary-text">
-                <Markdown remarkPlugins={[remarkGfm, remarkBreaks]}
-                          components={{a: ({children}) => <span>{children}</span>}}>{summary.content}</Markdown>
+            <div className="notice-reading-tools">
+                <NoticeRelevanceMenu key={noticeKey(selected)} notice={selected} relevance={relevance}
+                                     onChanged={updateRelevance}/>
+                <button type="button" className="notice-summary-button" aria-label="AI 摘要"
+                        aria-expanded={summaryOpen} aria-controls={summaryOpen ? 'notice-summary' : undefined}
+                        disabled={!api} onClick={() => void summarize()}>
+                    <Icon name="sparkles"/>AI 摘要<Icon name="chevron"/>
+                </button>
+            </div>
+            {summaryOpen && <section id="notice-summary" className="notice-summary" aria-label="AI 摘要">
+                <div className="notice-summary-head"><Icon name="sparkles"/><strong>AI 摘要</strong>
+                    <div className="notice-summary-actions">
+                        <button type="button" className="text-button" disabled={summaryLoading}
+                                onClick={() => void summarize(true)}>重新摘要
+                        </button>
+                        <button type="button" className="text-button" onClick={() => {
+                            setSummaryOpen(false);
+                        }}>收起
+                        </button>
+                    </div>
+                </div>
+                {summaryLoading && <p className="notice-summary-status" role="status">正在生成摘要…</p>}
+                {summaryError && <p className="account-error" role="alert">{summaryError}</p>}
+                {summary && <div className="notice-summary-text">
+                    <Markdown remarkPlugins={[remarkGfm, remarkBreaks]}
+                              components={{a: ({children}) => <span>{children}</span>}}>{summary.content}</Markdown>
+                </div>}
+            </section>}
+            {error && <p className="account-error" role="alert">{error}</p>}
+            {readError && <p className="account-error" role="alert">{readError}</p>}
+            {detailLoading && <p className="notice-empty" role="status">正在读取通知正文…</p>}
+            {detailError && <div className="account-error" role="alert">{detailError}
+                <button type="button" className="text-button" onClick={() => {
+                    setSelected({...selected});
+                }}>重试
+                </button>
             </div>}
-        </section>}
-        {error && <p className="account-error" role="alert">{error}</p>}
-        {readError && <p className="account-error" role="alert">{readError}</p>}
-        {detailLoading && <p className="notice-empty" role="status">正在读取通知正文…</p>}
-        {detailError && <div className="account-error" role="alert">{detailError}
-            <button type="button" className="text-button" onClick={() => {
-                setSelected({...selected});
-            }}>重试
-            </button>
-        </div>}
-        {detail?.requiresLogin && <div className="notice-empty"><h2>登录后查看完整通知</h2>
-            <button type="button" className="primary-button" onClick={onLogin}>登录账号</button>
-        </div>}
-        {detail && !detail.requiresLogin && <>
-            <NoticeBody key={`${selected.sourceId}:${selected.url}`} detail={detail} notice={selected}/>
-            {detail.attachmentError && <p className="account-error" role="alert">{detail.attachmentError}</p>}
-            {!!detail.attachments.length && <ul className="notice-attachments" aria-label="通知附件">
-                {detail.attachments.map(attachment => <li key={attachment.url}>
-                    <button type="button" className="text-button" onClick={() => void openAttachment(attachment.url)}>
-                        {attachment.name}<Icon name="external"/>
-                    </button>
-                </li>)}
-            </ul>}
-        </>}
+            {detail?.requiresLogin && <div className="notice-empty"><h2>登录后查看完整通知</h2>
+                <button type="button" className="primary-button" onClick={onLogin}>登录账号</button>
+            </div>}
+            {detail && !detail.requiresLogin && <>
+                <NoticeBody key={`${selected.sourceId}:${selected.url}`} detail={detail} notice={selected}/>
+                {detail.attachmentError && <p className="account-error" role="alert">{detail.attachmentError}</p>}
+                {!!detail.attachments.length && <section className="notice-files">
+                    <h2>附件 <span>{detail.attachments.length}</span></h2>
+                    <ul className="notice-attachments" aria-label="通知附件">
+                        {detail.attachments.map(attachment => <li key={attachment.url}>
+                            <button type="button" className="notice-file"
+                                    onClick={() => void openAttachment(attachment.url)}>
+                                {/\.pdf$/i.test(attachment.name)
+                                    ? <span className="notice-file-pdf" aria-hidden="true">PDF</span>
+                                    : <Icon name="attachment"/>}
+                                <span>{attachment.name}</span>
+                                <Icon name="external"/>
+                            </button>
+                        </li>)}
+                    </ul>
+                </section>}
+            </>}
+        </div>
     </article>
 
     function resetFilters() {
@@ -386,7 +408,7 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
     }
 
     const filtersActive = !!sourceId || !!fromDate || !!toDate
-    const items = list.items.filter(item => (!sourceId || item.sourceId === sourceId) &&
+    const items = list.items.filter(item => (!unreadOnly || (!item.read && !readNotices.current.has(noticeKey(item)))) && (!sourceId || item.sourceId === sourceId) &&
         (!fromDate || item.published >= fromDate) && (!toDate || item.published <= toDate) &&
         item.title.toLocaleLowerCase().includes(query.toLocaleLowerCase().trim())).slice(0, 200)
     const unreadItems = items.filter(item => !item.read && !readNotices.current.has(noticeKey(item)))
@@ -395,6 +417,11 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
         (!sourceId || source.id === sourceId) &&
         !dismissedSourceErrors.includes(`${source.id}:${source.lastError}`))
     return <section className="notices-page" aria-label="通知">
+        <h1 className="desktop-title">校园通知</h1>
+        <div className="campus-notice-tabs" role="group" aria-label="通知状态">
+            <button type="button" aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>通知</button>
+            <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>未读</button>
+        </div>
         <div className="notices-filter"><label htmlFor="notice-search" className="notice-search"><Icon
             name="search"/><input id="notice-search" type="search" placeholder="搜索通知标题" aria-label="搜索通知标题"
                                   value={query} onChange={event => {
@@ -406,23 +433,23 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
                         title="筛选通知" aria-expanded={filterOpen} aria-controls="notice-filter-settings"
                         onClick={() => {
                             setFilterOpen(value => !value);
-                        }}><Icon name="filter"/></button>
+                        }}><Icon name="filter"/><span className="notice-action-label">筛选</span></button>
                 <button type="button" className="icon-button" aria-label="一键已读" title="一键已读"
                         disabled={!api || !unreadItems.length || markingRead} aria-haspopup="dialog"
                         onClick={() => {
                             setReadStatus('')
                             setBatchReadError('')
                             setReadCandidates(unreadItems)
-                        }}><Icon name="clean"/></button>
+                        }}><Icon name="clean"/><span className="notice-action-label">全部已读</span></button>
                 <button type="button" className={`icon-button ${multiSelect ? 'is-active' : ''}`}
                         aria-label="AI 摘要" title="AI 摘要" aria-pressed={multiSelect}
                         onClick={() => {
                             setMultiSelect(value => !value);
                             setChecked([])
-                        }}><Icon name="sparkles"/></button>
+                        }}><Icon name="sparkles"/><span className="notice-action-label">AI 摘要</span></button>
                 <button type="button" className="icon-button" aria-label={loading ? '正在刷新通知' : '刷新通知'}
                         title={loading ? '正在刷新通知' : '刷新通知'} disabled={loading || !api}
-                        onClick={() => void refresh()}><Icon name="refresh"/></button>
+                        onClick={() => void refresh()}><Icon name="refresh"/><span className="notice-action-label">刷新</span></button>
             </div>
         </div>
         {filterOpen && <div id="notice-filter-settings" className="notice-settings">
@@ -467,7 +494,7 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
         </div>}
         {!api && <p className="account-notice">请在桌面应用中查看通知。</p>}
         {readCandidates && <NoticeReadDialog count={readCandidates.length} busy={markingRead} error={batchReadError}
-                                             onConfirm={() => void markAllRead()}
+                                             onConfirm={markAllRead}
                                              onClose={() => {
                                                  setReadCandidates(null);
                                              }}/>}
@@ -501,13 +528,14 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
                                            setChecked(value =>
                                                event.target.checked ? [...value, noticeKey(item)] : value.filter(key => key !== noticeKey(item)));
                                        }}/>}
-                <button type="button" className="notice-open" onClick={() => {
+                <button type="button" className="notice-open" onClick={() => navigate(() => {
                     setSelected(item);
-                }}>
+                }, 'forward')}>
+                    <span className="notice-emblem"><CampusIcon name={item.sourceId === 'jwc' ? 'book' :
+                        item.sourceId === 'cwc' ? 'card' : item.sourceId === 'bwc' ? 'notices' : 'news'}/></span>
                     <time dateTime={item.published}>
                         <strong>{item.published.slice(5)}</strong><span>{item.published.slice(0, 4)}</span></time>
-                    <div><h2><span
-                        className="notice-source-badge">{item.sourceName}</span>{effectiveRelevance(item, item.relevance) &&
+                    <div><span className="notice-source-badge">{item.sourceName}</span><h2>{effectiveRelevance(item, item.relevance) &&
                         <span
                             className={`notice-relevance notice-relevance--${effectiveRelevance(item, item.relevance)}`}>{relevanceText(effectiveRelevance(item, item.relevance))}</span>}{item.title}
                         <span
@@ -519,7 +547,8 @@ export function NoticesPage({onLogin, noticeToOpen, onNoticeOpened}: {
                     <Icon name="chevron"/></button>
             </div>)}
             {!items.length && <div className="notice-empty" role="status">
-                <h2>{loading ? '正在获取最新通知…' : query || filtersActive ? '没有匹配的通知' : '暂无通知'}</h2></div>}
+                {!loading && <CampusEmpty/>}
+                <h2>{loading ? '正在获取最新通知…' : query || filtersActive ? '没有匹配的通知' : unreadOnly ? '通知都看完了' : '暂无通知'}</h2></div>}
         </div>
         {updatedAt &&
             <p className="notice-updated">上次更新：{new Date(updatedAt).toLocaleString('zh-CN')}</p>}

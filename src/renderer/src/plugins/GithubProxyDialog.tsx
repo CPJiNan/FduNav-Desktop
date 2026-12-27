@@ -1,3 +1,4 @@
+import {dismissPanel} from '../dialog-motion'
 import {useEffect, useRef, useState} from 'react'
 import {githubProxies, normalizeGithubProxy, type PluginUpdatesAPI} from '../../../shared/plugins'
 import {Icon} from '../Icon'
@@ -15,6 +16,7 @@ export function GithubProxyDialog({api, onClose}: {
     api: PluginUpdatesAPI
     onClose: (changed?: boolean) => void
 }) {
+    const dismiss = (changed?: boolean) => void dismissPanel(dialog.current, () => onClose(changed))
     const dialog = useRef<HTMLDialogElement>(null)
     const [current, setCurrent] = useState('')
     const [selected, setSelected] = useState('')
@@ -66,7 +68,7 @@ export function GithubProxyDialog({api, onClose}: {
         setError('')
         try {
             const result = await api.setGithubProxy(proxy)
-            if (result.ok) onClose(proxy !== current)
+            if (result.ok) dismiss(proxy !== current)
             else setError(result.error)
         } catch {
             setError('无法保存 GitHub 代理设置。')
@@ -77,14 +79,15 @@ export function GithubProxyDialog({api, onClose}: {
 
     return <dialog ref={dialog} className="calendar-dialog" aria-labelledby="github-proxy-title"
                    onCancel={event => {
-                       if (saving) event.preventDefault()
-                   }} onClose={() => onClose()} onClick={event => {
-        if (!saving && event.target === dialog.current) onClose()
+                       event.preventDefault()
+                       if (!saving) dismiss()
+                   }} onClick={event => {
+        if (!saving && event.target === dialog.current) dismiss()
     }}>
         <div className="calendar-dialog-header">
             <strong id="github-proxy-title">Github 代理</strong>
             <button type="button" className="icon-button" aria-label="关闭" disabled={saving}
-                    onClick={() => onClose()}><Icon name="close"/></button>
+                    onClick={() => dismiss()}><Icon name="close"/></button>
         </div>
         <div role="radiogroup" aria-labelledby="github-proxy-title">
             {githubProxies.map(preset => <label className="github-proxy-option" key={preset}>

@@ -9,6 +9,13 @@ import {PluginFrame} from './plugins/PluginFrame'
 import {PluginReadmes} from './plugins/PluginReadme'
 import {emptyPluginState, PluginRuntime} from './plugins/runtime'
 import './styles/base.css'
+import './touch'
+import './styles/mobile.css'
+import './styles/campus.css'
+import './styles/responsive.css'
+import './styles/desktop.css'
+import './styles/toolbox.css'
+import {installElementMotion} from './element-motion'
 import {initializeTheme} from './theme'
 import {WidgetFrame} from './plugins/WidgetFrame'
 
@@ -73,6 +80,7 @@ async function start() {
     const container = document.getElementById('root')
     if (!container) throw new Error('缺少应用根节点。')
     const root = createRoot(container)
+    installElementMotion()
     await initializeTheme()
     if (window.fdunav?.widgets?.widget) {
         document.documentElement.classList.add('plugin-widget-root')

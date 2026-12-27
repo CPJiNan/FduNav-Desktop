@@ -57,6 +57,10 @@
     background: var(--color-on-accent);
 }
 
+.llm-panel > .llm-error {
+    padding-top: var(--space-3);
+}
+
 .llm-actions {
     display: flex;
     flex-wrap: wrap;
@@ -142,13 +146,32 @@
     color: var(--color-text-muted);
 }
 
-.llm-prompt-section.is-expanded > .llm-prompt-heading {
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
-    border-bottom: var(--border-width) solid var(--color-border-subtle);
+.llm-prompt-body {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    overflow: hidden;
 }
 
-.llm-prompt-body {
+.llm-prompt-body > div {
+    min-height: 0;
+    overflow: hidden;
+}
+
+.llm-prompt-inner {
+    border-top: var(--border-width) solid var(--color-border-subtle);
     padding: var(--space-4);
+}
+
+.llm-prompt-section.is-expanded .llm-prompt-body {
+    grid-template-rows: 1fr;
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .llm-prompt-body {
+        transition: grid-template-rows 230ms var(--ease-page), opacity 130ms ease;
+    }
 }
 
 .llm-tool-prompts {
@@ -305,8 +328,64 @@
         gap: var(--space-2);
     }
 
+    .llm-field.llm-enable-field,
+    .llm-field:has(> .llm-switch) {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+    }
+
+    .llm-field:has(> .llm-switch) .llm-switch {
+        justify-self: end;
+    }
+
     .llm-field > label {
         min-height: 0;
+    }
+}
+
+@media (max-width: 680px) {
+    .llm-prompt-control textarea {
+        max-height: 40dvh;
+        overflow-y: auto;
+    }
+
+    .llm-actions > button {
+        flex: 1 1 auto;
+    }
+
+    .memory-toolbar > button {
+        flex: 1 1 auto;
+    }
+
+    .calendar-dialog.memory-list-dialog {
+        width: 100%;
+        max-width: 100%;
+        height: 100dvh;
+        max-height: 100dvh;
+        margin: 0;
+        border-radius: 0;
+        border: 0;
+    }
+
+    .memory-list-body {
+        flex: 1;
+        scrollbar-gutter: auto;
+        padding: var(--space-2) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+    }
+
+    .memory-row-heading {
+        flex-direction: column;
+        gap: var(--space-2);
+    }
+
+    .memory-actions {
+        align-self: flex-end;
+        gap: var(--space-1);
+    }
+
+    .memory-actions .icon-button {
+        width: var(--size-touch-target);
+        height: var(--size-touch-target);
     }
 }
 
@@ -426,7 +505,7 @@ html:has(.memory-list-dialog[open]) {
 
 .memory-actions .memory-remove:not(:disabled):hover {
     color: var(--color-danger);
-    background: var(--color-danger-subtle);
+    background: transparent;
 }
 
 .memory-list-empty {

@@ -1,3 +1,4 @@
+import {dismissPanel} from './dialog-motion'
 import {type ChangeEvent, type FormEvent, useEffect, useRef, useState} from 'react'
 import type {MailAccount, MailDraft, MailSendResult, MailUpload} from '../../shared/mail'
 import {mailUploadBytes, validateMailDraft} from '../../shared/mail'
@@ -12,6 +13,7 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
     const [error, setError] = useState(''), [sending, setSending] = useState(false), [closing, setClosing] = useState(false)
     const [unknown, setUnknown] = useState(initial.sendState === 'unknown'), [ccVisible, setCcVisible] = useState(!!initial.cc || !!initial.bcc)
     const [confirmEmpty, setConfirmEmpty] = useState(false), [discarding, setDiscarding] = useState(false), [adding, setAdding] = useState(false), [resolving, setResolving] = useState(false)
+    const dismiss = () => void dismissPanel(dialog.current, onClose)
     const dialog = useRef<HTMLDialogElement>(null), toField = useRef<HTMLInputElement>(null),
         bodyField = useRef<HTMLTextAreaElement>(null)
     const current = useRef({draft, version}), mounted = useRef(true), queue = useRef<Promise<void>>(Promise.resolve())
@@ -93,7 +95,7 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
         try {
             await persist();
             await queue.current;
-            onClose()
+            dismiss()
         } catch {
         } finally {
             if (mounted.current) setClosing(false)
@@ -111,7 +113,7 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
             const result = await window.fdunav?.host.mail.deleteDraft(draft.id)
             if (!result.ok) throw new Error(result.error)
             onDraftChange();
-            onClose()
+            dismiss()
         } catch (reason) {
             discarded.current = false
             setError(reason instanceof Error ? reason.message : '未能删除草稿。');
@@ -235,7 +237,7 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
             } else {
                 onDraftChange();
                 onSent(result.data);
-                onClose()
+                dismiss()
             }
         } catch (reason) {
             if (mounted.current) {
@@ -350,8 +352,10 @@ export function MailComposer({initial, accounts, onClose, onSent, onDraftChange,
                             }}>已确认未发送，继续编辑
                     </button>
                     <button type="button" className="mail-text-button" onClick={() => {
-                        onClose();
-                        onViewSent()
+                        void dismissPanel(dialog.current, () => {
+                            onClose()
+                            onViewSent()
+                        })
                     }}>查看已发送
                     </button>
                 </div> : <button type="button" className="secondary-button" title="删除草稿" aria-label="删除草稿"

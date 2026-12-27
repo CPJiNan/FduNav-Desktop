@@ -1,4 +1,5 @@
-import {useEffect, useRef, useState} from 'react'
+import {dismissPanel} from './dialog-motion'
+import {useLayoutEffect, useRef, useState} from 'react'
 import type {TodoInput} from '../../shared/todos'
 import {type CalendarReminderMinutes, calendarReminderOptions} from '../../shared/calendar-reminders'
 import {Icon} from './Icon'
@@ -6,21 +7,32 @@ import './styles/calendar.css'
 
 export function TodoDialog({draft, busy, error, onChange, onSave, onClose, onRemove}: {
     draft: TodoInput; busy: boolean; error: string;
-    onChange: (draft: TodoInput) => void; onSave: () => void; onClose: () => void; onRemove?: () => void
+    onChange: (draft: TodoInput) => void; onSave: () => Promise<boolean>; onClose: () => void; onRemove?: () => Promise<boolean>
 }) {
     const dialog = useRef<HTMLDialogElement>(null)
     const title = useRef<HTMLInputElement>(null)
     const [confirmRemove, setConfirmRemove] = useState(false)
-    useEffect(() => {
-        dialog.current?.showModal()
-        title.current?.focus()
+    const closing = useRef(false)
+    useLayoutEffect(() => {
+        const panel = dialog.current
+        if (!panel) return
+        panel.showModal()
+        if (!window.matchMedia('(pointer: coarse)').matches) title.current?.focus()
+        return () => panel.close()
     }, [])
 
-    return <dialog className="calendar-dialog" ref={dialog} aria-label={draft.id ? '编辑待办' : '新建待办'}
-                   aria-busy={busy} onClose={onClose}
+    async function dismiss() {
+        const panel = dialog.current
+        if (!panel?.open || busy || closing.current) return
+        closing.current = true
+        await dismissPanel(panel, onClose)
+    }
+
+    return <dialog className="calendar-dialog todo-panel" ref={dialog} aria-label={draft.id ? '编辑待办' : '新建待办'}
+                   aria-busy={busy} data-local-motion=""
                    onCancel={event => {
-                       event.preventDefault();
-                       if (!busy) onClose()
+                       event.preventDefault()
+                       void dismiss()
                    }}
                    onKeyDown={event => {
                        if (event.key === 'Escape') event.stopPropagation()
@@ -29,18 +41,18 @@ export function TodoDialog({draft, busy, error, onChange, onSave, onClose, onRem
                        if (busy || event.target !== dialog.current) return
                        const bounds = event.currentTarget.getBoundingClientRect()
                        if (event.clientX < bounds.left || event.clientX > bounds.right ||
-                           event.clientY < bounds.top || event.clientY > bounds.bottom) onClose()
+                           event.clientY < bounds.top || event.clientY > bounds.bottom) void dismiss()
                    }}>
         <div className="calendar-dialog-header">
             <strong>{draft.id ? '编辑待办' : '新建待办'}</strong>
             <button type="button" className="icon-button" aria-label="关闭待办" disabled={busy}
-                    onClick={onClose}><Icon name="close"/></button>
+                    onClick={() => void dismiss()}><Icon name="close"/></button>
         </div>
-        <form className="calendar-event-form" onSubmit={event => {
-            event.preventDefault();
-            onSave()
+        <form className="calendar-event-form" onSubmit={async event => {
+            event.preventDefault()
+            if (!busy && !closing.current && await onSave()) await dismiss()
         }}>
-            <label>名称<input ref={title} autoFocus value={draft.title} required maxLength={200} disabled={busy}
+            <label>名称<input ref={title} value={draft.title} required maxLength={200} disabled={busy}
                               onChange={event => {
                                   onChange({...draft, title: event.target.value});
                               }}/></label>
@@ -72,12 +84,12 @@ export function TodoDialog({draft, busy, error, onChange, onSave, onClose, onRem
             <div className="calendar-dialog-actions">
                 {draft.id && onRemove &&
                     <button type="button" className="secondary-button calendar-delete" disabled={busy}
-                            onClick={() => {
-                                if (confirmRemove) onRemove()
-                                else setConfirmRemove(true)
+                            onClick={async () => {
+                                if (!confirmRemove) setConfirmRemove(true)
+                                else if (!closing.current && await onRemove()) await dismiss()
                             }}>
                         {confirmRemove ? '确认删除' : '删除'}</button>}
-                <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>取消</button>
+                <button type="button" className="secondary-button" disabled={busy} onClick={() => void dismiss()}>取消</button>
                 <button type="submit" className="primary-button" disabled={busy}>{busy ? '正在保存…' : '保存'}</button>
             </div>
         </form>

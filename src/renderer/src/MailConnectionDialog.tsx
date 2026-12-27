@@ -1,3 +1,4 @@
+import {dismissPanel} from './dialog-motion'
 import {type FormEvent, useEffect, useRef, useState} from 'react'
 import {
     fudanStudentMail,
@@ -37,6 +38,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
     const [busy, setBusy] = useState<'' | 'test' | 'save'>(''), [stopping, setStopping] = useState(false)
     const [error, setError] = useState(''), [notice, setNotice] = useState(''), [discarding, setDiscarding] = useState(false)
     const [fieldError, setFieldError] = useState('')
+    const dismiss = () => void dismissPanel(dialog.current, onClose)
     const dialog = useRef<HTMLDialogElement>(null), form = useRef<HTMLFormElement>(null),
         stopButton = useRef<HTMLButtonElement>(null)
     const mounted = useRef(true), closeButton = useRef<HTMLButtonElement>(null)
@@ -91,7 +93,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
 
     function requestClose() {
         if (!busy) {
-            if (dirty) setDiscarding(true); else onClose()
+            if (dirty) setDiscarding(true); else dismiss()
         }
     }
 
@@ -124,7 +126,7 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
                 if (!mounted.current) return
                 if (result.ok) {
                     onSaved(result.data);
-                    onClose()
+                    dismiss()
                 } else setError(result.error)
             }
         } catch {
@@ -399,6 +401,6 @@ export function MailConnectionDialog({account, campusUsername, onClose, onSaved}
         {discarding && <ConfirmDialog title="放弃修改？" message="是否放弃修改？" confirmLabel="放弃修改"
                                       onCancel={() => {
                                           setDiscarding(false)
-                                      }} onConfirm={onClose}/>}
+                                      }} onConfirm={dismiss}/>}
     </>
 }

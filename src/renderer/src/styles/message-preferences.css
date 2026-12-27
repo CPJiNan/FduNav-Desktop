@@ -75,7 +75,8 @@
 }
 
 .preference-field select:not(:disabled):is(:hover, :active) {
-    background-color: var(--color-bg-hover);
+    background-color: var(--panel-bg);
+    border-color: var(--color-border-control);
 }
 
 .preference-field textarea {
@@ -129,7 +130,7 @@
     }
 }
 
-@media (max-width: 540px) {
+@media screen {
     .preference-profile .preference-field {
         grid-template-columns: minmax(0, 1fr);
         gap: var(--space-1);
@@ -137,5 +138,9 @@
 
     .preference-profile .preference-error {
         grid-column: 1;
+    }
+
+    .preference-save-row button {
+        width: 100%;
     }
 }
