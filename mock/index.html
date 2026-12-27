@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FduNav · Desktop 预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9edf3;color:#202632;font:14px system-ui;display:grid;grid-template-rows:auto 1fr;height:100dvh}
+header{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:12px;background:#fcfcfe;border-bottom:1px solid #d4dbe6}
+select,input,button{font:inherit;color:inherit;border:1px solid #d1d7df;background:white;border-radius:9px;padding:7px;cursor:pointer}
+button{background:#2463dc;color:white;border:0;padding-inline:14px}
+main{min-height:0;overflow:auto;display:flex;padding:12px 0}input{width:5.5rem}label{display:flex;align-items:center;gap:5px}
+iframe{flex:none;margin:auto;height:var(--height,100%);width:var(--width);border:0;background:white;border-radius:10px;box-shadow:0 8px 36px #17284220}
+@media(max-width:540px){header{gap:5px;padding:6px}b,small{display:none}input{width:4rem}main{padding:0}iframe{border-radius:0}select,input,button{font-size:12px;padding:5px}}
+</style>
+<header><b>FduNav · Desktop</b>
+<select id="route" aria-label="页面"></select>
+<select id="state" aria-label="场景"></select>
+<select id="theme" aria-label="外观"><option value="light">浅色</option><option value="dark">深色</option><option value="auto">跟随系统</option></select>
+<select id="size" aria-label="屏幕宽度"><option value="auto">自适应</option><option>393</option><option>320</option><option>375</option><option>430</option><option>768</option><option>1024</option><option>1366</option><option value="custom">自定义</option></select>
+<label id="customWidth" style="display:none">宽<input id="width" type="number" min="280" max="4096" value="393"></label>
+<label>高<input id="height" type="number" min="240" max="4096" placeholder="自适应"></label>
+<button>重置预览</button><small>模拟数据 · 仅供预览</small></header>
+<main><iframe title="Desktop 模拟数据"></iframe></main>
+<script>
+const frame=document.querySelector('iframe')
+const controls=[...document.querySelectorAll('select,input')]
+const pages={dashboard:'仪表盘',daily:'日报',notices:'通知',chat:'聊天',mail:'邮箱',calendar:'日历',todos:'待办'}
+const settings={general:'通用',daily:'日报',notifications:'通知',account:'账号',messages:'消息偏好',sources:'消息来源',llm:'LLM',research:'旦挞',mail:'邮箱',plugins:'插件',about:'关于'}
+const states={normal:'正常',packed:'满课日',upcoming:'即将开始',ongoing:'进行中',tomorrow:'明日安排',done:'全部完成',empty:'空数据',loading:'加载中',error:'请求失败',partial:'部分失败',long:'长内容',busy:'处理中',login:'未登录',expired:'登录过期',setup:'首次设置'}
+for(const [prefix,group] of Object.entries({page:pages,settings}))
+ for(const [key,label] of Object.entries(group)) controls[0].add(new Option((prefix==='settings'?'设置 · ':'')+label,prefix+'.'+key))
+for(const [key,label] of Object.entries(states)) controls[1].add(new Option(label,key))
+const params=new URLSearchParams(location.hash.slice(1))
+for(const field of controls){
+ const value=params.get(field.id)
+ if(field.type==='number'){
+  if(value && /^\d+$/.test(value) && +value>=+field.min && +value<=+field.max)field.value=value
+ }else if([...field.options].some(o=>o.value===value))field.value=value
+ field.onchange=()=>{
+  if(!field.checkValidity()){field.reportValidity();return}
+  render(!['width','height','size'].includes(field.id))
+ }
+}
+function render(reload=true){
+ const data=Object.fromEntries(controls.map(field=>[field.id,field.value]))
+ document.getElementById('customWidth').style.display=data.size==='custom'?'flex':'none'
+ const width=data.size==='custom' ? (data.width||393)+'px' : data.size==='auto'?'100%':'min(100%, '+data.size+'px)'
+ frame.style.setProperty('--width',width)
+ frame.style.setProperty('--height',data.height?data.height+'px':'100%')
+ const hash=new URLSearchParams(data).toString()
+ location.hash=hash
+ if(!reload)return
+ frame.name=hash
+ const source=document.querySelector('#offline')
+ if(source) frame.srcdoc=source.content.textContent.replace('<html lang="zh-CN">',()=>'<html lang="zh-CN"><script>window.name='+JSON.stringify(hash)+'<\/script>')
+ else frame.src='/mock/app.html?'+hash+'&reset='+Date.now()
+}
+document.querySelector('button').onclick=()=>render()
+render()
+</script>
+</html>
